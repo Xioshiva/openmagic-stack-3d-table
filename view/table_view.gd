@@ -30,6 +30,7 @@ var _arrows := Arrow3D.new()
 var _came_from := {}  # id: [zone, seat], for cards that are new on the table
 var _was := {}  # id before this change: Card3D
 var effects := Effects.new()
+var _places := Places.new()
 ## The cards that take off in this change, so that they leave one after the other.
 var _starts := 0
 
@@ -59,6 +60,7 @@ func _ready() -> void:
 	_back.albedo_texture = faces.back
 	_back.roughness = 0.5
 	_back.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	add_child(_places)
 	add_child(_arrows)
 	add_child(effects)
 	add_child(_input)
@@ -108,9 +110,12 @@ func _new_card(id: int) -> Card3D:
 func _on_landed(card: Card3D) -> void:
 	if not card.lies():
 		return
-	sounds.play("place", card.global_position)
-	if card.data and "creature" in card.data.now.types and cards.get(card.id) == card and not card.has_meta("pile"):
-		effects.puff(card.goal.origin, card.goal.basis.x.length() * Card3D.WIDTH * 0.6)
+	var heavy := card.weight() if cards.get(card.id) == card and not card.has_meta("pile") else 0.0
+	sounds.play("place", card.global_position, heavy * 7, 1 - heavy * 0.4)
+	if heavy > 0:
+		effects.land(card.goal.origin, card.goal.basis.x.length() * Card3D.WIDTH * 0.6, heavy)
+	if heavy > 0.45 and effects.strong:
+		rig.shake(heavy * 0.35)
 
 
 ## Lets a card fly to its goal, a moment after the ones before it.
@@ -133,8 +138,21 @@ func refresh(events: Array) -> void:
 	_place_cards()
 	_place_hidden_cards()
 	_draw_arrows()
+	_show_turn()
 	_story.tell(events)
 	hud.show_game(game, _plain, _by_player, _loose_cards())
+
+
+## The places on the cloth, and whose turn it is.
+func _show_turn() -> void:
+	var colors: Array[Color] = []
+	for seat in _lives.size():
+		colors.append(color_of(seat))
+		_lives[seat].active = seat == game.state.view.active
+	var piles: Array[String] = ["library", "graveyard", "exile"]
+	if game.setup.get("format") == "commander":
+		piles.append("command")
+	_places.show_for(_layout, colors, piles, game.state.view.active)
 
 
 ## Keeps cards the same thing when they change zones, although the engine numbers them anew.
@@ -157,8 +175,10 @@ func _follow(events: Array) -> void:
 func _place_cards() -> void:
 	var view: Dictionary = game.state.view
 	var wanted := {}
-	var places := _layout.battlefield(view)
-	for c: Dictionary in view.battlefield:
+	# What phased out keeps its place, but is only half there.
+	var on_table: Array = view.battlefield + view.get("phased_out", []).map(func(c: Dictionary) -> Dictionary: return c.merged({"phased_out": true}))
+	var places := _layout.battlefield(view.merged({"battlefield": on_table}, true))
+	for c: Dictionary in on_table:
 		_put(wanted, c, places[c.id].place, true, places[c.id].count)
 	for p: Dictionary in view.players:
 		_put_pile(wanted, p.graveyard, p.id, "graveyard")
@@ -201,6 +221,7 @@ func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefie
 	var printed: Dictionary = faces.definition.call(data.card)
 	card.write(data, on_battlefield, "%s/%s" % [printed.get("power"), printed.get("toughness")], count)
 	card.shine(_glow_of(data))
+	card.fade(data.has("phased_out"))
 	if card.has_meta("takes_off"):
 		card.remove_meta("takes_off")
 		_launch(card)

@@ -24,27 +24,95 @@ static func turned(outline: PackedVector2Array, sides := 40) -> ArrayMesh:
 	return out.mesh()
 
 
-## Draws an outline around a square that reaches `half` to every side. Its points are (distance outwards,
-## height), from the inside to the outside. The sides meet in corners cut at 45 degrees, and UV follows
-## each side in metres, so that wood looks sawn and joined.
-static func frame(half: float, outline: PackedVector2Array, rounding := 0.015) -> ArrayMesh:
-	const STEPS := 6
+## Draws an outline along the four sides of a square that reaches `half` to every side. Its points are
+## (distance outwards, height), from the inside to the outside. UV follows each side in metres, so that wood
+## looks sawn. The sides end at round corner pieces: `corner` is where their middle is and `reach` how big.
+static func frame(half: float, outline: PackedVector2Array, corner: float, reach: float) -> ArrayMesh:
 	var normals := _normals(outline, -1)
 	var out := Builder.new()
 	for side in 4:
-		var away := Vector3.BACK.rotated(Vector3.UP, side * PI / 2)
-		var along := Vector3.RIGHT.rotated(Vector3.UP, side * PI / 2)
+		var turned := Basis(Vector3.UP, side * PI / 2)
 		var first := out.count()
-		for i in STEPS * 2 + 2:
-			var right := i > STEPS
-			var angle := (i - (STEPS + 1 if right else STEPS)) * PI / 4 / STEPS
-			var center := (away + along * (1.0 if right else -1.0)) * (half - rounding)
-			var way := away * cos(angle) + along * sin(angle)
+		for i in 2:
 			for k in outline.size():
-				var p := center + way * (rounding + outline[k].x) + Vector3(0, outline[k].y, 0)
-				out.add(p, way * normals[k].x + Vector3(0, normals[k].y, 0), Vector2(p.dot(along) + side * 0.37, p.dot(away) - p.y), along)
-		out.join(STEPS * 2 + 1, outline.size(), outline, first)
+				var end := (corner - _chord(corner - half - outline[k].x, reach)) * (i * 2 - 1)
+				var p := Vector3(end, outline[k].y, half + outline[k].x)
+				out.add(turned * p, turned * Vector3(0, normals[k].y, normals[k].x), Vector2(p.x + side * 0.37, p.z - p.y), turned.x)
+		out.join(1, outline.size(), outline, first)
 	return out.mesh()
+
+
+## Half the length of a line through a circle, so far from its middle.
+static func _chord(from_middle: float, radius: float) -> float:
+	return sqrt(maxf(radius * radius - from_middle * from_middle, 0))
+
+
+## A carved rope along the same four sides, `out` from the edge and `thick` in radius.
+static func rope(half: float, out: float, thick: float, corner: float, reach: float, pitch := 0.03) -> ArrayMesh:
+	const ROUND := 10
+	const STEP := 0.0045
+	var made := Builder.new()
+	var length := (corner - _chord(corner - half - out, reach)) * 2
+	var steps := ceili(length / STEP)
+	var outline := PackedVector2Array()
+	for k in ROUND + 1:
+		outline.append(Vector2(k, 0))
+	for side in 4:
+		var turned := Basis(Vector3.UP, side * PI / 2)
+		var first := made.count()
+		for i in steps + 1:
+			var way := length * i / steps
+			for k in ROUND + 1:
+				var around := TAU * k / ROUND
+				var turn := PI * (way / pitch + float(k) / ROUND)
+				var wave := absf(sin(turn))
+				var normal := Vector3(0, sin(around), cos(around))
+				# Leans into the grooves
+				var slope := -cos(turn) * signf(sin(turn)) * (1 - wave) * 0.9
+				made.add(turned * (Vector3(way - length / 2, 0, half + out) + normal * thick * (0.72 + 0.28 * sqrt(wave))), turned * (normal + Vector3.RIGHT * slope), Vector2(way, around * thick), turned.x)
+		made.join(steps, ROUND + 1, outline, first)
+	return made.mesh()
+
+
+## A crystal with six sides and a crooked tip.
+static func crystal(radius: float, height: float) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tip := Vector3(radius * 0.25, height, -radius * 0.15)
+	for i in 6:
+		var a := Vector3(radius, 0, 0).rotated(Vector3.UP, i * TAU / 6)
+		var b := Vector3(radius, 0, 0).rotated(Vector3.UP, (i + 1) * TAU / 6)
+		var high_a := a * 1.12 + Vector3(0, height * (0.7 + 0.07 * (i % 3)), 0)
+		var high_b := b * 1.12 + Vector3(0, height * (0.7 + 0.07 * ((i + 1) % 3)), 0)
+		for corners: Array in [[a, high_a, b], [b, high_a, high_b], [high_a, tip, high_b]]:
+			var normal: Vector3 = (corners[2] - corners[0]).cross(corners[1] - corners[0]).normalized()
+			if normal.dot(a + b) < 0:
+				normal = -normal
+				corners.reverse()
+			for c: Vector3 in corners:
+				tool.set_normal(normal)
+				tool.set_uv(Vector2(c.y / height, i / 6.0))
+				tool.add_vertex(c)
+	return tool.commit()
+
+
+## A stone: a ball with dents. The same `number` gives the same stone.
+static func stone(size: Vector3, number: int, dents := 0.35) -> ArrayMesh:
+	const ROWS := 9
+	const SIDES := 14
+	var noise := FastNoiseLite.new()
+	noise.seed = number
+	noise.frequency = 0.9
+	var made := Builder.new()
+	var outline := PackedVector2Array()
+	for k in ROWS + 1:
+		outline.append(Vector2(k, 0))
+	for i in SIDES + 1:
+		for k in ROWS + 1:
+			var normal := Vector3(0, cos(PI * k / ROWS), 0) + Vector3(sin(TAU * i / SIDES), 0, cos(TAU * i / SIDES)) * sin(PI * k / ROWS)
+			made.add(normal * size * (1 + dents * noise.get_noise_3dv(normal * 1.4)), normal / size, Vector2(float(i) / SIDES, float(k) / ROWS))
+	made.join(SIDES, ROWS + 1, outline)
+	return made.mesh()
 
 
 ## Which way each point of an outline looks: to the right (1) or left (-1) of the way along it.

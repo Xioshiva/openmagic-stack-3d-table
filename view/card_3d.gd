@@ -34,6 +34,7 @@ var quick := false
 ## Held a little over the table, for the card under the mouse.
 var raised := 0.0
 var glow := "none"
+var faded := false
 
 var _body: MeshInstance3D
 var _glow: MeshInstance3D
@@ -43,7 +44,12 @@ var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
 var _shade: MeshInstance3D
 var _bump := 0.0
+var _hop := 0.03
 var _raise := 0.0
+## How hard it comes down, from 0 to 1, and how much it still trembles from that.
+var _weight := 0.0
+var _tremble := 0.0
+var _axis := Vector3.RIGHT
 ## Where it is, without what shakes it for a moment.
 var _place := Transform3D.IDENTITY
 ## The flight: from 0 to 1, where it began, how long it takes and how high it goes.
@@ -64,11 +70,7 @@ func _init() -> void:
 		_halo_mesh.size = Vector2(WIDTH, HEIGHT) + Vector2.ONE * HALO * 2
 		_halo_paint = _paint_of(HALO_CODE)
 		_edge_paint = _paint_of(EDGE_CODE)
-		var digits := Style.numbers()
-		digits.base_font = digits.base_font.duplicate()
-		# So that they are smooth from far away.
-		digits.base_font.set("generate_mipmaps", true)
-		_badge_font = digits
+		number_font()
 		_plate_paint = _paint_of(PLATE_CODE)
 		_shade_paint = _soft_shade()
 	collision_layer = 2
@@ -277,6 +279,8 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	if card.is_empty() or not on_battlefield or count == 0:
 		return
 	var strength := Wording.strength(card)
+	if not strength and card.counters.has("defense"):
+		strength = "▼%s" % card.counters.defense
 	_badge.text = strength
 	var hurt: int = card.damage
 	_badge.modulate = Color("ff8a70") if hurt else Color.WHITE if strength == printed_strength else Color("9df0a8")
@@ -286,7 +290,7 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	if hurt:
 		notes.append("%d damage" % hurt)
 	for kind: String in card.counters:
-		if kind != "loyalty":
+		if kind not in ["loyalty", "defense"]:
 			notes.append("%d × %s" % [card.counters[kind], kind])
 	if card.sick and "creature" in card.now.types and "haste" not in card.now.keywords:
 		notes.append("can't\nattack yet")
@@ -297,6 +301,17 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	_fit_plate(_badge_plate, _badge)
 	_fit_plate(_notes_plate, _notes)
 	_turn_words()
+
+
+## Only half there, for a card that phased out. It can still be read.
+func fade(on: bool) -> void:
+	if faded == on:
+		return
+	faded = on
+	for part: GeometryInstance3D in [_body, _badge_plate, _notes_plate]:
+		part.transparency = 0.68 if on else 0.0
+	for words: Label3D in [_badge, _notes]:
+		words.modulate.a = 0.45 if on else 1.0
 
 
 func shine(how: String) -> void:
@@ -310,8 +325,27 @@ func shine(how: String) -> void:
 
 
 ## A small hop, when something happens to it.
-func bump() -> void:
+func bump(high := 0.03) -> void:
+	if _bump > 0 and _hop > high:
+		return
 	_bump = 1.0
+	_hop = high
+
+
+## How heavy it is, from 0 to 1: a creature by its power, everything else is only paper.
+func weight() -> float:
+	var power: Variant = data.now.power if data else null
+	return clampf(0.12 + 0.88 * (power - 1) / 7.0, 0.12, 1.0) if power != null else 0.0
+
+
+## The number font of this table: smooth from far away.
+static func number_font() -> Font:
+	if not _badge_font:
+		var digits := Style.numbers()
+		digits.base_font = digits.base_font.duplicate()
+		digits.base_font.set("generate_mipmaps", true)
+		_badge_font = digits
+	return _badge_font
 
 
 ## Goes there at once.
@@ -331,6 +365,11 @@ func fly(wait := 0.0) -> void:
 	_wait = wait
 	_seconds = clampf(0.2 + far * 0.24, 0.24, 0.5)
 	_bow = clampf(far * 0.16, 0.02, 0.13)
+	# A creature hangs over its place for a moment, and then drops.
+	_weight = weight() if _badge.text and lies() else 0.0
+	if _weight > 0:
+		_seconds = clampf(0.34 + far * 0.2, 0.36, 0.52) + 0.14 * _weight
+		_bow = 0.07 + 0.09 * _weight
 
 
 func is_flying() -> bool:
@@ -371,14 +410,19 @@ static func _reach(t: float) -> float:
 func _process(delta: float) -> void:
 	if not _move(delta):
 		return
-	global_transform = _place.translated(Vector3(0, sin(_bump * PI) * 0.03 + _raise, 0) + _blow_by * _reach(_blow))
+	global_transform = _place.translated(Vector3(0, sin(_bump * PI) * _hop + _raise, 0) + _blow_by * _reach(_blow))
+	if _tremble > 0:
+		var how := _tremble * _tremble * sin((1 - _tremble) * 22) * 0.16 * _weight
+		global_basis = Basis(_axis, how) * global_basis
+		global_position.y += absf(how) * HEIGHT * 0.5 * _place.basis.x.length()
 	_cast_shade()
 	_turn_words()
 
 
 ## Moves the card on. Returns whether anything changed.
 func _move(delta: float) -> bool:
-	var was_still := _bump == 0 and _blow >= 1 and _raise == raised
+	var was_still := _bump == 0 and _blow >= 1 and _raise == raised and _tremble == 0
+	_tremble = move_toward(_tremble, 0, delta * 1.9)
 	_bump = move_toward(_bump, 0, delta * 3)
 	_blow = move_toward(_blow, 1, delta / BLOW)
 	_raise = lerpf(_raise, raised, 1 - exp(-16 * delta)) if absf(_raise - raised) > 0.0002 else raised
@@ -387,17 +431,46 @@ func _move(delta: float) -> bool:
 		return not was_still
 	if _flight < 1:
 		_flight = minf(1, _flight + delta / _seconds)
-		_place = _from.interpolate_with(goal, smoothstep(0, 1, _flight))
-		# The highest point comes late, so that it falls faster than it rose.
-		_place.origin.y += _bow * sin(PI * pow(_flight, 1.4))
+		if _weight > 0:
+			_drop()
+		else:
+			_place = _from.interpolate_with(goal, smoothstep(0, 1, _flight))
+			# The highest point comes late, so that it falls faster than it rose.
+			_place.origin.y += _bow * sin(PI * pow(_flight, 1.4))
 		if _flight >= 1:
 			_place = goal
+			if _weight > 0:
+				_thud()
 			landed.emit()
 		return true
 	if _place.is_equal_approx(goal):
 		return not was_still
 	_place = _place.interpolate_with(goal, 1 - exp(-(22.0 if quick else 13.0) * delta))
 	return true
+
+
+## The flight of something heavy: up over its place, where it seems bigger, and down with speed.
+func _drop() -> void:
+	const HANGS := 0.74
+	var over := minf(_flight / HANGS, 1)
+	_place = _from.interpolate_with(goal, smoothstep(0, 1, over))
+	var up := 1 - pow(1 - over, 3)
+	if _flight > HANGS:
+		up = 1 - pow((_flight - HANGS) / (1 - HANGS), 2.5)
+	_place.origin.y = lerpf(_place.origin.y, goal.origin.y, over) + _bow * up
+	_place.basis = Basis(_axis, -0.22 * up * over) * _place.basis.scaled_local(Vector3.ONE * (1 + 0.16 * up * over))
+
+
+## It hit the table: it trembles, and the cards around it jump.
+func _thud() -> void:
+	_tremble = 1.0
+	_axis = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	for other in get_parent().get_children():
+		if other is Card3D and other != self and other.lies() and not other.is_flying():
+			var far: float = other.goal.origin.distance_to(goal.origin)
+			var reach := 0.2 + 0.5 * _weight
+			if far < reach:
+				other.bump(0.028 * _weight * (1 - far / reach) + 0.002)
 
 
 ## The higher the card, the wider and weaker its shadow.
@@ -410,7 +483,7 @@ func _cast_shade() -> void:
 	var size := global_basis.x.length()
 	var flat := Vector3(global_basis.z.x, 0, global_basis.z.z).normalized()
 	_shade.global_transform = Transform3D(Basis(Vector3.UP.cross(flat), Vector3.UP, flat).scaled(Vector3.ONE * size * (1 + up * 1.6)), Vector3(global_position.x + up * 0.12, Look.TABLE_HEIGHT + 0.0006, global_position.z + up * 0.12))
-	_shade.set_instance_shader_parameter("strength", 0.62 * exp(-up * 9))
+	_shade.set_instance_shader_parameter("strength", (0.2 if faded else 0.62) * exp(-up * 9))
 
 
 ## A flat card with round corners. Surfaces: front, back and edge, or only a front.

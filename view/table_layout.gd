@@ -52,6 +52,11 @@ func seat_space(seat: int) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, turn_of(seat)), Vector3.ZERO)
 
 
+## Where a seat's permanents lie, in its own space.
+func area() -> Rect2:
+	return Rect2(_zone.left, _zone.front, _zone.right - _zone.left, _zone.back - _zone.front)
+
+
 ## Where a character sits, looking at the table.
 func chair(seat: int) -> Transform3D:
 	return side(turn_of(seat))
@@ -129,7 +134,8 @@ func _add_to_row(row: Array, card: Dictionary, hosts: Dictionary, fighting: Dict
 
 static func _alike(a: Dictionary, b: Dictionary) -> bool:
 	return a.now.name == b.now.name and a.now.name != "" and a.tapped == b.tapped and a.sick == b.sick and a.damage == b.damage \
-		and a.counters == b.counters and a.now.power == b.now.power and a.now.toughness == b.now.toughness and a.token == b.token
+		and a.counters == b.counters and a.now.power == b.now.power and a.now.toughness == b.now.toughness and a.token == b.token \
+		and a.has("phased_out") == b.has("phased_out")
 
 
 ## Lays piles side by side along a player's edge of the table, near the middle or near the player.

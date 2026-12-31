@@ -47,7 +47,10 @@ inside, which `tools/licences.py` collects.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, and use
   the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 5 the other seats.
-- The dice are for your hands only: grab one and throw it.
+- The dice are for your hands only: grab one and throw it. The crystals, the planets, the fire and the pond at the
+  corners of the table are for that too: click them.
+- The place and the life medal of whoever's turn it is light up. The signs on the cloth show where the library,
+  graveyard, exile and command zone go.
 - Without a mouse: the left and right arrows go from card to card and on to the buttons, Enter uses one, and
   Escape opens the options or closes what is open. In menus all arrows work. F11 is for the full screen. A gamepad
   should work the same way, with its cross and buttons, but nobody has tried one yet. All keys have names in the
@@ -73,6 +76,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | Part | What it does | To change it |
 |---|---|---|
 | `looks/` | The room, table, characters and card backs | Add a folder with a `look.json`, see [its README](looks/README.md), or extend `Look` |
+| `looks/board.gd` | The table: its carved frame, legs and corners | Change the outline of the frame, or which piece is at which corner |
+| `looks/corner_piece.gd` | The small things to click at the corners | Extend `CornerPiece` and name it in `board.gd` |
 | `packs/` | Cards and ready decks | Extend `CardPack3D` and add it to `all` |
 | `view/pictures.gd` | Looks up card pictures on Scryfall while you play | Leave it out for text cards |
 | `view/sound_maker.gd` | Makes every sound from noise and tones, so there are no sound files | Name your own files under `sounds` in your look, or change the recipes |
@@ -81,6 +86,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/table_layout.gd` | Where cards lie, and how big they are | Change the zones |
 | `view/table_story.gd` | Sounds, blows, sparks, faces and words for what happens | Change what an event does |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
+| `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
 | `view/card_drawer.gd` | Draws cards as text, with an own sign for each type | Change the drawing |
 | `view/quality.gd` | What Low, Medium and High mean | Change the levels, or hide things of your own with `Quality.only` |
