@@ -61,7 +61,8 @@ on the floor under them and they look along +Z. What a model has of this is used
 - `shoulder_L`, `upper_arm_L`, `lower_arm_L` and `hand_L`: this hand holds the cards so that the eyes can read them
 - `index1_L` to `index3_L`, and the same for `middle`, `ring`, `little` and `thumb`: these fingers close around the cards
 - `shoulder_R`, `upper_arm_R`, `lower_arm_R` and `hand_R`: this hand reaches for the table when a card is played. If it
-  has fingers too, they close and drum on the table
+  has fingers too, they close and drum on the table. The mesh is bound with relaxed arms, best stretched out to the sides
+  with the thumbs forward: from there the program knows how far a wrist may turn
 - loose parts that swing after the head: `ear_L`, `ear_R`, `hat_1`, `hat_2`, `hood`, `flower`, `scarf_1`, `frill_L`, `frill_R`,
   `sleeve_L`, `sleeve_R` and `sash_1`
 - face shapes called `blink`, `happy`, `sad`, `angry`, `surprised` and `relaxed`, `lookLeft`, `lookRight`, `lookUp` and

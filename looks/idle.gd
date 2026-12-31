@@ -7,6 +7,8 @@ extends RefCounted
 
 ## How the hands rest, and how likely that is.
 const POSES := {"lap": 3.0, "folded": 3.0, "crossed": 1.5, "table": 1.5}
+## Big movements take their time. This is how quick the hands are in them, instead of 9.5.
+const SLOW := {"stretch": 4.2, "groom": 7.0, "scratch": 7.5, "wave": 7.5, "drum": 7.5}
 ## What they do now and then: how likely it is, and how many seconds it takes.
 const HABITS := {
 	"stretch": [1.0, 3.2], "groom": [1.3, 2.9], "scratch": [1.3, 2.1], "chin": [1.5, 5.5], "drum": [1.2, 3.4], "doze": [0.8, 9.0],
@@ -37,17 +39,58 @@ class Hand:
 	## How far the hand goes with the chest and with the head.
 	var chest := 0.0
 	var head := 0.0
+	## The same as `at`, before the body and the table push the hand away.
+	var _place := Vector3.ZERO
+	var _push := Vector3.ZERO
 	var _speed := Vector3.ZERO
+	var _spin := Vector3.ZERO
 
-	## Goes on to another place, softly.
+	## Goes on to another place, softly: it begins and ends slowly, also when it turns. This is a spring that never
+	## swings past its goal, solved exactly, so it is as calm with few pictures per second as with many.
 	func follow(to: Hand, quick: float, delta: float) -> void:
-		var pull := (to.at - at) * quick * quick - _speed * 2 * quick
-		_speed += pull * delta
-		at += _speed * delta
-		var weight := 1 - exp(-quick * 0.8 * delta)
-		along = along.slerp(to.along.normalized(), weight).normalized() if along.dot(to.along.normalized()) > -0.99 else to.along.normalized()
-		out = out.lerp(to.out.normalized(), weight)
-		out = (out - along * out.dot(along)).normalized()
+		var fade := exp(-quick * delta)
+		var off := _place - to.at
+		var pull := (_speed + off * quick) * delta
+		_speed = (_speed - pull * quick) * fade
+		_place = to.at + (off + pull) * fade
+		# The same for the turn, as an axis whose length is the angle.
+		var goal := to._turn().get_rotation_quaternion()
+		var rest := _turn().get_rotation_quaternion() * goal.inverse()
+		rest = rest if rest.w >= 0 else -rest
+		off = rest.get_axis() * rest.get_angle() if rest.w < 0.999999 else Vector3.ZERO
+		pull = (_spin + off * quick) * delta
+		_spin = (_spin - pull * quick) * fade
+		off = (off + pull) * fade
+		var turned := Basis(Quaternion(off.normalized(), off.length()) * goal) if off.length() > 0.0001 else to._turn()
+		along = turned.x
+		out = turned.z
+		_go_on(to, 1 - exp(-quick * 0.8 * delta))
+
+	## Wants the same as another hand.
+	func copy(of: Hand) -> void:
+		for what: String in ["at", "along", "out", "elbow", "curl", "by", "drum", "chest", "head"]:
+			set(what, of.get(what))
+
+	## Is there at once.
+	func jump(to: Hand) -> void:
+		_place = to.at
+		var turned := to._turn()
+		along = turned.x
+		out = turned.z
+		_go_on(to, 1)
+
+	## Keeps `at` where it may be. The push is soft and does not change where the hand wants to go. Otherwise it
+	## would tremble.
+	func keep(allowed: Vector3, weight: float) -> void:
+		_push = _push.lerp(allowed - _place, weight)
+		at = _place + _push
+
+	func _turn() -> Basis:
+		var x := along.normalized()
+		var z := (out - x * out.dot(x)).normalized()
+		return Basis(x, z.cross(x), z)
+
+	func _go_on(to: Hand, weight: float) -> void:
 		elbow = elbow.lerp(to.elbow.normalized(), weight)
 		curl = lerpf(curl, to.curl, weight)
 		drum = lerpf(drum, to.drum, weight)
@@ -133,8 +176,8 @@ static func _between(all: Dictionary, at: Vector2, otherwise: float) -> float:
 
 ## Keeps a hand out of the body and the table, and away from its own shoulder: an arm that is folded up would
 ## jump from one side to the other.
-func _outside(hand: Hand, side: float) -> Vector3:
-	var at := hand.at
+func outside(hand: Hand, side: float) -> Vector3:
+	var at := hand._place
 	var from := shoulder * Vector3(side, 1, 1)
 	if at.distance_to(from) < NEAR:
 		at = from + ((at - from).normalized() + Vector3(side * 0.1, 0, 0.2)).normalized() * NEAR
@@ -164,7 +207,7 @@ func step(delta: float, temper: Dictionary, holds: bool, busy: bool, calm: bool,
 	var goal := {"lean": 0.24 if pose == "table" else 0.02 if holds else -0.03, "nod": 0.0, "tilt": 0.0, "shake": 0.0, "lids": 0.0, "mouth": 0.0, "smile": 0.0}
 	var quick := 7.0
 	if habit:
-		quick = 9.5 if _habit_time < HABITS[habit][1] - 0.5 else 6.0
+		quick = SLOW.get(habit, 9.5) if _habit_time < HABITS[habit][1] - 0.5 else 5.0 if habit in SLOW else 6.0
 		_do(goals, goal, _habit_time, HABITS[habit][1])
 	quick *= pace
 	for i in 2:
@@ -172,10 +215,8 @@ func step(delta: float, temper: Dictionary, holds: bool, busy: bool, calm: bool,
 		if _begun:
 			hand.follow(goals[i], quick, delta)
 		else:
-			hand.follow(goals[i], 60, 0.05)
-			hand.at = goals[i].at
-			hand._speed = Vector3.ZERO
-		hand.at = _outside(hand, 1.0 - 2.0 * i)
+			hand.jump(goals[i])
+		hand.keep(outside(hand, 1.0 - 2.0 * i), 1 - exp(-25 * delta) if _begun else 1.0)
 	_begun = true
 	var weight := 1 - exp(-quick * delta)
 	lean = lerpf(lean, goal.lean, 1 - exp(-3.5 * pace * delta))

@@ -102,7 +102,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	strength = move_toward(strength, 1.0 if _time < _feel_until else 0.0, delta * 4)
-	_gesture = move_toward(_gesture, 0.0, delta * 1.15)
+	_gesture = move_toward(_gesture, 0.0, delta * 0.85)
 	idle.step(delta, temper, holding > 0, busy, _gesture <= 0 and lifted <= 0 and _time > _feel_until, alone)
 	lifted = move_toward(lifted, 1.0 if _time < _lift_until and holding > 0 else 0.0, delta * 3)
 	animate(delta)
