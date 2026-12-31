@@ -65,6 +65,12 @@ func character(index: int) -> TableCharacter:
 	return out
 
 
+func portrait(index: int) -> Texture2D:
+	var who := characters()[index]
+	var file := folder.path_join("portraits").path_join("%s.png" % who.id)
+	return Portraits.framed(Image.load_from_file(file) if FileAccess.file_exists(file) else null, who.color)
+
+
 ## Takes away what is not needed, and lets fur grow.
 func _dress(model: Node3D, about: Dictionary) -> void:
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):

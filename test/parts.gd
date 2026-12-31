@@ -32,11 +32,13 @@ func _run() -> void:
 	_test_hand()
 	_test_choices()
 	await _test_stops()
+	_test_interface()
 	_test_sickness()
 	_test_signs()
 	_test_saves()
 	_test_keys()
 	await _test_screens()
+	await _test_room_to_start()
 	_test_idle()
 	_test_bodies()
 	_test_arms()
@@ -301,6 +303,38 @@ func _test_stops() -> void:
 	hud.free()
 
 
+## Names show hand and library only to whoever asks, and everybody has a portrait.
+func _test_interface() -> void:
+	var plate: NamePlate = load("res://view/name_plate.tscn").instantiate()
+	root.add_child(plate)
+	plate.belongs_to("Ann", Color.CORAL)
+	var ann := {"lost": false, "life": 22, "hand_size": 5, "library_size": 50, "poison": 0, "mana": []}
+	plate.show_player(ann, 0, false, false)
+	var small := plate.get_combined_minimum_size()
+	_check(not plate.get_node("%Cards").visible and not plate.get_node("%Facts").visible, "a name shows only the life")
+	plate.show_cards(true)
+	_check(plate.get_node("%Cards").visible and plate.get_node("%Cards").text == "hand 5   library 50", "pointing at a player shows hand and library")
+	plate.show_cards(false)
+	_check(plate.get_combined_minimum_size() == small, "and afterwards the name is as small as before")
+	ann.poison = 3
+	plate.show_player(ann, 0, false, false)
+	_check(plate.get_node("%Facts").visible and plate.get_node("%Facts").text == "poison 3", "what can end the game is always there")
+	plate.free()
+
+	for face: Image in [null, Image.create_empty(40, 40, false, Image.FORMAT_RGB8)]:
+		var photo := Portraits.framed(face, Color.CORAL).get_image()
+		_check(photo.get_width() == Portraits.SIZE and photo.get_pixel(1, 1).a < 0.05 and photo.get_pixel(Portraits.SIZE / 2, Portraits.SIZE / 2).a > 0.95, "a portrait is round, %s" % ("with a face" if face else "without one"))
+
+	var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()
+	root.add_child(menu)
+	menu.open({"stops": "useful", "auto_pay": true, "face_me": false, "delay": 0.5, "sound": 0.5, "room": 0.5, "music": 0.5, "effects": true, "quality": "high", "calm": true, "full": false}, false)
+	menu.always_asks(true)
+	_check(menu._list.stops.disabled, "with full control there is nothing to choose about when to ask")
+	menu.always_asks(false)
+	_check(not menu._list.stops.disabled, "without it there is")
+	menu.free()
+
+
 func _test_sickness() -> void:
 	var card := Card3D.new()
 	root.add_child(card)
@@ -510,6 +544,43 @@ func _test_screens() -> void:
 		var question: Control = hud.get_node("Root/Prompt")
 		_check(is_equal_approx(size.x - question.position.x, TableLayout.QUESTION - 6), "TableLayout knows how wide the question is")
 		_check(hud._phases.get_child_count() == Hud.PHASES.size() + 1, "every step of a turn has its button")
+		screen.free()
+
+
+## The button that starts the game is always there, with everything that the start screen can offer above it.
+func _test_room_to_start() -> void:
+	for size: Vector2i in [Vector2i(1600, 900), Vector2i(1612, 675)]:
+		var screen := SubViewport.new()
+		screen.size = size
+		root.add_child(screen)
+		var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
+		start.engine = ClassDB.instantiate("RulesEngine")
+		start.look = Look.new()
+		start.looks = [start.look]
+		for one in start.look.characters():
+			start.portraits.append(Portraits.framed(null, one.color))
+		start.options = OPTIONS.duplicate()
+		screen.add_child(start)
+		start.get_node("%GoOn").show()
+		start.get_node("%InDeck").text = "24 creatures, 14 other spells, 22 lands"
+		start.get_node("%Credits").text += "\nand one more line"
+		for i in 4:
+			start._shown.add_child(Style.card_picture(StartScreen.DECK_PICTURE))
+		await _look_inside(start, size)
+		_check(not _scrolls(start._start) and start._start.is_visible_in_tree(), "the button that starts the game does not scroll away")
+		var bar: ScrollBar = start.get_node("%Scroll").get_v_scroll_bar()
+		_check(bar.visible == (size.y < 900), "with a game to go on with, everything fits on a screen of %s: %s of %s" % [size, bar.max_value, bar.page])
+		var rows := {}
+		for one: Control in start.get_node("%Who").get_children():
+			rows[one.position.y] = true
+		_check(start.look.characters().size() == 4 and rows.size() == 1, "four characters sit in one row on a screen of %s" % size)
+		start.free()
+
+		var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()
+		screen.add_child(menu)
+		menu.open(OPTIONS.duplicate(), false)
+		await _look_inside(menu, size)
+		_check(not _scrolls(menu.get_node("%Leave")), "the menu of the game keeps its buttons on a screen of %s" % size)
 		screen.free()
 
 

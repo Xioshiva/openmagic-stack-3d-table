@@ -53,6 +53,17 @@ func _process(_delta: float) -> void:
 		var turning := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
 		hovered = card_at(at) if free and not turning else null
 	_show_hovered()
+	view.hud.tell_about(_pointed_at(), _by_keys)
+
+
+## The player whose name, character, life total or library is under the mouse, or -1.
+func _pointed_at() -> int:
+	if _by_keys or dragged or aiming:
+		return -1
+	var seat := view.hud.seat_at(at)
+	if seat >= 0 or get_viewport().gui_get_hovered_control():
+		return seat
+	return view.seat_of_library(hovered) if hovered else seat_at(at)
 
 
 static func _is_there(card: Variant) -> bool:

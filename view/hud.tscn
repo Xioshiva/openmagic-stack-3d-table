@@ -31,7 +31,7 @@ theme_override_constants/separation = 6
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Caption"
-theme_override_colors/font_outline_color = Color(0.078431375, 0.13333334, 0.16862746, 1)
+theme_override_colors/font_outline_color = Color(0.047, 0.063, 0.149, 1)
 theme_override_constants/line_spacing = -2
 theme_override_constants/outline_size = 6
 text = "Turn 1\nAnn"
@@ -47,96 +47,108 @@ theme_override_constants/separation = 3
 layout_mode = 2
 focus_mode = 0
 text = "Untap"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="Upkeep" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "Upkeep"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="Draw" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "Draw"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="Main1" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "Main 1"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="Combat" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "Combat"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="Attack" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "Attack"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="Block" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "Block"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="Damage" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "Damage"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="EndCombat" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "End combat"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="Main2" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "Main 2"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="End" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "End"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="NextTurn" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
 text = "Next turn"
-custom_minimum_size = Vector2(88, 0)
+custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 
 [node name="Preview" type="VBoxContainer" parent="Root"]
 unique_name_in_owner = true
@@ -145,8 +157,8 @@ layout_mode = 1
 anchors_preset = 4
 anchor_top = 0.5
 anchor_bottom = 0.5
-offset_left = 160.0
-offset_right = 160.0
+offset_left = 178.0
+offset_right = 178.0
 grow_vertical = 2
 mouse_filter = 2
 
@@ -160,6 +172,7 @@ mouse_filter = 2
 layout_mode = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Preview"]
+theme_type_variation = &"NotePanel"
 layout_mode = 2
 mouse_filter = 2
 
@@ -185,7 +198,7 @@ offset_right = -16.0
 offset_bottom = -16.0
 grow_horizontal = 0
 grow_vertical = 0
-custom_minimum_size = Vector2(300, 0)
+custom_minimum_size = Vector2(300, 76)
 
 [node name="Inside" type="VBoxContainer" parent="Root/Prompt"]
 layout_mode = 2
@@ -239,6 +252,7 @@ mouse_filter = 2
 layout_mode = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Showcase"]
+theme_type_variation = &"NotePanel"
 layout_mode = 2
 mouse_filter = 2
 

@@ -77,6 +77,8 @@ inside, which `tools/licences.py` collects.
   Escape opens the options or closes what is open. In menus all arrows work. F11 is for the full screen. A gamepad
   should work the same way, with its cross and buttons, but nobody has tried one yet. All keys have names in the
   project settings, under Input Map.
+- A name shows the life of its player. Point at a character, a name, a life total or a library to see how many cards that player has
+  in hand and library. Whoever chooses with the keyboard sees these numbers for everybody.
 - Cards face their owner, as on a real table, and numbers on them face you. **Options** can turn all cards to you.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
   drag over the table.
@@ -91,7 +93,9 @@ inside, which `tools/licences.py` collects.
 
 The screens are scenes that you can open in the Godot editor: `main.tscn` and, in `view/`, `hud.tscn` (everything flat
 while playing), `start_screen.tscn`, `name_plate.tscn`, `summary.tscn`, `card_list.tscn`, `game_menu.tscn` and
-`life_token.tscn`. Their colours, fonts and buttons are in `view/theme.tres`. Parts with a `%` in front of their name are
+`life_token.tscn`. Their colours, fonts and buttons are in `view/theme.tres`. The frames, buttons and signs in it
+are drawings in `view/ui` (SVG), which stay sharp at every size: open them in any drawing program. `view/polish.gd` adds what
+moves: stars and a glint on the panels, gold on the titles, and buttons that rise. Parts with a `%` in front of their name are
 used by the scripts: move and restyle them, but keep their names. To use screens of your own, give them to the node
 `Main` in `main.tscn`, under Hud Scene and Start Scene. The table, the room, the characters and the cards are made
 while the program runs, from a look.
@@ -112,6 +116,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/sound_maker.gd` | Makes every sound from noise and tones, so there are no sound files | Name your own files under `sounds` in your look, or change the recipes |
 | `view/music.gd` | Makes up quiet music while it plays | Change the chords, or leave it out in `sounds.gd` |
 | `view/signs.gd` | Draws own signs for mana, as letters of a font | Change the shapes |
+| `view/portraits.gd` | Round pictures of the characters, from a picture of each face | Take them with `looks/take_portraits.gd`, see [the README of looks](looks/README.md) |
 | `view/table_layout.gd` | Where cards lie, and how big they are | Change the zones |
 | `view/table_story.gd` | Sounds, blows, sparks, faces and words for what happens | Change what an event does |
 | `view/attention.gd` | What every character looks at, each with a mind of their own | Change how likely each thing is, or call `notice` when something happens |

@@ -3,12 +3,14 @@ extends RefCounted
 ## Helps with the flat parts of the screen. Their colours and shapes are in theme.tres; the ones here are for
 ## what is made while the program runs.
 
-const NIGHT := Color("14222b")
-const PANEL := Color("14222bdd")
+const NIGHT := Color("0c1026")
 const COPPER := Color("d4875a")
 const GOLD := Color("f2c879")
 const CREAM := Color("f6ecdc")
 const MINT := Color("8fd0bd")
+
+
+static var _drawings := {}
 
 
 ## The theme of all screens: colours, fonts and buttons. The project uses it by itself; this adds what
@@ -20,15 +22,37 @@ static func theme() -> Theme:
 	return out
 
 
-static func box(color: Color, radius: int, border := Color.TRANSPARENT, margin := 0) -> StyleBoxFlat:
-	var out := StyleBoxFlat.new()
-	out.bg_color = color
-	out.set_corner_radius_all(radius)
-	out.set_content_margin_all(margin)
-	if border.a > 0:
-		out.border_color = border
-		out.set_border_width_all(1)
-	return out
+## One of the drawings in view/ui. They stay sharp in every size. `colors` says what to replace in it, such as
+## {"#e8b765": Color.RED}, and `size` makes it as high and wide as that.
+static func drawing(name: String, colors := {}, size := 0) -> DPITexture:
+	var key := [name, colors, size]
+	if not _drawings.has(key):
+		var source := (load("res://view/ui/%s.svg" % name) as DPITexture).get_source()
+		for old: String in colors:
+			source = source.replace(old, "#" + (colors[old] as Color).to_html(false))
+		var out := DPITexture.create_from_string(source)
+		if size:
+			out.set_size_override(Vector2i(size, size))
+		_drawings[key] = out
+	return _drawings[key]
+
+
+## A frame from a drawing. `edge` is how much of its sides keeps its shape, `inside` how far away the content
+## is, and `out` how far the drawing reaches over the edge, for its shadow.
+static func frame(picture: Texture2D, edge: Vector2, inside: Vector2, out: float) -> StyleBoxTexture:
+	var box := StyleBoxTexture.new()
+	box.texture = picture
+	box.set_expand_margin_all(out)
+	for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		var across := side in [SIDE_LEFT, SIDE_RIGHT]
+		box.set_texture_margin(side, edge.x if across else edge.y)
+		box.set_content_margin(side, inside.x if across else inside.y)
+	return box
+
+
+## Puts a sign before the words of a button: the name of a drawing without "icon_".
+static func sign(b: Button, name: String, size := 18) -> void:
+	b.icon = drawing("icon_" + name, {}, size)
 
 
 static func serif() -> Font:
@@ -79,11 +103,15 @@ static func follow(face: TextureRect, card: Dictionary, faces: CardFaces) -> voi
 
 ## Shows whether this button is the one that was chosen.
 static func mark(b: Button, color: Color, chosen := true) -> void:
-	for state: String in ["normal", "hover"]:
+	const STATES := ["normal", "hover", "pressed", "hover_pressed"]
+	for state: String in STATES:
 		b.remove_theme_stylebox_override(state)
 	if chosen:
-		b.add_theme_stylebox_override("normal", box(color.darkened(0.45), 8, color.lightened(0.2), 10))
-		b.add_theme_stylebox_override("hover", box(color.darkened(0.35), 8, color.lightened(0.3), 10))
+		# Bright enough to stand out, and dark enough for white words.
+		var top := Color.from_hsv(color.h, clampf(color.s, 0.55, 0.75), 0.62)
+		var lit := frame(drawing("button_on", {"#5a66c8": top, "#2a3070": top.darkened(0.55)}), Vector2(20, 18), Vector2(14, 9), 5)
+		for state: String in STATES:
+			b.add_theme_stylebox_override(state, lit)
 
 
 static func button(text: String, pressed: Callable, main := false) -> Button:

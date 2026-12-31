@@ -25,179 +25,189 @@ offset_right = 464.0
 offset_bottom = -14.0
 grow_vertical = 2
 
-[node name="Scroll" type="ScrollContainer" parent="Root/Panel"]
+[node name="All" type="VBoxContainer" parent="Root/Panel"]
 layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Scroll" type="ScrollContainer" parent="Root/Panel/All"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
 follow_focus = true
 horizontal_scroll_mode = 0
 
-[node name="Lines" type="VBoxContainer" parent="Root/Panel/Scroll"]
+[node name="Lines" type="VBoxContainer" parent="Root/Panel/All/Scroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
-[node name="Title" type="Label" parent="Root/Panel/Scroll/Lines"]
+[node name="Title" type="Label" parent="Root/Panel/All/Scroll/Lines"]
 layout_mode = 2
 theme_type_variation = &"Title"
 text = "The card table"
 
-[node name="GoOn" type="Button" parent="Root/Panel/Scroll/Lines"]
+[node name="GoOn" type="Button" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Go on with the last game"
 
-[node name="WhoTitle" type="Label" parent="Root/Panel/Scroll/Lines"]
+[node name="WhoTitle" type="Label" parent="Root/Panel/All/Scroll/Lines"]
 layout_mode = 2
 theme_type_variation = &"Heading"
 text = "Who are you?"
 
-[node name="Who" type="HFlowContainer" parent="Root/Panel/Scroll/Lines"]
+[node name="Who" type="HFlowContainer" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="YourName" type="LineEdit" parent="Root/Panel/Scroll/Lines"]
+[node name="YourName" type="LineEdit" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 placeholder_text = "Your name"
 max_length = 30
 
-[node name="CountTitle" type="Label" parent="Root/Panel/Scroll/Lines"]
+[node name="CountRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 layout_mode = 2
+
+[node name="CountTitle" type="Label" parent="Root/Panel/All/Scroll/Lines/CountRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"Heading"
 text = "How many opponents?"
 
-[node name="Count" type="HBoxContainer" parent="Root/Panel/Scroll/Lines"]
+[node name="Count" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines/CountRow"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="PackRow" type="HBoxContainer" parent="Root/Panel/Scroll/Lines"]
+[node name="PackRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 layout_mode = 2
 
-[node name="CardsTitle" type="Label" parent="Root/Panel/Scroll/Lines/PackRow"]
+[node name="CardsTitle" type="Label" parent="Root/Panel/All/Scroll/Lines/PackRow"]
 custom_minimum_size = Vector2(110, 0)
 layout_mode = 2
 theme_type_variation = &"Heading"
 text = "Cards"
 
-[node name="Pack" type="OptionButton" parent="Root/Panel/Scroll/Lines/PackRow"]
+[node name="Pack" type="OptionButton" parent="Root/Panel/All/Scroll/Lines/PackRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 
-[node name="YourDeckRow" type="HBoxContainer" parent="Root/Panel/Scroll/Lines"]
+[node name="YourDeckRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Words" type="Label" parent="Root/Panel/Scroll/Lines/YourDeckRow"]
+[node name="Words" type="Label" parent="Root/Panel/All/Scroll/Lines/YourDeckRow"]
 custom_minimum_size = Vector2(110, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Your deck"
 
-[node name="YourDeck" type="OptionButton" parent="Root/Panel/Scroll/Lines/YourDeckRow"]
+[node name="YourDeck" type="OptionButton" parent="Root/Panel/All/Scroll/Lines/YourDeckRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 
-[node name="KeyCards" type="HBoxContainer" parent="Root/Panel/Scroll/Lines"]
+[node name="KeyCards" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="InDeck" type="Label" parent="Root/Panel/Scroll/Lines"]
+[node name="InDeck" type="Label" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Quiet"
 
-[node name="TheirsRow" type="HBoxContainer" parent="Root/Panel/Scroll/Lines"]
+[node name="TheirsRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Words" type="Label" parent="Root/Panel/Scroll/Lines/TheirsRow"]
+[node name="Words" type="Label" parent="Root/Panel/All/Scroll/Lines/TheirsRow"]
 custom_minimum_size = Vector2(110, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Their decks"
 
-[node name="Theirs" type="OptionButton" parent="Root/Panel/Scroll/Lines/TheirsRow"]
+[node name="Theirs" type="OptionButton" parent="Root/Panel/All/Scroll/Lines/TheirsRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 
-[node name="OwnList" type="TextEdit" parent="Root/Panel/Scroll/Lines"]
+[node name="OwnList" type="TextEdit" parent="Root/Panel/All/Scroll/Lines"]
 visible = false
 custom_minimum_size = Vector2(0, 160)
 unique_name_in_owner = true
 layout_mode = 2
 placeholder_text = "One card per line:\n24 Forest\n4 Llanowar Elves"
 
-[node name="More" type="Button" parent="Root/Panel/Scroll/Lines"]
+[node name="More" type="Button" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "More choices"
 
-[node name="MoreLines" type="VBoxContainer" parent="Root/Panel/Scroll/Lines"]
+[node name="MoreLines" type="VBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 visible = false
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="RulesRow" type="HBoxContainer" parent="Root/Panel/Scroll/Lines/MoreLines"]
+[node name="RulesRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines/MoreLines"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Words" type="Label" parent="Root/Panel/Scroll/Lines/MoreLines/RulesRow"]
+[node name="Words" type="Label" parent="Root/Panel/All/Scroll/Lines/MoreLines/RulesRow"]
 custom_minimum_size = Vector2(110, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Deck rules"
 
-[node name="Rules" type="OptionButton" parent="Root/Panel/Scroll/Lines/MoreLines/RulesRow"]
+[node name="Rules" type="OptionButton" parent="Root/Panel/All/Scroll/Lines/MoreLines/RulesRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 
-[node name="BotsRow" type="HBoxContainer" parent="Root/Panel/Scroll/Lines/MoreLines"]
+[node name="BotsRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines/MoreLines"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Words" type="Label" parent="Root/Panel/Scroll/Lines/MoreLines/BotsRow"]
+[node name="Words" type="Label" parent="Root/Panel/All/Scroll/Lines/MoreLines/BotsRow"]
 custom_minimum_size = Vector2(110, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Opponents"
 
-[node name="Bots" type="OptionButton" parent="Root/Panel/Scroll/Lines/MoreLines/BotsRow"]
+[node name="Bots" type="OptionButton" parent="Root/Panel/All/Scroll/Lines/MoreLines/BotsRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 
-[node name="RoomRow" type="HBoxContainer" parent="Root/Panel/Scroll/Lines/MoreLines"]
+[node name="RoomRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines/MoreLines"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Words" type="Label" parent="Root/Panel/Scroll/Lines/MoreLines/RoomRow"]
+[node name="Words" type="Label" parent="Root/Panel/All/Scroll/Lines/MoreLines/RoomRow"]
 custom_minimum_size = Vector2(110, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Room"
 
-[node name="Room" type="OptionButton" parent="Root/Panel/Scroll/Lines/MoreLines/RoomRow"]
+[node name="Room" type="OptionButton" parent="Root/Panel/All/Scroll/Lines/MoreLines/RoomRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 
-[node name="Watch" type="CheckBox" parent="Root/Panel/Scroll/Lines/MoreLines"]
+[node name="Watch" type="CheckBox" parent="Root/Panel/All/Scroll/Lines/MoreLines"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Let a bot play for me, I only watch"
 
-[node name="Problem" type="Label" parent="Root/Panel/Scroll/Lines"]
+[node name="Problem" type="Label" parent="Root/Panel/All/Scroll/Lines"]
 visible = false
 custom_minimum_size = Vector2(380, 0)
 unique_name_in_owner = true
@@ -205,35 +215,35 @@ layout_mode = 2
 theme_type_variation = &"Warning"
 autowrap_mode = 3
 
-[node name="Start" type="Button" parent="Root/Panel/Scroll/Lines"]
+[node name="Start" type="Button" parent="Root/Panel/All"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Sit down and play"
 theme_type_variation = &"MainButton"
 
-[node name="Others" type="HBoxContainer" parent="Root/Panel/Scroll/Lines"]
+[node name="Others" type="HBoxContainer" parent="Root/Panel/All"]
 layout_mode = 2
 theme_override_constants/separation = 7
 
-[node name="SavedGames" type="Button" parent="Root/Panel/Scroll/Lines/Others"]
+[node name="SavedGames" type="Button" parent="Root/Panel/All/Others"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Saved games"
 size_flags_horizontal = 3
 
-[node name="Options" type="Button" parent="Root/Panel/Scroll/Lines/Others"]
+[node name="Options" type="Button" parent="Root/Panel/All/Others"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Options"
 size_flags_horizontal = 3
 
-[node name="Quit" type="Button" parent="Root/Panel/Scroll/Lines/Others"]
+[node name="Quit" type="Button" parent="Root/Panel/All/Others"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Quit"
 size_flags_horizontal = 3
 
-[node name="Credits" type="Label" parent="Root/Panel/Scroll/Lines"]
+[node name="Credits" type="Label" parent="Root/Panel/All"]
 custom_minimum_size = Vector2(380, 0)
 unique_name_in_owner = true
 layout_mode = 2

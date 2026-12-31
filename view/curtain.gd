@@ -68,6 +68,7 @@ func _init() -> void:
 	_words.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_words.offset_top = 150
 	add_child(_words)
+	Polish.gild(_words)
 	visible = false
 
 

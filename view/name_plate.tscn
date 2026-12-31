@@ -1,33 +1,72 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://view/name_plate.gd" id="1"]
+[ext_resource type="Texture2D" path="res://view/ui/heart.svg" id="2"]
 
 [node name="NamePlate" type="PanelContainer"]
 script = ExtResource("1")
+theme_type_variation = &"NotePanel"
 
-[node name="Lines" type="VBoxContainer" parent="."]
+[node name="Row" type="HBoxContainer" parent="."]
 layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Portrait" type="TextureRect" parent="Row"]
+unique_name_in_owner = true
+visible = false
+texture_filter = 4
+custom_minimum_size = Vector2(52, 52)
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Lines" type="VBoxContainer" parent="Row"]
+layout_mode = 2
+size_flags_vertical = 4
 theme_override_constants/separation = 0
 
-[node name="First" type="HBoxContainer" parent="Lines"]
+[node name="First" type="HBoxContainer" parent="Row/Lines"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 5
 
-[node name="Who" type="Label" parent="Lines/First"]
+[node name="Who" type="Label" parent="Row/Lines/First"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"Caption"
 text = "Ann"
 
-[node name="Life" type="Label" parent="Lines/First"]
+[node name="Space" type="Control" parent="Row/Lines/First"]
+custom_minimum_size = Vector2(4, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Heart" type="TextureRect" parent="Row/Lines/First"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("2")
+stretch_mode = 5
+
+[node name="Life" type="Label" parent="Row/Lines/First"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 23
-text = "♥ 20"
+text = "20"
 
-[node name="Facts" type="Label" parent="Lines"]
+[node name="Cards" type="Label" parent="Row/Lines"]
 unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"Small"
+theme_override_font_sizes/font_size = 14
+text = "hand 7   library 53"
+
+[node name="Facts" type="Label" parent="Row/Lines"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_type_variation = &"Small"
 theme_override_font_sizes/font_size = 13
-text = "hand 7   library 53"

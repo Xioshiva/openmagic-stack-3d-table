@@ -22,10 +22,11 @@ const NAME_PLATE := preload("res://view/name_plate.tscn")
 const SUMMARY := preload("res://view/summary.tscn")
 const CARD_LIST := preload("res://view/card_list.tscn")
 const GAME_MENU := preload("res://view/game_menu.tscn")
-## The steps of a turn in the order of the buttons in the scene.
+## The steps of a turn in the order of the buttons in the scene, with their signs.
 const PHASES := [
-	["Untap", "untap"], ["Upkeep", "upkeep"], ["Draw", "draw"], ["Main 1", "precombat_main"], ["Combat", "begin_combat"],
-	["Attack", "declare_attackers"], ["Block", "declare_blockers"], ["Damage", "combat_damage"], ["End combat", "end_combat"], ["Main 2", "postcombat_main"], ["End", "end"],
+	["Untap", "untap", "untap"], ["Upkeep", "upkeep", "upkeep"], ["Draw", "draw", "draw"], ["Main 1", "precombat_main", "sun"], ["Combat", "begin_combat", "combat"],
+	["Attack", "declare_attackers", "attack"], ["Block", "declare_blockers", "block"], ["Damage", "combat_damage", "damage"], ["End combat", "end_combat", "combat_over"],
+	["Main 2", "postcombat_main", "moon"], ["End", "end", "end"],
 ]
 ## From this many choices on, there is a box to search in.
 const MANY := 12
@@ -37,6 +38,8 @@ const LAST_LINES := 3
 
 var faces: CardFaces
 var colors: Array[Color] = []
+## Round pictures of the characters by seat, or nothing, see Portraits.
+var portraits: Array[Texture2D] = []
 
 var game_settings := {}
 ## The player uses the keyboard or a gamepad now, not the mouse.
@@ -81,8 +84,14 @@ var _me := 0
 func _ready() -> void:
 	for i in PHASES.size():
 		(_phases.get_child(i) as Button).pressed.connect(func() -> void: skip_to.emit(PHASES[i][1]))
+		Style.sign(_phases.get_child(i), PHASES[i][2], 15)
+	Style.sign(_phases.get_child(-1), "next", 15)
+	Style.sign(%LogButton, "log")
+	Style.sign(%OptionsButton, "options")
 	(_phases.get_child(-1) as Button).pressed.connect(func() -> void: skip_to.emit(""))
-	(%LogButton as Button).pressed.connect(func() -> void: _log_box.visible = not _log_box.visible)
+	(%LogButton as Button).pressed.connect(func() -> void:
+		_log_box.visible = not _log_box.visible
+		Polish.appear(_log_box))
 	(%OptionsButton as Button).pressed.connect(_open_options)
 	if faces:
 		faces.changed.connect(func(_key: String) -> void:
@@ -99,6 +108,9 @@ func offer_stops(game: TableGame) -> void:
 	var marks := StopMarks.new(game, _phases, PHASES)
 	marks.changed.connect(settings_changed.emit)
 	add_child(marks)
+	marks.full_control.toggled.connect(func(on: bool) -> void:
+		if is_instance_valid(_menu) and _menu is GameMenu:
+			_menu.always_asks(on))
 
 
 func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Array) -> void:
@@ -111,8 +123,7 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	for i in PHASES.size():
 		var pill: Button = _phases.get_child(i)
 		pill.disabled = not game.can_skip() or i <= PHASES.map(func(p: Array) -> String: return p[1]).find(step)
-		pill.modulate = Color(1.5, 1.25, 0.9) if PHASES[i][1] == step else Color.WHITE
-		pill.add_theme_color_override("font_disabled_color", Style.GOLD if PHASES[i][1] == step else Color("8fa3a8"))
+		pill.theme_type_variation = &"StepNow" if PHASES[i][1] == step else &"StepButton"
 	(_phases.get_child(-1) as Button).disabled = not game.can_skip()
 	_turn.text = "Turn %d\n%s" % [view.turn, game.state.names[view.active]] if view.turn else "Opening\nhands"
 	_show_question(game, plain, by_player)
@@ -150,8 +161,8 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 	if view.result != null:
 		_question.text = Wording.result(game)
 		_add_button("How it went", func() -> void: show_summary(game))
-		_add_button("Back to the start", func() -> void: leave_wanted.emit())
-		_add_button("Play again", func() -> void: again_wanted.emit(), true)
+		Style.sign(_add_button("Back to the start", func() -> void: leave_wanted.emit()), "leave")
+		Style.sign(_add_button("Play again", func() -> void: again_wanted.emit(), true), "again")
 		return
 	if view.players[game.seat].lost and not game.is_bot(game.seat):
 		_question.text = "You are out. The others play on."
@@ -176,9 +187,9 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 			if target == game.defender():
 				Style.mark(b, colors[target.player if target.has("player") else TableLayout.side_of(game.permanent(target.object))])
 	if game.attacks().size() > 1:
-		_add_button("Attack with all" if whom.size() == 1 else "All attack %s" % game.name_of(game.defender()), func() -> void: attack_all.emit())
+		Style.sign(_add_button("Attack with all" if whom.size() == 1 else "All attack %s" % game.name_of(game.defender()), func() -> void: attack_all.emit()), "attack")
 	if game.state.can_take_back:
-		_add_button("Take back", func() -> void: take_back.emit())
+		Style.sign(_add_button("Take back", func() -> void: take_back.emit()), "untap")
 	for seat: int in by_player:
 		for o: Dictionary in by_player[seat]:
 			_add_button(game.state.names[seat], func() -> void: chosen.emit(o))
@@ -220,7 +231,8 @@ func show_summary(game: TableGame) -> void:
 	_summary.leave_wanted.connect(leave_wanted.emit)
 	_summary.again_wanted.connect(again_wanted.emit)
 	_root.add_child(_summary)
-	_summary.show_game(game, colors)
+	_summary.show_game(game, colors, portraits)
+	Polish.appear(_summary)
 	_enter(_summary)
 
 
@@ -234,7 +246,7 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 		plate.picked.connect(func() -> void: player_picked.emit(seat))
 		_root.add_child(plate)
 		_root.move_child(plate, 0)
-		plate.belongs_to(game.state.names[seat], colors[seat])
+		plate.belongs_to(game.state.names[seat], colors[seat], portraits[seat] if seat == game.seat and seat < portraits.size() else null)
 		_plates.append(plate)
 	for p: Dictionary in view.players:
 		var hardest := 0
@@ -244,6 +256,13 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 		_plates[p.id].show_player(p, hardest, by_player.has(p.id) or game.defender() == {"player": p.id}, view.active == p.id)
 		if p.get("controlled_by") != null:
 			_plates[p.id].add_fact("controlled by %s" % game.state.names[p.controlled_by])
+
+
+## Shows how many cards this player has in hand and library, or -1 for nobody. `all` is for whoever plays
+## without a mouse and cannot point at anybody.
+func tell_about(seat: int, all := false) -> void:
+	for i in _plates.size():
+		_plates[i].show_cards(all or i == seat)
 
 
 ## Puts every name above or beside its character, and one's own into the corner.
@@ -361,8 +380,9 @@ func _put_preview(on_right: bool) -> void:
 		_preview_box.offset_top += 48
 		_preview_box.offset_bottom += 48
 	else:
-		_preview_box.offset_left += 118
-		_preview_box.offset_right += 118
+		# Beside the steps and their marks.
+		_preview_box.offset_left += 162
+		_preview_box.offset_right += 162
 
 
 func previews(card: Variant) -> bool:
@@ -436,6 +456,7 @@ func open_menu(game: TableGame, options: Array) -> void:
 		column.add_child(list)
 	_menu.add_child(column)
 	_root.add_child(_menu)
+	Polish.appear(_menu)
 	_enter(_menu)
 	await get_tree().process_frame
 	if _menu:
@@ -487,6 +508,7 @@ func show_cards(title: String, cards: Array, usable: Dictionary, stays := false)
 		card_picked.emit(id))
 	_root.add_child(_tray)
 	_tray.show_cards(title, cards, usable, faces, stays, _root.size.x)
+	Polish.appear(_tray)
 
 
 ## Out of the way, until there is another question.
@@ -518,12 +540,15 @@ func _open_options() -> void:
 		concede_wanted.emit())
 	_root.add_child(menu)
 	menu.open(game_settings, _over)
+	menu.always_asks(_fight != null and _fight.full_control)
+	Polish.appear(menu)
 	_enter(menu)
 
 
 ## Big words over the table that fade by themselves.
 func announce(text: String) -> void:
-	var words := Style.label(text, 54, Style.GOLD, true)
+	var words := Style.label(text, 60, Style.GOLD, true)
+	Polish.gild(words)
 	words.add_theme_constant_override("outline_size", 14)
 	words.add_theme_color_override("font_outline_color", Color(Style.NIGHT, 0.85))
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -542,10 +567,12 @@ func announce(text: String) -> void:
 
 ## A short message in the middle of the screen.
 func say(text: String) -> void:
-	var note := _panel()
+	var note := PanelContainer.new()
+	note.theme_type_variation = &"NotePanel"
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	note.add_child(Style.label(text, 18, Style.GOLD))
 	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	note.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_root.add_child(note)
+	Polish.appear(note)
 	get_tree().create_timer(3).timeout.connect(note.queue_free)

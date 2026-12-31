@@ -27,6 +27,11 @@ func character(index: int) -> TableCharacter:
 	return TableCharacter.pawn(characters()[index].color)
 
 
+## A round picture of one of them, by its position in `characters`.
+func portrait(index: int) -> Texture2D:
+	return Portraits.framed(null, characters()[index].color)
+
+
 ## The world around the table, with its lights.
 func room() -> Node3D:
 	var out := Node3D.new()

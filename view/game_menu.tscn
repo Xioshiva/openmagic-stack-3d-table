@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://view/game_menu.gd" id="1"]
+[ext_resource type="Script" path="res://view/fitting_scroll.gd" id="2"]
 
 [node name="GameMenu" type="PanelContainer"]
 script = ExtResource("1")
@@ -18,11 +19,23 @@ grow_horizontal = 0
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Options" type="VBoxContainer" parent="Lines"]
+[node name="Scroll" type="ScrollContainer" parent="Lines"]
+layout_mode = 2
+follow_focus = true
+horizontal_scroll_mode = 0
+script = ExtResource("2")
+away = 72.0
+
+[node name="Inside" type="VBoxContainer" parent="Lines/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Options" type="VBoxContainer" parent="Lines/Scroll/Inside"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Keys" type="Label" parent="Lines"]
+[node name="Keys" type="Label" parent="Lines/Scroll/Inside"]
 layout_mode = 2
 theme_type_variation = &"Quiet"
 text = "Right mouse button: turn the view. Wheel: closer.\nMiddle button or W A S D: move.\n1: my seat, 2: from above, 3 to 5: the others.\nSpace: the main button. Arrows and Enter: choose a card."

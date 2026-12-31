@@ -93,6 +93,10 @@ the body for that. Now and then they do something of their own. `"rest": {"lap":
 more often than usual, or never. The poses are `lap`, `folded`, `crossed` and `table`, and the habits `stretch`, `groom`, `scratch`,
 `chin`, `drum`, `doze`, `ruffle` and `wave`.
 
+The round **portraits** on the start screen and beside names are square pictures of the faces with nothing behind them, in
+`portraits/ID.png`, where `ID` is the `id` of the character. This takes them from the models, in a small window that closes by itself:
+`godot --path . --script looks/take_portraits.gd -- FOLDER`. Without a picture there is a pawn in the character's colour.
+
 `"paint": {"Coat": "#d9702a"}` gives the material with this name in the model another colour.
 
 `temper` makes them different: `pace` is how quickly one moves, `lively` how much, and `tilt` how far the head leans. `eyes`,

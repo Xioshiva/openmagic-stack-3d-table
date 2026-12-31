@@ -7,9 +7,9 @@ extends Node
 ## A stop was set or taken away.
 signal changed
 
-const WIDE := 19.0
+const WIDE := 20.0
 ## From the button of the step to its first mark.
-const GAP := 5.0
+const GAP := 3.0
 
 
 ## A round lamp that is on or off.
@@ -60,9 +60,8 @@ func _ready() -> void:
 			if Stops.NAMES.has(row[0]):
 				at = _mark(whose, row[0])
 			else:
-				at = Style.label("You" if whose == "mine" else "Opp", 12, Style.MINT, true)
-				at.add_theme_constant_override("outline_size", 5)
-				at.add_theme_color_override("font_outline_color", Style.NIGHT)
+				at = Style.label("You" if whose == "mine" else "Opp", 11)
+				at.add_theme_stylebox_override("normal", _plate(whose == "mine"))
 				(at as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				(at as Label).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				(at as Label).tooltip_text = "Stops: click beside a step, and the game always waits for you there"
@@ -70,7 +69,7 @@ func _ready() -> void:
 			at.anchor_left = 1
 			at.anchor_right = 1
 			at.anchor_bottom = 1
-			at.offset_left = GAP + (0.0 if whose == "mine" else WIDE + 3)
+			at.offset_left = GAP + (0.0 if whose == "mine" else WIDE + 2)
 			at.offset_right = at.offset_left + WIDE
 			button.add_child(at)
 	full_control = Button.new()
@@ -88,6 +87,19 @@ func _ready() -> void:
 	_show_control()
 
 
+## Dark behind the words, because a character may sit there. The two plates make one.
+static func _plate(left: bool) -> StyleBoxFlat:
+	var out := StyleBoxFlat.new()
+	out.bg_color = Color(Style.NIGHT, 0.88)
+	for corner: Corner in ([CORNER_TOP_LEFT, CORNER_BOTTOM_LEFT] if left else [CORNER_TOP_RIGHT, CORNER_BOTTOM_RIGHT]):
+		out.set_corner_radius(corner, 6)
+	out.expand_margin_left = 2 if left else 1
+	out.expand_margin_right = 1 if left else 2
+	out.expand_margin_top = -3
+	out.expand_margin_bottom = -3
+	return out
+
+
 func _mark(whose: String, step: String) -> Mark:
 	var out := Mark.new("Always stop in %s turns: %s" % ["your" if whose == "mine" else "opponents'", Stops.NAMES[step]])
 	out.button_pressed = Stops.has(game.stops(), whose, step)
@@ -101,9 +113,7 @@ func _mark(whose: String, step: String) -> Mark:
 ## It has to be seen that this is on, because the game asks much more then.
 func _show_control() -> void:
 	full_control.set_pressed_no_signal(game.full_control)
-	full_control.self_modulate = Color(1.7, 1.35, 0.8) if game.full_control else Color.WHITE
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		full_control.add_theme_color_override(state, Style.GOLD.lightened(0.4) if game.full_control else Style.CREAM)
+	Style.mark(full_control, Style.GOLD, game.full_control)
 
 
 func _unhandled_input(event: InputEvent) -> void:

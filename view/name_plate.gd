@@ -16,20 +16,26 @@ func _ready() -> void:
 			picked.emit())
 
 
-func belongs_to(who: String, color: Color) -> void:
+## `portrait` is for the player's own name, whose character is not on the screen.
+func belongs_to(who: String, color: Color, portrait: Texture2D = null) -> void:
 	_color = color
+	(%Portrait as TextureRect).texture = portrait
+	%Portrait.visible = portrait != null
 	(%Who as Label).text = who
 	(%Who as Label).add_theme_color_override("font_color", color.lightened(0.4))
 
 
 ## `marked` when the player can be chosen or is attacked, `active` when it is their turn.
 func show_player(p: Dictionary, commander_damage: int, marked: bool, active: bool) -> void:
-	var edge := Style.GOLD if marked else _color if active else _color.darkened(0.55)
-	var box := Style.box(Style.PANEL, 10, edge, 8)
-	box.set_border_width_all(3 if marked else 2)
-	add_theme_stylebox_override("panel", box)
-	(%Life as Label).text = "out" if p.lost else "♥ %d" % p.life
-	var facts := PackedStringArray(["hand %d" % p.hand_size, "library %d" % p.library_size])
+	var edge := Style.GOLD if marked else _color if active else _color.darkened(0.45)
+	var colors := {"#ffe9b0": edge.lightened(0.55), "#c98f45": edge, "#7d4a22": edge.darkened(0.45)}
+	if marked or active:
+		colors["#1d2250"] = edge.darkened(0.62)
+	add_theme_stylebox_override("panel", Style.frame(Style.drawing("plate", colors), Vector2(20, 20), Vector2(12, 7), 7))
+	%Heart.visible = not p.lost
+	(%Life as Label).text = "out" if p.lost else str(int(p.life))
+	(%Cards as Label).text = "hand %d   library %d" % [p.hand_size, p.library_size]
+	var facts := PackedStringArray()
 	if p.poison:
 		facts.append("poison %d" % p.poison)
 	for kind: String in p.get("counters", {}):
@@ -42,8 +48,25 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 		mana += "{%s}" % MANA[i] if p.mana[i] == 1 else "%d{%s}" % [p.mana[i], MANA[i]] if p.mana[i] else ""
 	if mana:
 		facts.append("mana " + Signs.text(mana))
-	(%Facts as Label).text = "   ".join(facts)
+	_show_facts("   ".join(facts))
 
 
 func add_fact(words: String) -> void:
-	(%Facts as Label).text += "   " + words
+	_show_facts(((%Facts as Label).text + "   " + words).strip_edges())
+
+
+func _show_facts(words: String) -> void:
+	if (%Facts as Label).text != words:
+		(%Facts as Label).text = words
+		%Facts.visible = words != ""
+		reset_size()
+
+
+## Hand and library are there only for whoever wants to know.
+func show_cards(on: bool) -> void:
+	if %Cards.visible != on:
+		%Cards.visible = on
+		reset_size()
+		if on:
+			%Cards.modulate.a = 0.0
+			create_tween().tween_property(%Cards, "modulate:a", 1.0, 0.12)
