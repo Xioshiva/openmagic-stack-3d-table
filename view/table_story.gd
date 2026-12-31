@@ -24,8 +24,9 @@ func tell(events: Array) -> void:
 		match about.type:
 			"turn_began":
 				eyes.notice(eyes.face(about.player), 0.09, 0.9, [about.player], 0.5)
-				if about.player == view.game.seat and not view.game.is_bot(view.game.seat):
-					view.hud.announce("Your turn")
+				var words := Wording.new_turn(view.game, about.player)
+				if words and not view.game.is_bot(view.game.seat):
+					view.hud.announce(words)
 					view.sounds.play("turn")
 			"spell_cast", "land_played", "ability_activated":
 				view.people[about.player].reach()

@@ -153,7 +153,7 @@ func show_for(layout: TableLayout, colors: Array[Color], piles: Array[String], a
 		if _fields[seat].get_meta("lit") != goal:
 			_fields[seat].set_meta("lit", goal)
 			var field := _fields[seat]
-			create_tween().tween_method(func(t: float) -> void: field.set_instance_shader_parameter("lit", t), 1 - goal, goal, 0.5)
+			field.create_tween().tween_method(func(t: float) -> void: field.set_instance_shader_parameter("lit", t), 1 - goal, goal, 0.5)
 
 
 func _lay(layout: TableLayout, colors: Array[Color], piles: Array[String]) -> void:

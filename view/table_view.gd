@@ -6,6 +6,8 @@ extends Node3D
 
 ## How thick a card in a library is, compared to one that lies alone.
 const THICK := 0.45
+## How far below the usual place one's own cards wait while the hand of somebody else is open.
+const AWAY := 5.0
 const LIFE_TOKEN := preload("res://view/life_token.tscn")
 
 var game: TableGame
@@ -45,6 +47,8 @@ var _targets: Array = []
 var _input := TableInput.new(self)
 var _story := TableStory.new(self)
 var _hand_down := 0.0
+## Whose hand lies before us.
+var _open_hand := 0
 
 
 func _init(with_game: TableGame, with_look: Look, with_rig: CameraRig, with_hud: Hud, with_faces: CardFaces, with_sounds: Sounds, sitting: Array[TableCharacter]) -> void:
@@ -55,6 +59,7 @@ func _init(with_game: TableGame, with_look: Look, with_rig: CameraRig, with_hud:
 	faces = with_faces
 	sounds = with_sounds
 	people = sitting
+	_open_hand = game.seat
 
 
 func _ready() -> void:
@@ -172,7 +177,7 @@ func _show_turn() -> void:
 		colors.append(color_of(seat))
 		_lives[seat].active = seat == game.state.view.active
 	var piles: Array[String] = ["library", "graveyard", "exile"]
-	if game.setup.get("format") == "commander":
+	if game.setup.get("format") == "commander" or game.state.view.players.any(func(p: Dictionary) -> bool: return p.get("companion") != null):
 		piles.append("command")
 	_places.show_for(_layout, colors, piles, game.state.view.active)
 
@@ -204,19 +209,23 @@ func _place_cards() -> void:
 		_put(wanted, c, places[c.id].place, true, places[c.id].count)
 	for p: Dictionary in view.players:
 		_put_pile(wanted, p.graveyard, p.id, "graveyard")
-		_put_pile(wanted, p.command, p.id, "command")
+		_put_pile(wanted, _command(p), p.id, "command")
 		_put_pile(wanted, view.exile.filter(func(c: Dictionary) -> bool: return c.owner == p.id), p.id, "exile")
 	for i in view.stack.size():
 		var item: Dictionary = view.stack[i]
 		_put(wanted, as_card(item), _layout.stack(rig.camera, i, view.stack.size(), TableLayout.is_wide(as_card(item))), false)
 		cards[item.id].set_meta("stack", [i, view.stack.size()])
 	var being_cast: Variant = view.announcing
-	for i in view.hand.size():
-		var c: Dictionary = view.hand[i]
-		_put(wanted, c, TableLayout.hand(rig.camera, i, view.hand.size(), false), false)
-		var card: Card3D = cards[c.id]
-		card.set_meta("hand", [i, view.hand.size()])
-		card.quick = true
+	_choose_hand()
+	for p: Dictionary in view.players:
+		var hand := _hand_of(p.id)
+		for i in hand.size():
+			var c: Dictionary = hand[i]
+			var before_us: bool = p.id == _open_hand or p.id == game.seat
+			_put(wanted, c, TableLayout.hand(rig.camera, i, hand.size(), false) if before_us else TableLayout.held(people[p.id].held_cards(), i, hand.size()), false)
+			# One's own cards wait below the edge while another hand is open.
+			cards[c.id].set_meta("hand" if before_us else "held", [i, hand.size(), p.id])
+			cards[c.id].quick = before_us
 	if being_cast != null and being_cast.card != null and not wanted.has(being_cast.source):
 		var c := as_card({"id": being_cast.source, "card": being_cast.card, "name": being_cast.name, "text": being_cast.text, "controller": being_cast.controller})
 		_put(wanted, c, _layout.stack(rig.camera, 0, 1, TableLayout.is_wide(c)), false)
@@ -226,6 +235,24 @@ func _place_cards() -> void:
 			_send_away(cards[id])
 			cards.erase(id)
 	_came_from.clear()
+
+
+## Whoever decides for somebody else sees their hand instead of the own one. It stays open until there is
+## something to decide for another player, so that hands do not change places at every step.
+func _choose_hand() -> void:
+	if game.my_turn_to_choose():
+		_open_hand = game.whose()
+	if game.state.view.players[_open_hand].get("controlled_by") != game.seat:
+		_open_hand = game.seat
+
+
+func _hand_of(seat: int) -> Array:
+	return game.state.view.hand if seat == game.seat else TableGame.hand_of(game.state.view, seat)
+
+
+## The command zone, with the companion beside it, which waits outside the game.
+static func _command(p: Dictionary) -> Array:
+	return p.command + ([p.companion] if p.get("companion") != null else [])
 
 
 func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefield: bool, count := 1) -> void:
@@ -251,7 +278,7 @@ func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefie
 
 
 func _forget_place(card: Card3D) -> void:
-	for place: String in ["hand", "stack", "pile"]:
+	for place: String in ["hand", "held", "stack", "pile"]:
 		if card.has_meta(place):
 			card.remove_meta(place)
 
@@ -268,6 +295,8 @@ func _start_of(data: Dictionary) -> Transform3D:
 	var from: Array = _came_from.get(data.id, ["", owner])
 	if not _came_from.has(data.id) and game.state.view.hand.has(data):
 		from[0] = "library"  # the opening hand
+	elif not _came_from.has(data.id) and data.get("zone") == "hand":
+		from[0] = "hand"
 	match from[0]:
 		"library":
 			return _layout.pile(from[1], "library", 24, true)
@@ -285,13 +314,14 @@ func _send_away(card: Card3D) -> void:
 	card.collision_layer = 0
 	card.quick = false
 	card.raised = 0
-	_forget_place(card)
 	var owner: int = card.data.get("owner", game.seat)
+	var to_hand := owner != game.seat and (card.has_meta("hand") or card.has_meta("held"))
+	_forget_place(card)
 	if card.data.get("token", false):
 		# Not before a blow that it may still strike.
 		create_tween().tween_callback(func() -> void: card.goal = card.goal.scaled_local(Vector3.ONE * 0.05)).set_delay(0.4)
 	else:
-		card.goal = _layout.pile(owner, "library", 24, true)
+		card.goal = people[owner].held_cards() if to_hand else _layout.pile(owner, "library", 24, true)
 		_launch(card)
 	create_tween().tween_callback(card.queue_free).set_delay(1.1)
 
@@ -313,14 +343,15 @@ func _place_hidden_cards() -> void:
 		if p.id == game.seat:
 			continue
 		var held: Array = _hands[p.id]
-		while held.size() < p.hand_size:
+		var hidden: int = p.hand_size - _hand_of(p.id).size()
+		while held.size() < hidden:
 			var card := _new_card(-1)
 			card.collision_layer = 0
 			card.dress(null, _back)
 			card.jump_to(_layout.pile(p.id, "library", p.library_size * THICK, true))
 			held.append(card)
 			_launch(card)
-		while held.size() > p.hand_size:
+		while held.size() > hidden:
 			held.pop_back().queue_free()
 
 
@@ -400,7 +431,7 @@ func card_of(id: int) -> Card3D:
 ## Whether the top of the stack is somebody else's and we may answer.
 func _may_answer() -> bool:
 	var stack: Array = game.state.view.stack
-	return stack and stack[-1].controller != game.seat and game.my_turn_to_choose()
+	return stack and stack[-1].controller != game.whose() and game.my_turn_to_choose()
 
 
 func _process(delta: float) -> void:
@@ -413,7 +444,10 @@ func _process(delta: float) -> void:
 			card.goal = _under_mouse(card)
 		elif card.has_meta("hand"):
 			var at: Array = card.get_meta("hand")
-			card.goal = TableLayout.hand(camera, at[0], at[1], card == hovered, _hand_down)
+			card.goal = TableLayout.hand(camera, at[0], at[1], card == hovered, _hand_down if at[2] == _open_hand else AWAY)
+		elif card.has_meta("held"):
+			var at: Array = card.get_meta("held")
+			card.goal = TableLayout.held(people[at[2]].held_cards(), at[0], at[1])
 		elif card.has_meta("stack"):
 			var at: Array = card.get_meta("stack")
 			card.goal = _layout.stack(camera, at[0], at[1], TableLayout.is_wide(card.data))
@@ -450,8 +484,9 @@ func _sort_options() -> void:
 			if kind == "form_bands":
 				for id: int in _band_or_one(TableGame.aim_of(option).object):
 					_by_object.get_or_add(id, []).append(option)
-			# Such a card may lie anywhere, and its other side may be meant.
-			if kind == "may_cast":
+			# Such a card may lie anywhere, and its other side may be meant. What can save a creature
+			# mostly lies under it, where little of it shows.
+			if kind in ["may_cast", "save_it"]:
 				_plain.append(option)
 		elif TableGame.player_of(option) >= 0:
 			_by_player.get_or_add(TableGame.player_of(option), []).append(option)
@@ -467,20 +502,24 @@ func _band_or_one(id: int) -> Array:
 ## Cards that can be chosen but do not lie on the table, for example while searching a library.
 func _loose_cards() -> Array:
 	var view: Dictionary = game.state.view
-	var out: Array = view.looking_at.duplicate()
-	if game.my_turn_to_choose():
+	var out: Array = view.looking_at.filter(func(c: Dictionary) -> bool: return c not in TableGame.hand_of(view, c.owner))
+	if game.my_turn_to_choose() and TableGame.kind_of(game.state.decision) != "priority":
+		# From outside the game, such as a companion before it begins.
+		for c: Dictionary in view.get("sideboard", []):
+			if _by_object.has(c.id) and not out.any(func(other: Dictionary) -> bool: return other.id == c.id):
+				out.append(c)
 		for p: Dictionary in view.players:
 			for c: Dictionary in p.graveyard + view.exile.filter(func(c: Dictionary) -> bool: return c.owner == p.id):
-				if _by_object.has(c.id) and TableGame.kind_of(game.state.decision) != "priority":
+				if _by_object.has(c.id):
 					out.append(c)
 	return out
 
 
 func find(id: Variant) -> Variant:
 	var view: Dictionary = game.state.view
-	var all: Array = view.battlefield + view.get("phased_out", []) + view.hand + view.looking_at + view.exile
+	var all: Array = view.battlefield + view.get("phased_out", []) + view.hand + view.looking_at + view.exile + view.get("sideboard", [])
 	for p: Dictionary in view.players:
-		all += p.graveyard + p.command
+		all += p.graveyard + _command(p)
 	for c: Dictionary in all:
 		if c.id == id:
 			return c
@@ -576,7 +615,7 @@ func aim(id: int, target: Dictionary) -> void:
 func look_at_card(id: int) -> void:
 	for p: Dictionary in game.state.view.players:
 		for which: String in ["graveyard", "command"]:
-			if p[which].any(func(c: Dictionary) -> bool: return c.id == id):
+			if (_command(p) if which == "command" else p[which]).any(func(c: Dictionary) -> bool: return c.id == id):
 				_show_pile(p.id, which)
 				return
 	for c: Dictionary in game.state.view.exile:
@@ -588,8 +627,10 @@ func look_at_card(id: int) -> void:
 
 func _show_pile(seat: int, which: String) -> void:
 	var view: Dictionary = game.state.view
-	var pile: Array = view.exile.filter(func(c: Dictionary) -> bool: return c.owner == seat) if which == "exile" else view.players[seat][which]
-	hud.show_cards("%s of %s" % [Wording.title(which), game.state.names[seat]], pile, _by_object)
+	var p: Dictionary = view.players[seat]
+	var pile: Array = view.exile.filter(func(c: Dictionary) -> bool: return c.owner == seat) if which == "exile" else _command(p) if which == "command" else p[which]
+	var title := "Companion" if which == "command" and p.command.is_empty() else Wording.title(which)
+	hud.show_cards("%s of %s" % [title, game.state.names[seat]], pile, _by_object)
 
 
 ## A dragged card floats over the table, under the mouse.
