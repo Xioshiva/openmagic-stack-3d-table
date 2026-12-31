@@ -163,7 +163,7 @@ func _turn_words() -> void:
 		var half := (_badge_plate.mesh as PlaneMesh).size / 2
 		var along := (_badge.basis.x * half.x).abs() + (_badge.basis.y * half.y).abs()
 		_badge.position.x = WIDTH / 2 - along.x + 0.002
-		_badge.position.z = HEIGHT / 2 - along.z + 0.002
+		_badge.position.z = (HEIGHT / 2 - along.z + 0.002) * (-1 if TableLayout.is_wide(data) else 1)
 
 
 static func _paint_of(code: String) -> ShaderMaterial:
@@ -279,8 +279,6 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	if card.is_empty() or not on_battlefield or count == 0:
 		return
 	var strength := Wording.strength(card)
-	if not strength and card.counters.has("defense"):
-		strength = "▼%s" % card.counters.defense
 	_badge.text = strength
 	var hurt: int = card.damage
 	_badge.modulate = Color("ff8a70") if hurt else Color.WHITE if strength == printed_strength else Color("9df0a8")

@@ -72,6 +72,17 @@ func _point(seat: int, at: Vector2, up := 0.0) -> Vector3:
 	return seat_space(seat) * Vector3(at.x, TOP + up, at.y)
 
 
+## A battle is printed sideways, so it also lies like that.
+static func is_wide(card: Dictionary) -> bool:
+	return card.has("now") and "battle" in card.now.types
+
+
+## The seat with whose cards this one lies: a battle is attacked in front of the player who protects it.
+static func side_of(card: Dictionary) -> int:
+	var protector: Variant = card.get("protector")
+	return card.now.controller if protector == null else protector
+
+
 ## Which way this player's cards lie.
 func _way(seat: int) -> Basis:
 	return Basis.IDENTITY if facing else seat_space(seat).basis
@@ -108,16 +119,17 @@ func battlefield(view: Dictionary) -> Dictionary:
 			fighting[b] = true
 	for seat in players:
 		var creatures: Array = []
+		var battles: Array = []
 		var lands: Array = []
 		var others: Array = []
 		for c: Dictionary in view.battlefield:
-			if c.now.controller != seat or (c.attached_to != null and on_table.has(c.attached_to)):
+			if side_of(c) != seat or (c.attached_to != null and on_table.has(c.attached_to)):
 				continue
 			var types: Array = c.now.types
-			_add_to_row(creatures if "creature" in types else lands if "land" in types else others, c, hosts, fighting)
-		for row: Array in [creatures, lands, others]:
+			_add_to_row(creatures if "creature" in types else battles if "battle" in types else lands if "land" in types else others, c, hosts, fighting)
+		for row: Array in [creatures, battles, lands, others]:
 			row.sort_custom(func(a: Array, b: Array) -> bool: return String(a[0].now.name) < String(b[0].now.name) if a[0].now.name != b[0].now.name else a[0].id < b[0].id)
-		_lay_row(out, creatures, seat, true, hosts, fighting)
+		_lay_row(out, creatures + battles, seat, true, hosts, fighting)
 		_lay_row(out, lands + others, seat, false, hosts, fighting)
 	return out
 
@@ -151,8 +163,11 @@ func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dic
 		piles += mini(group.size() - 1, 5) * sticks_out
 	# The size does not depend on what is tapped, so that cards do not grow and shrink all the time.
 	var usual := lerpf(Card3D.WIDTH, Card3D.HEIGHT, 0.75 if across else 0.35)
+	var all := piles
+	for group: Array in row:
+		all += usual if not is_wide(group[0]) else Card3D.WIDTH if across else Card3D.HEIGHT
 	var room: float = _zone.right - _zone.left
-	var fits := (room - (row.size() - 1) * GAP) / (row.size() * usual + piles)
+	var fits := (room - (row.size() - 1) * GAP) / all
 	var many := clampi(players, 2, 3)
 	var big := clampf(snappedf(fits - 0.02, 0.05), LEAST[many], MOST[many])
 	var deep: float = _zone.back - _zone.front
@@ -162,7 +177,7 @@ func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dic
 	var lengths: Array[float] = []
 	var total := -GAP
 	for group: Array in row:
-		var lies_long: bool = group[0].tapped != across
+		var lies_long := (_turns_of(group[0]) == 1) != across
 		lengths.append(((Card3D.HEIGHT if lies_long else Card3D.WIDTH) + mini(group.size() - 1, 5) * sticks_out) * big)
 		total += lengths[-1] + GAP
 	var last := lengths[-1]
@@ -186,16 +201,21 @@ func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dic
 		for k in group.size():
 			var up := (k + under.size() * 2 + level) * Card3D.THICKNESS * big
 			var by := way * Vector3(STEP.x, 0, STEP.y) * big * (mini(k, 5) - pile_size / 2.0)
-			out[group[k].id] = _placed(way, group[k].tapped, big, middle + by + Vector3(0, up, 0), group.size() if k == group.size() - 1 else 0)
+			out[group[k].id] = _placed(way, _turns_of(group[k]), big, middle + by + Vector3(0, up, 0), group.size() if k == group.size() - 1 else 0)
 		for k in under.size():
 			var up := (under.size() - k - 1) * 2 * Card3D.THICKNESS * big
 			var by := way * Vector3(0.012, 0, -0.024 * big) * (k + 1)
-			out[under[k].id] = _placed(way, under[k].tapped, big, middle + by + Vector3(0, up, 0), 0)
+			out[under[k].id] = _placed(way, _turns_of(under[k]), big, middle + by + Vector3(0, up, 0), 0)
 		x += (lengths[i] + GAP) * squeeze
 
 
-static func _placed(way: Basis, tapped: bool, big: float, at: Vector3, count: int) -> Dictionary:
-	var turned := way * Basis(Vector3.UP, -PI / 2) if tapped else way
+## How many quarter turns to the right a permanent lies turned.
+static func _turns_of(card: Dictionary) -> int:
+	return int(card.tapped) + int(is_wide(card))
+
+
+static func _placed(way: Basis, turns: int, big: float, at: Vector3, count: int) -> Dictionary:
+	var turned := way * Basis(Vector3.UP, -PI / 2 * turns)
 	return {"place": Transform3D(turned.scaled(Vector3.ONE * big), at), "count": count}
 
 
@@ -243,9 +263,9 @@ static func held(fan: Transform3D, index: int, count: int) -> Transform3D:
 
 
 ## What is on the stack floats over the table, where it hides the fewest cards.
-func stack(camera: Camera3D, index: int, count: int) -> Transform3D:
+func stack(camera: Camera3D, index: int, count: int, wide := false) -> Transform3D:
 	var middle := Vector3(0.56 if players == 2 else 0.0, Look.TABLE_HEIGHT + 0.13, 0)
-	var turned := camera.global_basis * Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+	var turned := camera.global_basis * Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN) * Basis(Vector3.UP, -PI / 2 * int(wide))
 	var from_middle := index - (count - 1) / 2.0
 	var at := middle + camera.global_basis * Vector3(from_middle * minf(0.155, 0.75 / count), 0, index * 0.004)
 	return Transform3D(turned.scaled_local(Vector3.ONE * 1.4), at)

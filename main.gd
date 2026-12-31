@@ -256,6 +256,7 @@ func play(wish: Dictionary) -> void:
 	view = TableView.new(game, look, rig, hud, _faces, _sounds, people)
 	view.watchers = watchers
 	hud.player_picked.connect(view.pick_player)
+	hud.target_picked.connect(view.attack_there)
 	hud.attack_all.connect(game.attack_with_all)
 	hud.take_back.connect(game.take_back)
 	hud.skip_to.connect(game.skip_to)

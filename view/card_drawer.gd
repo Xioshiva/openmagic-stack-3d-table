@@ -17,6 +17,8 @@ static var _signs := {}  # "R": its picture
 static var _finder: RegEx
 
 var card := {}
+## What is printed in the corner, such as "2/2".
+var strength := ""
 
 
 static func paint_of(now: Dictionary) -> Color:
@@ -36,27 +38,32 @@ func _draw() -> void:
 	var now: Dictionary = card.now
 	var paint := paint_of(now)
 	var light := paint.lerp(Color.WHITE, 0.74)
+	# Under the name lie the emblem, the types and the words. On a wide card, the emblem is beside them.
+	var wide := size.x > size.y
+	var emblem := Rect2(32, 88, 276, 380) if wide else Rect2(32, 88, 448, 300)
+	var kind := Rect2(316, 88, 368, 42) if wide else Rect2(28, 396, 456, 42)
+	var words := Rect2(320, 138, 360, 330) if wide else Rect2(32, 446, 448, 226)
 	draw_rect(Rect2(Vector2.ZERO, size), Color("17141b"))
-	_draw_panel(Rect2(16, 16, 480, 684), paint.lightened(0.12), paint.darkened(0.3), 18)
-	_draw_panel(Rect2(28, 28, 456, 52), light.lightened(0.3), light.darkened(0.06), 12)
-	_draw_emblem(Rect2(32, 88, 448, 300), paint, String(now.name).hash())
-	_draw_panel(Rect2(28, 396, 456, 42), light.lightened(0.3), light.darkened(0.06), 10)
+	_draw_panel(Rect2(16, 16, size.x - 32, size.y - 32), paint.lightened(0.12), paint.darkened(0.3), 18)
+	_draw_panel(Rect2(28, 28, size.x - 56, 52), light.lightened(0.3), light.darkened(0.06), 12)
+	_draw_emblem(emblem, paint, String(now.name).hash())
+	_draw_panel(kind, light.lightened(0.3), light.darkened(0.06), 10)
 	var paper := paint.lerp(Color("fffaf0"), 0.88)
-	_draw_panel(Rect2(32, 446, 448, 226), paper, paper.darkened(0.05), 6)
+	_draw_panel(words, paper, paper.darkened(0.05), 6)
 
 	var name_text: String = now.name if now.name else "Face down"
 	var cost: Variant = card.get("mana_cost")
-	var room := 440.0
+	var room := size.x - 72
 	if cost is String and cost:
-		room -= _draw_cost(cost, Vector2(474, 54)) + 8
+		room -= _draw_cost(cost, Vector2(size.x - 38, 54)) + 8
 	_draw_line_in(_serif, name_text, Vector2(40, 64), room, 30)
-	_draw_line_in(_serif, Wording.type_line(now, card.get("token", false)), Vector2(40, 425), 436, 23)
-	_draw_rules(ThemeDB.fallback_font, card.get("text", ""), Rect2(46, 456, 420, 206))
-	var strength := Wording.strength(card)
+	_draw_line_in(_serif, Wording.type_line(now, card.get("token", false)), kind.position + Vector2(12, 29), kind.size.x - 20, 23)
+	_draw_rules(ThemeDB.fallback_font, Wording.rules(card.get("text", "")), words.grow_individual(-14, -10, -14, -10))
 	if strength:
-		draw_style_box(_box(Color("17141b"), 14), Rect2(376, 644, 112, 48))
-		_draw_panel(Rect2(380, 648, 104, 40), light.lightened(0.3), light.darkened(0.08), 12)
-		draw_string(_digits, Vector2(380, 679), strength, HORIZONTAL_ALIGNMENT_CENTER, 104, 30, INK)
+		var corner := size - Vector2(136, 72)
+		draw_style_box(_box(Color("17141b"), 14), Rect2(corner, Vector2(112, 48)))
+		_draw_panel(Rect2(corner + Vector2(4, 4), Vector2(104, 40)), light.lightened(0.3), light.darkened(0.08), 12)
+		draw_string(_digits, corner + Vector2(4, 35), strength, HORIZONTAL_ALIGNMENT_CENTER, 104, 30, INK)
 
 
 ## A board that is lighter at its top, with a bright line there and a dark one around it.
@@ -201,6 +208,15 @@ func _draw_sign(types: Array, at: Vector2, light: Color, dark: Color) -> void:
 				var wide := sin(t) * 44 * pow(sin(t / 2), 1.6)
 				flame.append(at + Vector2(0, 62) + Vector2(wide + 10 * sin(t / 2) * sin(cos(t / 2) * 3), -68 - 68 * cos(t)) * size_and_color[0])
 			draw_colored_polygon(flame, size_and_color[1])
+	elif "battle" in types:
+		# A shield with a star on it
+		for size_and_color: Array in [[1.0, light], [0.86, dark], [0.76, light]]:
+			var shield := PackedVector2Array([Vector2(-54, -56), Vector2(0, -70), Vector2(54, -56)])
+			for i in 13:
+				var t := i / 12.0 * PI
+				shield.append(Vector2(54 * cos(t), 4 + 68 * pow(sin(t), 0.8)))
+			draw_colored_polygon(PackedVector2Array(Array(shield).map(func(p: Vector2) -> Vector2: return at + p * size_and_color[0])), size_and_color[1])
+		_draw_star(at, 38, dark)
 	elif "artifact" in types:
 		# A cogwheel
 		var wheel := PackedVector2Array()

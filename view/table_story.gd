@@ -63,6 +63,11 @@ func tell(events: Array) -> void:
 					view.sounds.play("hit", view.life_point(about.player), -9, 0.8)
 					view.effects.number("-%d" % about.amount, Color("d98cff"), view.life_point(about.player))
 				last_hit = []
+			"did":
+				if about.word in ["phases out", "phases in"] and view.cards.has(about.object):
+					var at: Vector3 = view.cards[about.object].global_position
+					view.sounds.play("slide", at, 2, 0.6 if about.word == "phases out" else 1.4)
+					view.effects.sparks(at, Color("a9c4ff"), 18, 0.35)
 			"discarded":
 				view.effects.number("discards", Color("d8c9ae"), view.hand_point(about.player), 0.5)
 			"counters_added":
