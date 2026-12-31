@@ -47,6 +47,12 @@ static func list() -> Array[Dictionary]:
 	return out
 
 
+## What to tell the player when the engine refuses a saved game. It plays all the choices again, which only
+## works for as long as the rules and the cards are the same.
+static func why_not(problem: String) -> String:
+	return "This game was saved with an older version of the rules or the cards, and cannot go on with this one. Begin a new game instead.\n(%s)" % problem
+
+
 static func remove(name: String) -> void:
 	var path := folder.path_join(name + ".json")
 	if FileAccess.file_exists(path):

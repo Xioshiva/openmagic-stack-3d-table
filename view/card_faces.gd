@@ -40,6 +40,21 @@ static func key_of(card: Dictionary) -> String:
 	return "%s%s|%s|%s" % ["token " if card.get("token") else "", now.name, "".join(PackedStringArray(now.colors)), card.card if card.get("token") else ""]
 
 
+## Its name without the words of stickers, and without the lines that such words can go on.
+static func plain_name(name: String, stickers: Array) -> String:
+	var out := " %s " % name
+	for s: Dictionary in stickers:
+		if s.kind != "name":
+			continue
+		var at := out.find(" %s " % s.text)
+		# Or on a line that has more after it, such as "____-shaped".
+		if at < 0:
+			at = out.find(" %s-" % s.text)
+		if at >= 0:
+			out = out.erase(at + 1, s.text.length())
+	return " ".join(out.replace("_", "").split(" ", false))
+
+
 ## The material of a card's front.
 func front(card: Dictionary) -> StandardMaterial3D:
 	var key := key_of(card)
@@ -59,8 +74,10 @@ func front(card: Dictionary) -> StandardMaterial3D:
 			_draw_all.call_deferred()
 		if pictures and card.now.name:
 			var printed: Dictionary = definition.call(card.card)
-			# A copy of another card has that card's name and picture.
-			var known := printed if printed.get("name") == card.now.name else {"name": card.now.name, "colors": card.now.colors}
+			# A copy of another card has that card's name and picture. A word that is stuck on changes only the name.
+			var stuck: Array = card.get("stickers", [])
+			var same := plain_name(printed.get("name", ""), []) == plain_name(card.now.name, stuck)
+			var known := printed if same else {"name": card.now.name, "colors": card.now.colors}
 			pictures.want(key, known, card.get("token", false))
 	return _materials[key]
 

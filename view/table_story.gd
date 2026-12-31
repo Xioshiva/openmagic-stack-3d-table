@@ -99,6 +99,13 @@ func tell(events: Array) -> void:
 					var at: Vector3 = view.cards[about.object].global_position
 					view.sounds.play("slide", at, 2, 0.6 if about.word == "phases out" else 1.4)
 					view.effects.sparks(at, Color("a9c4ff"), 18, 0.35)
+				elif about.get("object") != null and view.cards.has(about.object) and (about.word.ends_with(" Attraction") or about.word.ends_with(" sticker")):
+					var at: Vector3 = view.cards[about.object].global_position
+					view.cards[about.object].bump()
+					view.sounds.play("place", at, 2, 1.4)
+					view.effects.sparks(at, Color("ffd76b"), 22, 0.4)
+					if about.word == "visits an Attraction":
+						view.effects.number("visited", Color("ffe2a0"), at, 0.6)
 			"discarded":
 				view.sounds.play("discard", view.pile_place(about.player, "graveyard").origin)
 				view.effects.number("discards", Color("d8c9ae"), view.hand_point(about.player), 0.5)
@@ -111,10 +118,10 @@ func tell(events: Array) -> void:
 			"dice_rolled":
 				view.sounds.play("dice")
 				eyes.notice(eyes.face(about.player), 0.09, 1.0, [about.player])
-				view.effects.number("rolls %d" % about.result, Color("ffe2a0"), view.life_point(about.player), 0.8)
+				view.effects.number(Wording.roll(about), Color("ffe2a0"), view.life_point(about.player), 0.8)
 			"coin_flipped":
 				view.sounds.play("coin", view.life_point(about.player))
-				view.effects.number("wins the flip" if about.won else "loses the flip", Color("ffe2a0"), view.life_point(about.player), 0.6)
+				view.effects.number(Wording.flip(about), Color("ffe2a0"), view.life_point(about.player), 0.6)
 			"player_lost":
 				if about.player != view.game.seat and view.game.state.view.result == null:
 					view.hud.announce("%s is out" % view.game.state.names[about.player])

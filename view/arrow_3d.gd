@@ -2,7 +2,7 @@ class_name Arrow3D
 extends MeshInstance3D
 ## A bent arrow over the table, from what does something to what it is done to. Light runs along it.
 ## It always turns its flat side to the camera, and nothing hides it. A ring marks where it ends, which
-## also shows when the tip points away from us.
+## also shows when the tip points away from us. A link between two things that belong together has neither.
 
 const PARTS := 28
 const RING := 0.034
@@ -39,7 +39,7 @@ void fragment() {
 	}
 }"
 
-var _lines: Array = []  # [from: Callable, to: Callable, color]
+var _lines: Array = []  # [from: Callable, to: Callable, color, whether it is a link]
 var _shape := ImmediateMesh.new()
 var _paint := ShaderMaterial.new()
 
@@ -59,7 +59,11 @@ func clear() -> void:
 
 ## The ends are functions that return a point, because cards move.
 func add(from: Callable, to: Callable, color: Color) -> void:
-	_lines.append([from, to, color])
+	_lines.append([from, to, color, false])
+
+
+func link(one: Callable, other: Callable, color: Color) -> void:
+	_lines.append([one, other, color, true])
 
 
 func _process(_delta: float) -> void:
@@ -68,17 +72,39 @@ func _process(_delta: float) -> void:
 		var a: Vector3 = line[0].call()
 		var b: Vector3 = line[1].call()
 		if a.distance_to(b) > 0.03:
-			_draw_one(a, b, line[2])
+			if line[3]:
+				_draw_link(a, b, line[2])
+			else:
+				_draw_one(a, b, line[2])
+
+
+## Points of a bow from one place to another.
+static func _bow(a: Vector3, b: Vector3, high: float) -> PackedVector3Array:
+	var top := (a + b) / 2 + Vector3(0, high, 0)
+	var out := PackedVector3Array()
+	for i in PARTS + 1:
+		var t := float(i) / PARTS
+		out.append(a.lerp(top, t).lerp(top.lerp(b, t), t))
+	return out
+
+
+## From the inner half of one card to that of the other, so that most of both stays free.
+func _draw_link(a: Vector3, b: Vector3, color: Color) -> void:
+	var points := _bow(a.lerp(b, 0.24), b.lerp(a, 0.24), 0.03 + a.distance_to(b) * 0.1)
+	var eye := get_viewport().get_camera_3d().global_position
+	var size := clampf(eye.distance_to(b) / 1.5, 1, 2)
+	_shape.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _paint)
+	for i in PARTS + 1:
+		var side := (points[mini(i + 1, PARTS)] - points[maxi(i - 1, 0)]).cross(eye - points[i]).normalized()
+		_add(points[i], side, size * WIDTH * 0.62, points[0].distance_to(points[i]), 0, color, 0.12 + 0.5 * sin(PI * i / PARTS))
+	_shape.surface_end()
 
 
 func _draw_one(a: Vector3, b: Vector3, color: Color) -> void:
-	var top := (a + b) / 2 + Vector3(0, 0.05 + a.distance_to(b) * 0.22, 0)
-	var points := PackedVector3Array()
+	var points := _bow(a, b, 0.05 + a.distance_to(b) * 0.22)
 	var ways := PackedFloat32Array()
 	var far := 0.0
 	for i in PARTS + 1:
-		var t := float(i) / PARTS
-		points.append(a.lerp(top, t).lerp(top.lerp(b, t), t))
 		if i:
 			far += points[i].distance_to(points[i - 1])
 		ways.append(far)
@@ -96,13 +122,13 @@ func _draw_one(a: Vector3, b: Vector3, color: Color) -> void:
 	for i in PARTS + 1:
 		var side := sides[i]
 		if ways[i] < neck:
-			_add(points[i], side, size * WIDTH * lerpf(0.55, 1, ways[i] / far), ways[i], far, 0, color)
+			_add(points[i], side, size * WIDTH * lerpf(0.55, 1, ways[i] / far), ways[i], 0, color, ways[i] / far)
 			if i < PARTS and ways[i + 1] >= neck:
 				var at := points[i].lerp(points[i + 1], (neck - ways[i]) / (ways[i + 1] - ways[i]))
-				_add(at, side, size * WIDTH, neck, far, 0, color)
-				_add(at, side, HEAD.y * head / HEAD.x, neck, far, 1, color)
+				_add(at, side, size * WIDTH, neck, 0, color)
+				_add(at, side, HEAD.y * head / HEAD.x, neck, 1, color)
 		else:
-			_add(points[i], side, maxf(HEAD.y * (far - ways[i]) / HEAD.x, 0.0002), ways[i], far, 1, color)
+			_add(points[i], side, maxf(HEAD.y * (far - ways[i]) / HEAD.x, 0.0002), ways[i], 1, color)
 	_shape.surface_end()
 	var facing := get_viewport().get_camera_3d().global_basis
 	_shape.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _paint)
@@ -114,9 +140,10 @@ func _draw_one(a: Vector3, b: Vector3, color: Color) -> void:
 	_shape.surface_end()
 
 
-func _add(at: Vector3, side: Vector3, half: float, way: float, far: float, is_head: float, color: Color) -> void:
+## `there` is how much of it shows: it fades in up to 0.3.
+func _add(at: Vector3, side: Vector3, half: float, way: float, is_head: float, color: Color, there := 1.0) -> void:
 	for across: float in [-1.0, 1.0]:
 		_shape.surface_set_color(color)
 		_shape.surface_set_uv(Vector2(across, way))
-		_shape.surface_set_uv2(Vector2(way / far, is_head))
+		_shape.surface_set_uv2(Vector2(there, is_head))
 		_shape.surface_add_vertex(at + side * across * half)

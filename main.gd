@@ -278,7 +278,7 @@ func resume(saved: Dictionary) -> void:
 	faces_of(packs[0])
 	if not engine.start_from_record(saved.record):
 		_curtain.visible = false
-		start.show_problem("This game cannot go on: " + engine.problem)
+		start.show_problem(Saves.why_not(engine.problem))
 		return
 	saved.pack = packs[0]
 	_close_start()

@@ -30,7 +30,7 @@ func _run() -> void:
 	_test_tapped()
 	_test_names()
 	_test_hand()
-	_test_choices()
+	await _test_choices()
 	await _test_stops()
 	_test_interface()
 	_test_sickness()
@@ -604,6 +604,104 @@ func _game(step: String, active: int, kind: Variant, choices: Array, stack := []
 	return TableGame.new(engine, {"seats": [{"name": "Ann"}, {"name": "Bo", "bot": "rules"}, {"name": "Cy", "bot": "rules"}]})
 
 
+## Pairs, Attractions, stickers, piles, conspiracies and the choice from all names.
+func _test_late_rules() -> void:
+	var pair := _game("precombat_main", 0, "priority", ["pass"])
+	pair.state.view.battlefield = [1, 2, 3, 4].map(func(id: int) -> Dictionary: return _permanent(id, 0, "creature"))
+	pair.state.view.battlefield[0].paired_with = 4
+	pair.state.view.battlefield[3].paired_with = 1
+	_check(Wording.partner(pair, pair.state.view.battlefield[0]) == "Card 4" and Wording.partner(pair, pair.state.view.battlefield[1]) == "", "mixes up pairs")
+	_check("Paired with Card 4" in " ".join(Wording.about(pair.state.view.battlefield[0], ["Ann"], 0, [], "Card 4")), "does not say who is paired")
+	var places := TableLayout.new(2, 0).battlefield(pair.state.view)
+	var apart := func(a: int, b: int) -> float: return places[a].place.origin.distance_to(places[b].place.origin)
+	_check(apart.call(1, 4) < apart.call(1, 2) and apart.call(1, 4) < apart.call(4, 3) + 0.01, "a pair does not lie side by side")
+	var same := _permanent(5, 0, "creature")
+	var paired := _permanent(6, 0, "creature")
+	paired.now.name = same.now.name
+	_check(TableLayout._alike(same, paired), "two of the same do not share a pile")
+	paired.paired_with = 7
+	_check(not TableLayout._alike(same, paired), "a paired creature hides in a pile")
+
+	var ride := _permanent(8, 0, "artifact").merged({"lights": [2, 4, 6]})
+	_check(Wording.lights(ride) == "2, 4 or 6" and Wording.lights({"lights": [3]}) == "3" and Wording.lights({}) == "", "misreads the lights: " + Wording.lights(ride))
+	_check("when the die shows 2, 4 or 6" in " ".join(Wording.about(ride, ["Ann"], 0)), "does not say when an Attraction is visited")
+
+	var word := {"sheet": "Some Sheet", "number": 0, "kind": "name", "cost": 0, "text": "Tiny"}
+	var art := {"sheet": "Some Sheet", "number": 2, "kind": "art", "cost": 1, "text": ""}
+	var size := {"sheet": "Some Sheet", "number": 7, "kind": "size", "cost": 3, "text": "4/4"}
+	_check(Wording.sticker_offer(word) == "The word “Tiny”", "a sticker without a price: " + Wording.sticker_offer(word))
+	_check(Wording.sticker_offer(art) == "Picture 3 of Some Sheet (1 ticket)", "a picture: " + Wording.sticker_offer(art))
+	_check(Wording.sticker_offer(size) == "4/4 (3 tickets)", "a size: " + Wording.sticker_offer(size))
+	_check("4/4" in " ".join(Wording.about(_permanent(1, 0, "creature").merged({"stickers": [size]}), ["Ann"], 0)), "does not say what is stuck on a card")
+	var stick := _game("precombat_main", 0, {"choose_sticker": {"source": 1, "object": 1}}, [{"sticker": size}, "done"])
+	_check(Wording.button(stick, stick.state.decision.options[0]) == "4/4 (3 tickets)" and Wording.button(stick, stick.state.decision.options[1]) == "No sticker", "wrong buttons for stickers")
+
+	var piles := _game("precombat_main", 0, {"choose_pile": {"source": 1, "piles": [[1, 2, 3], [4]], "then": []}}, [{"word": "first pile"}, {"word": "second pile"}])
+	_check(TableGame.piles_of(piles.state.decision) == [[1, 2, 3], [4]] and TableGame.piles_of(pair.state.decision) == [], "does not find the piles")
+	_check(Wording.button(piles, piles.state.decision.options[0]) == "First pile (3 cards)" and Wording.button(piles, piles.state.decision.options[1]) == "Second pile (1 card)", "wrong buttons for piles")
+
+	var stuck := {"kind": "name", "text": "Big Old", "sheet": "Some Sheet", "number": 0}
+	_check(CardFaces.plain_name("Big Old Test Bear", [stuck]) == "Test Bear", "a word on a card changes its picture")
+	_check(CardFaces.plain_name("Fight the Big Old Fight", [stuck]) == CardFaces.plain_name("Fight the _____ Fight", []), "a word on the line of a card changes its picture")
+	_check(CardFaces.plain_name("Big Old-o-test", [stuck]) == CardFaces.plain_name("_____-o-test", []), "a word at the start of a line changes the picture")
+	_check(CardFaces.plain_name("Big Old Test Bear", []) == "Big Old Test Bear", "takes words off a card that has no stickers")
+
+	piles.state.decision.question = "Which pile do you choose for Some Card: This and That; or nothing?"
+	_check(Wording.question(piles) == "Which pile do you choose for Some Card?", "the question repeats the cards: " + Wording.question(piles))
+
+	_check(Wording.roll({"result": 7}) == "rolls 7" and Wording.roll({"result": 5, "visit": true}) == "rolls 5 to visit" and Wording.roll({"result": 0, "planar": true}) == "rolls the planar die", "misreads the dice")
+	_check(Wording.flip({"won": true}) == "wins the flip" and Wording.flip({"won": true, "uncalled": true}) == "heads" and Wording.flip({"won": false, "uncalled": true}) == "tails", "misreads a coin")
+	var dice := _game("precombat_main", 0, {"change_roll": {"source": 1, "player": 0, "rolls": [3, 5]}}, [{"roll": {"die": 3, "to": "again"}}, {"roll": {"die": 5, "to": {"number": 6}}}, "done"])
+	dice.state.decision.options[0].text = "roll the 3 again"
+	_check(Wording.button(dice, dice.state.decision.options[0]) == "Roll the 3 again" and Wording.button(dice, dice.state.decision.options[2]) == "Leave the dice", "wrong buttons for changing a roll")
+	_check(_taken(dice) == "ask", "changes dice without asking")
+
+	var plot := _game("untap", 0, "conspiracy", [{"object": 4}, "done"])
+	plot.state.view.players = [{"command": []}, {"command": []}, {"command": []}]
+	_check(Wording.button(plot, plot.state.decision.options[1]) == "No conspiracy" and Wording.gives_up(plot, plot.state.decision.options[1]), "no conspiracy would be the main button")
+
+	var names := ["Fire", "Fire Elemental", "Bonfire", "Campfire Tale", "Ice"].map(func(t: String) -> Dictionary: return {"text": t})
+	var found := func(words: String) -> Array: return Hud.matching(names, words).map(func(o: Dictionary) -> String: return o.text)
+	_check(found.call(" fire ") == ["Fire", "Fire Elemental", "Bonfire", "Campfire Tale"], "the search has a strange order: %s" % [found.call("fire")])
+	_check(found.call("").size() == 5 and found.call("water") == [], "the search finds too much or too little")
+
+	var hud: Hud = load("res://view/hud.tscn").instantiate()
+	hud.faces = CardFaces.new()
+	root.add_child(hud)
+	await process_frame
+	var many := _game("precombat_main", 0, {"choose": {"source": 1, "topic": "card_name"}}, range(3000).map(func(i: int) -> Dictionary: return {"word": "Name %d" % i}))
+	for o: Dictionary in many.state.decision.options:
+		o.text = "Name %d" % o.index
+	hud.open_menu(many, many.state.decision.options)
+	await process_frame
+	var search: LineEdit = hud._menu.find_children("*", "LineEdit", true, false)[0]
+	_check(hud._menu.find_children("*", "Button", true, false).size() <= Hud.LISTED + 1, "thousands of names are all buttons at once")
+	var picked := []
+	hud.chosen.connect(func(o: Dictionary) -> void: picked.append(o.index))
+	search.text_submitted.emit("name 2999")
+	_check(picked == [2999], "Enter does not take the only name that fits: %s" % [picked])
+	search.text_submitted.emit("name 29")
+	_check(picked == [2999, 29], "Enter does not take the name that was typed: %s" % [picked])
+	search.text_submitted.emit("name")
+	_check(picked.size() == 2, "Enter takes any name")
+	many.state.view.merge({"players": range(3).map(func(_i: int) -> Dictionary: return {"lost": false}), "waiting_for": 0})
+	many.state.decision.player = 0
+	hud._show_question(many, [], {})
+	_check(hud._menu != null, "the list closes although its question is still there")
+	many.state.revision += 1
+	hud._show_question(many, [], {})
+	_check(hud._menu == null, "the list of an old question stays open")
+	picked.clear()
+	hud.show_piles("Which pile?", [[null, null], []], piles.state.decision.options)
+	await process_frame
+	var here: Array = hud._tray.usable_cards()
+	_check(here.size() == 2, "not every card of the piles can be clicked: %d" % here.size())
+	here[1].pressed.emit()
+	_check(picked == [0], "a click on a hidden card does not choose its pile: %s" % [picked])
+	hud.queue_free()
+	await process_frame
+
+
 func _taken(game: TableGame) -> String:
 	var option: Variant = game.auto_choice()
 	return TableGame.choice_of(option) if option != null else "ask"
@@ -704,6 +802,7 @@ func _test_choices() -> void:
 	_check(apart.call(side_by_side, 1, 3) < apart.call(side_by_side, 1, 2), "a band does not lie side by side")
 	_check(Wording.about(_permanent(1, 0, "creature"), ["Ann"], 0).is_empty(), "says something about a plain card")
 	_test_acting_for()
+	await _test_late_rules()
 	_check("Phased out" in " ".join(Wording.about(_permanent(1, 0, "creature").merged({"phased_out": true}), ["Ann"], 0)), "does not say what is phased out")
 
 
