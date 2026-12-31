@@ -12,6 +12,9 @@ const BESIDE := 0.46
 var settings_file := "user://settings.cfg"
 ## Off for tests, which must not touch the player's settings.
 var remember := true
+## A file that is there while the program runs. If it is there at the start, the last run did not end by itself.
+var running_file := "user://running"
+var _was_cut_off := false
 ## Whether games begin with an Opening. Tests, which do not `remember`, have no time for it.
 enum {NEVER, USUALLY, ALWAYS}
 var openings := USUALLY
@@ -23,7 +26,7 @@ var view: TableView
 var hud: Hud
 var start: StartScreen
 
-var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "quality": "high", "face_me": false, "calm": true, "full": false}
+var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "full": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
@@ -55,6 +58,7 @@ func _ready() -> void:
 	add_child(_curtain)
 	_curtain.close("Setting the table…")
 	_read_settings()
+	_mark_running()
 	_sounds.set_volumes(_settings)
 	_use_screen()
 	get_window().size_changed.connect(_fit_words)
@@ -72,6 +76,8 @@ func _ready() -> void:
 	var wanted := looks.map(func(l: Look) -> String: return l.name).find(_wish.get("look", ""))
 	await build_room(looks[maxi(wanted, 0)])
 	show_start()
+	if _was_cut_off:
+		start.show_problem("The table did not close properly the last time. In case your graphics card had too much to do, graphics are now on Low. You can change that in the options.")
 	_curtain.open()
 	if "--check" in OS.get_cmdline_user_args():
 		_check_itself()
@@ -178,6 +184,8 @@ func _all_look(at: Vector3, seconds: float) -> void:
 
 func show_start() -> void:
 	rig.active = false
+	if _board:
+		_board.around.show_cards(true)
 	start = start_scene.instantiate()
 	start.engine = engine
 	start.looks = looks
@@ -332,6 +340,8 @@ func play(wish: Dictionary, short := false) -> void:
 	hud.concede_wanted.connect(game.concede)
 	hud.again_wanted.connect(play_again)
 	add_child(view)
+	if _board:
+		_board.around.show_cards(false)
 	view.attention.moving = [_dice.held_at]
 	_dice.put_away(people.size())
 	# Whoever comes last hears of the mouse first, and dice lie on top.
@@ -380,6 +390,8 @@ func _save_by_itself(now := false) -> void:
 
 
 func _notification(what: int) -> void:
+	if remember and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		Quality.be_away(what == NOTIFICATION_APPLICATION_FOCUS_OUT)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and game and not game.closed:
 		_save_by_itself(true)
 
@@ -442,14 +454,36 @@ func _read_settings() -> void:
 			_wish[key] = file.get_value("start", key)
 
 
+## After a crash of the program or the computer, the game begins with the lightest graphics.
+func _mark_running() -> void:
+	if not remember:
+		return
+	_was_cut_off = FileAccess.file_exists(running_file)
+	if _was_cut_off:
+		_settings.quality = Quality.LEVELS[0]
+		_write_settings()
+	var file := FileAccess.open(running_file, FileAccess.WRITE)
+	if file:
+		file.store_string("The table is running, or it did not close properly.")
+
+
+func _exit_tree() -> void:
+	if remember:
+		DirAccess.remove_absolute(running_file)
+
+
 func _set_quality() -> void:
-	Quality.use(_settings.quality, look.environment(), _light, get_viewport())
+	Quality.use(_steps(), look.environment(), _light, get_viewport())
+
+
+func _steps() -> Dictionary:
+	return Quality.steps(_settings.quality, _settings.graphics)
 
 
 ## After the player changed something in the options.
 func _use_settings() -> void:
 	_sounds.set_volumes(_settings)
-	if Quality.level != _settings.quality:
+	if Quality.now != _steps():
 		_set_quality()
 	_use_screen()
 	if view:
@@ -457,9 +491,7 @@ func _use_settings() -> void:
 	_write_settings()
 
 
-## A card game needs no more than 60 pictures a second, and the graphics card stays cool.
 func _use_screen() -> void:
-	Engine.max_fps = 60 if _settings.calm else 0
 	if remember and _is_full() != _settings.full:
 		get_window().mode = Window.MODE_FULLSCREEN if _settings.full else Window.MODE_MAXIMIZED
 

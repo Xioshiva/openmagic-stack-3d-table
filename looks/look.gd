@@ -61,12 +61,12 @@ func room() -> Node3D:
 		_shape(out, Shapes.turned([Vector2(0, -0.11), Vector2(0.05, -0.1), Vector2(0.085, -0.04), Vector2(0.085, 0.03), Vector2(0.06, 0.1), Vector2(0.035, 0.13)], 24), glass, at).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_shape(out, Shapes.turned([Vector2(0, -0.17), Vector2(0.03, -0.15), Vector2(0.012, -0.13), Vector2(0.06, -0.11), Vector2(0.06, -0.1), Vector2(0, -0.09)], 24), _brass(), at)
 		var lamp := _lamp(way * (WIDE - 0.55) + Vector3(0, 1.75, 0), Color("ffb878"), 2.6, 3.6)
-		Quality.only(lamp, Quality.FROM_MEDIUM)
+		Quality.only(lamp, "light")
 		out.add_child(lamp)
 	out.add_child(_lamp(Vector3(0, 2.6, 0.1), Color("ffecd4"), 6.0, 4.6, true, 40))
 	out.add_child(_lamp(Vector3(0, 2.6, 0.6), Color("ffd9b0"), 1.0, 5.5))
 	var air := Effects.dust(Color("ffd9a8"))
-	Quality.only(air, Quality.FROM_MEDIUM)
+	Quality.only(air, "scenery")
 	out.add_child(air)
 	out.add_child(_reflections(AABB(Vector3(-WIDE, 0, -WIDE), Vector3(WIDE * 2, 3.5, WIDE * 2))))
 	out.add_child(_soft_edges())
@@ -171,7 +171,7 @@ static func _reflections(room: AABB) -> ReflectionProbe:
 	out.update_mode = ReflectionProbe.UPDATE_ONCE
 	out.cull_mask = 1
 	out.max_distance = 12
-	Quality.only(out, Quality.FROM_MEDIUM)
+	Quality.only(out, "light")
 	return out
 
 
@@ -210,7 +210,8 @@ static func _lamp(at: Vector3, color: Color, energy: float, reach: float, shadow
 	lamp.position = at
 	lamp.light_color = color
 	lamp.light_energy = energy
-	lamp.shadow_enabled = shadow
+	if shadow:
+		Quality.shades(lamp)
 	lamp.shadow_blur = 1.5
 	lamp.light_size = 0.06 if shadow else 0.0
 	return lamp

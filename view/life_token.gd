@@ -109,7 +109,7 @@ func _ready() -> void:
 	_light.position.y = 0.12
 	_light.light_color = strong
 	_light.omni_range = 0.55
-	Quality.only(_light, Quality.FROM_MEDIUM)
+	Quality.only(_light, "light")
 	add_child(_light)
 	add_child(_sparks)
 	add_child(_touchable())

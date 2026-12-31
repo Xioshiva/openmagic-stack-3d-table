@@ -34,6 +34,7 @@ func _run() -> void:
 	await _test_stops()
 	_test_interface()
 	_test_sickness()
+	_test_cut_off()
 	_test_signs()
 	_test_saves()
 	_test_keys()
@@ -310,15 +311,21 @@ func _test_interface() -> void:
 	plate.belongs_to("Ann", Color.CORAL)
 	var ann := {"lost": false, "life": 22, "hand_size": 5, "library_size": 50, "poison": 0, "mana": []}
 	plate.show_player(ann, 0, false, false)
-	var small := plate.get_combined_minimum_size()
-	_check(not plate.get_node("%Cards").visible and not plate.get_node("%Facts").visible, "a name shows only the life")
-	plate.show_cards(true)
-	_check(plate.get_node("%Cards").visible and plate.get_node("%Cards").text == "hand 5   library 50", "pointing at a player shows hand and library")
-	plate.show_cards(false)
-	_check(plate.get_combined_minimum_size() == small, "and afterwards the name is as small as before")
+	var seen := func() -> Array: return ["Cards", "Life", "Heart", "Facts"].filter(func(part: String) -> bool: return plate.get_node("%" + part).visible)
+	plate.tell(false)
+	_check(not plate.visible and not plate.wanted, "nothing is written about a player whom nobody asks about")
+	plate.tell(true)
+	_check(plate.visible and seen.call() == ["Cards"] and plate.get_node("%Cards").text == "hand 5   library 50", "pointing at a player shows hand and library, and no second life total")
+	plate.tell(false, false, true)
+	_check(plate.wanted and seen.call() == [], "a player who can be chosen has a name")
+	plate.tell(false, true)
+	_check(plate.wanted and seen.call() == ["Life", "Heart"], "the life is there while its fire cannot be seen")
+	plate.tell(false)
+	_check(not plate.wanted, "and afterwards nothing is")
 	ann.poison = 3
 	plate.show_player(ann, 0, false, false)
-	_check(plate.get_node("%Facts").visible and plate.get_node("%Facts").text == "poison 3", "what can end the game is always there")
+	plate.tell(false)
+	_check(plate.wanted and seen.call().has("Facts") and plate.get_node("%Facts").text == "poison 3", "what can end the game is always there")
 	plate.free()
 
 	for face: Image in [null, Image.create_empty(40, 40, false, Image.FORMAT_RGB8)]:
@@ -327,12 +334,72 @@ func _test_interface() -> void:
 
 	var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()
 	root.add_child(menu)
-	menu.open({"stops": "useful", "auto_pay": true, "face_me": false, "delay": 0.5, "sound": 0.5, "room": 0.5, "music": 0.5, "effects": true, "quality": "high", "calm": true, "full": false}, false)
+	menu.open({"stops": "useful", "auto_pay": true, "face_me": false, "delay": 0.5, "sound": 0.5, "room": 0.5, "music": 0.5, "effects": true, "quality": "high", "graphics": {}, "full": false}, false)
+	_test_graphics(menu._list)
 	menu.always_asks(true)
 	_check(menu._list.stops.disabled, "with full control there is nothing to choose about when to ask")
 	menu.always_asks(false)
 	_check(not menu._list.stops.disabled, "without it there is")
 	menu.free()
+
+
+## A level sets all parts, and whoever changes a part has graphics of their own.
+func _test_graphics(list: OptionList) -> void:
+	_check(list.parts.keys() == Quality.PRESETS.low.keys() and Quality.STEPS.keys() == Quality.PRESETS.low.keys(), "every part of the graphics can be set")
+	var before := 0
+	for i in Quality.LEVELS.size():
+		list.level.item_selected.emit(i)
+		var steps: Dictionary = Quality.PRESETS[Quality.LEVELS[i]]
+		var all := 0
+		for part: String in steps:
+			_check((list.parts[part] as OptionButton).selected == steps[part], "%s graphics show the %s" % [Quality.LEVELS[i], part])
+			all += steps[part]
+		_check(all > before, "%s graphics do more" % Quality.LEVELS[i])
+		before = all
+	list.level.item_selected.emit(0)
+	(list.parts.fur as OptionButton).item_selected.emit(1)
+	_check(list.values.quality == Quality.OWN and list.level.selected == Quality.LEVELS.size(), "a part that is changed makes graphics of one's own")
+	var wanted: Dictionary = Quality.PRESETS.low.duplicate()
+	wanted.fur = 1
+	_check(Quality.steps(list.values.quality, list.values.graphics) == wanted, "and leaves the other parts alone")
+	_check(Quality.steps(Quality.OWN, {"size": 77, "fur": -3, "light": "much"}).values().max() <= 3 and Quality.steps("none") == Quality.PRESETS.low, "settings that make no sense do no harm")
+	for window: Vector2 in [Vector2(1280, 720), Vector2(3440, 1440), Vector2(3840, 2160)]:
+		for step in Quality.DOTS.size():
+			var part := Quality.scale_for(window, step)
+			_check(part <= 1.0 and window.x * window.y * part * part <= Quality.DOTS[step] * 1.01, "no window makes the picture larger than was chosen")
+
+
+## A run that did not end by itself makes the next one start with light graphics.
+func _test_cut_off() -> void:
+	const FILES: Array[String] = ["user://test-settings.cfg", "user://test-running"]
+	for file in FILES:
+		DirAccess.remove_absolute(file)
+	var start := func() -> Node:
+		var main: Node = load("res://main.tscn").instantiate()
+		main.settings_file = FILES[0]
+		main.running_file = FILES[1]
+		main._read_settings()
+		main._mark_running()
+		return main
+	var first: Node = start.call()
+	_check(not first._was_cut_off and first._settings.quality == "low", "the first start has light graphics")
+	first._settings.quality = "high"
+	first._write_settings()
+	first._exit_tree()
+	first.free()
+	var second: Node = start.call()
+	_check(not second._was_cut_off and second._settings.quality == "high", "graphics that were chosen stay after a normal end")
+	second.free()
+	var third: Node = start.call()
+	_check(third._was_cut_off and third._settings.quality == "low", "but not after the computer stopped")
+	third._exit_tree()
+	third.free()
+	var fourth: Node = start.call()
+	_check(not fourth._was_cut_off and fourth._settings.quality == "low", "and that is forgotten after the next normal end")
+	fourth._exit_tree()
+	fourth.free()
+	for file in FILES:
+		DirAccess.remove_absolute(file)
 
 
 func _test_sickness() -> void:
@@ -513,7 +580,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "auto_pay": true, "delay": 0.5, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "fine": true, "quality": "high", "face_me": false, "calm": true, "full": false}
+const OPTIONS := {"stops": "useful", "auto_pay": true, "delay": 0.5, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.
@@ -757,10 +824,10 @@ func _test_arms() -> void:
 func _test_bodies() -> void:
 	for pair: Array in [["LeftHand", "hand_L"], ["RightIndexProximal", "index1_R"], ["Head", "head"], ["ear_L", "ear_L"], ["LeftOver", "LeftOver"]]:
 		_check(SkeletonCharacter._short_name(pair[0]) == pair[1], "%s is called %s" % pair)
-	for level: String in Quality.LEVELS:
-		_check(Fur.how_many(level, false) <= 8, "fur has few layers with %s graphics" % level)
-		_check(Fur.how_many(level, true) <= Fur.how_many(level, false), "and not more of them far away")
-	_check(Fur.how_many("low", false) == 0, "low graphics have no fur")
+	for step in Quality.STEPS.fur.size():
+		_check(Fur.how_many(step, false) <= 8, "fur has few layers at step %d" % step)
+		_check(Fur.how_many(step, true) <= Fur.how_many(step, false), "and not more of them far away")
+	_check(Fur.how_many(Quality.PRESETS.low.fur, false) == 0, "low graphics have no fur")
 
 
 # ---- How a game begins ----
@@ -832,6 +899,28 @@ func _test_picking() -> void:
 		if seat > 0:
 			_check(input.seat_at(on_screen.call(view.people[seat].top() - Vector3(0, 0.6, 0))) == seat, "the character of seat %d can be clicked" % seat)
 	_check(not view.people[0].visible, "one's own character is not seen from its place")
+	_check(range(4).all(input.life_is_seen), "every life total can be seen from one's place")
+	input.at = Vector2(-1, -1)
+	input._process(0.1)
+	_check(range(4).all(func(seat: int) -> bool: return not main.hud._plates[seat].wanted), "so no name is written while nobody points")
+	input.at = on_screen.call(view.people[2].top() - Vector3(0, 0.6, 0))
+	input._process(0.1)
+	_check(range(4).filter(func(seat: int) -> bool: return main.hud._plates[seat].wanted) == [2], "but the name of whoever is under the mouse is")
+	input.at = Vector2(-1, -1)
+	var place: Vector3 = view.people[3].global_position
+	view.people[3].global_position = view._lives[3].global_position.lerp(main.rig.camera.global_position, 0.3) - Vector3(0, 0.7, 0)
+	for i in 3:
+		await physics_frame
+	_check(not input.life_is_seen(3), "a character can hide a life total")
+	input._process(0.1)
+	_check(not main.hud._plates[3].wanted, "for a moment that does not matter")
+	input._process(TableInput.UNSEEN)
+	_check(main.hud._plates[3].wanted and main.hud._plates[3].get_node("%Life").visible, "but then it is written on the name")
+	view.people[3].global_position = place
+	for i in 3:
+		await physics_frame
+	input._process(0.1)
+	_check(not main.hud._plates[3].wanted, "until it can be seen again")
 	for x in range(0, 1600, 50):
 		for y in range(0, 900, 50):
 			if input.seat_at(Vector2(x, y)) == 0:
@@ -889,6 +978,7 @@ func _look_inside(what: Node, size: Vector2i) -> void:
 static func _scrolls(one: Node) -> bool:
 	while one:
 		one = one.get_parent()
-		if one is ScrollContainer:
+		# As long as all of it fits, nothing scrolls, and what is in it has to be on the screen like the rest.
+		if one is ScrollContainer and (one.get_v_scroll_bar().visible or one.get_h_scroll_bar().visible):
 			return true
 	return false

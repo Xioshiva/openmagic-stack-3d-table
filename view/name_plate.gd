@@ -1,15 +1,21 @@
 class_name NamePlate
 extends PanelContainer
-## Name, life and what else can be known about a player, above or beside their character.
+## What is to be known about a player, above or beside their character. It is only there for whoever asks, or if it
+## shows something that can be seen nowhere else.
 
 signal picked
 
 const MANA := ["W", "U", "B", "R", "G", "C"]
 
+## Whether it is to be seen. It fades in and out.
+var wanted := false
 var _color := Color.WHITE
+var _lost := false
+var _fading: Tween
 
 
 func _ready() -> void:
+	hide()
 	(%Life as Label).add_theme_font_override("font", Style.numbers())
 	gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -32,7 +38,7 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 	if marked or active:
 		colors["#1d2250"] = edge.darkened(0.62)
 	add_theme_stylebox_override("panel", Style.frame(Style.drawing("plate", colors), Vector2(20, 20), Vector2(12, 7), 7))
-	%Heart.visible = not p.lost
+	_lost = p.lost
 	(%Life as Label).text = "out" if p.lost else str(int(p.life))
 	(%Cards as Label).text = "hand %d   library %d" % [p.hand_size, p.library_size]
 	var facts := PackedStringArray()
@@ -62,11 +68,24 @@ func _show_facts(words: String) -> void:
 		reset_size()
 
 
-## Hand and library are there only for whoever wants to know.
-func show_cards(on: bool) -> void:
-	if %Cards.visible != on:
-		%Cards.visible = on
+## `asked` is for whoever points at the player: it shows the cards in hand and library. The life is on the fire in front
+## of the player, so it is here only while that is `unseen`. `named` is for a player who can be chosen.
+func tell(asked: bool, unseen := false, named := false) -> void:
+	var on: bool = asked or unseen or named or %Facts.text != ""
+	if on and (%Cards.visible != asked or %Life.visible != unseen):
+		%Cards.visible = asked
+		%Life.visible = unseen
+		%Heart.visible = unseen and not _lost
 		reset_size()
-		if on:
-			%Cards.modulate.a = 0.0
-			create_tween().tween_property(%Cards, "modulate:a", 1.0, 0.12)
+	if on == wanted:
+		return
+	wanted = on
+	if _fading:
+		_fading.kill()
+	if on and not visible:
+		modulate.a = 0.0
+		show()
+	_fading = create_tween()
+	_fading.tween_property(self, "modulate:a", 1.0 if on else 0.0, 0.12)
+	if not on:
+		_fading.tween_callback(hide)

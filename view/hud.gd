@@ -258,11 +258,17 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 			_plates[p.id].add_fact("controlled by %s" % game.state.names[p.controlled_by])
 
 
-## Shows how many cards this player has in hand and library, or -1 for nobody. `all` is for whoever plays
-## without a mouse and cannot point at anybody.
-func tell_about(seat: int, all := false) -> void:
+## Shows what is to be known about this player, or -1 for nobody. `all` is for whoever plays without a mouse and cannot
+## point at anybody. `unseen` are the players whose life total cannot be seen on the table, and `named` those who can be
+## chosen.
+func tell_about(seat: int, all := false, unseen: Array[int] = [], named: Array[int] = []) -> void:
 	for i in _plates.size():
-		_plates[i].show_cards(all or i == seat)
+		_plates[i].tell(all or i == seat, i in unseen, i in named)
+
+
+## Whether the question or the steps of the turn lie over this point of the screen.
+func covers(point: Vector2) -> bool:
+	return [_prompt, _phases].any(func(one: Control) -> bool: return one.is_visible_in_tree() and one.get_global_rect().has_point(point))
 
 
 ## Puts every name above or beside its character, and one's own into the corner.
@@ -270,20 +276,22 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 	var screen := _root.size
 	var free := Rect2(8, 8, screen.x - 16, screen.y - 136)
 	# The buttons in the corner and the last lines of the log.
-	var taken: Array[Rect2] = [Rect2(screen.x - 150, 0, 150, 60), Rect2(0, 0, _last_lines.position.x + _last_lines.size.x + 8, _last_lines.position.y + _last_lines.size.y + 6)]
+	var corner := (%LogButton as Control).get_global_rect().merge((%OptionsButton as Control).get_global_rect()).grow(6)
+	var taken: Array[Rect2] = [corner, Rect2(0, 0, _last_lines.position.x + _last_lines.size.x + 8, _last_lines.position.y + _last_lines.size.y + 6)]
 	for seat in _plates.size():
 		var plate := _plates[seat]
+		if not plate.visible:
+			continue
 		if seat == own:
 			plate.position = Vector2(16, screen.y - plate.size.y - 16)
 			continue
 		var top := people[seat].top()
-		plate.visible = not camera.is_position_behind(top)
 		var at := camera.unproject_position(top) - Vector2(plate.size.x / 2, plate.size.y)
-		if at.y < 8 and absf(at.x + plate.size.x / 2 - screen.x / 2) < screen.x * 0.3:
+		if camera.is_position_behind(top):
+			at = Vector2(16, 100)
+		elif at.y < 8 and absf(at.x + plate.size.x / 2 - screen.x / 2) < screen.x * 0.3:
 			# No room above: next to the head, so that the face stays free.
 			at = camera.unproject_position(top - Vector3(0, 0.22, 0) + camera.global_basis.x * 0.36)
-		if not plate.visible:
-			continue
 		plate.position = free_place(Rect2(at, plate.size), taken, free)
 		taken.append(Rect2(plate.position, plate.size).grow(4))
 	for one: Control in [_showcase, _preview_box] if _preview_right else [_showcase]:
@@ -326,7 +334,7 @@ static func free_place(wanted: Rect2, taken: Array[Rect2], free: Rect2) -> Vecto
 ## The seat whose name is at this point of the screen, or -1.
 func seat_at(point: Vector2) -> int:
 	for seat in _plates.size():
-		if _plates[seat].visible and _plates[seat].get_global_rect().has_point(point):
+		if _plates[seat].wanted and _plates[seat].get_global_rect().has_point(point):
 			return seat
 	return -1
 

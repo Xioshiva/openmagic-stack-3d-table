@@ -34,6 +34,40 @@ static func read(path: String, flames: Array = [], paints: Dictionary = {}) -> N
 	return document.generate_scene(state)
 
 
+## Puts everything that never moves and has the same material into one mesh. The graphics card is told about each
+## mesh on its own, several times in every picture, so a room of a hundred pieces is a lot to say.
+static func join(model: Node3D) -> void:
+	var tools := {}  # [material, format]: SurfaceTool
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var place := _place_in(model, mesh)
+		if mesh.skin or mesh.get_blend_shape_count() or place.basis.determinant() <= 0 or mesh.get_child_count():
+			continue
+		var paints := range(mesh.mesh.get_surface_count()).map(func(i: int) -> Material: return mesh.get_active_material(i))
+		# Flames are measured on their own. See-through things are sorted by where they are.
+		if paints.any(func(paint: Material) -> bool: return not paint is BaseMaterial3D or (paint as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA):
+			continue
+		for i in paints.size():
+			var kind := [paints[i], mesh.mesh.surface_get_format(i)]
+			if not tools.has(kind):
+				tools[kind] = SurfaceTool.new()
+			(tools[kind] as SurfaceTool).append_from(mesh.mesh, i, place)
+		mesh.mesh = null
+	for kind: Array in tools:
+		var out := MeshInstance3D.new()
+		out.mesh = (tools[kind] as SurfaceTool).commit()
+		out.mesh.surface_set_material(0, kind[0])
+		out.name = "Joined"
+		model.add_child(out)
+
+
+static func _place_in(model: Node3D, node: Node3D) -> Transform3D:
+	var out := Transform3D.IDENTITY
+	while node != model:
+		out = node.transform * out
+		node = node.get_parent_node_3d()
+	return out
+
+
 # ---- Materials ----
 
 static func _improve_materials(state: GLTFState, paints: Dictionary) -> void:

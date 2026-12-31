@@ -75,7 +75,7 @@ static func lighthouse() -> Islet:
 	light.omni_range = 0.7
 	light.light_energy = 0.5
 	light.position = top + Vector3(0, 0.05, 0.05)
-	Quality.only(light, Quality.FROM_MEDIUM)
+	Quality.only(light, "light")
 	out.add_child(light)
 	out.add_child(Village.new([Transform3D(Basis(Vector3.UP, 0.7).scaled(Vector3.ONE * 1.35), Vector3(0.075, 0.018, 0.045)), Transform3D(Basis(Vector3.UP, -0.5).scaled(Vector3.ONE * 1.1), Vector3(-0.085, 0.016, 0.075))]))
 	out.size = 0.86

@@ -61,7 +61,7 @@ func _init(cloth: Material) -> void:
 	glow.light_color = Color("4fd8e8")
 	glow.omni_range = 1.7
 	glow.light_energy = 0.9
-	Quality.only(glow, Quality.FROM_MEDIUM)
+	Quality.only(glow, "light")
 	add_child(glow)
 
 
@@ -86,7 +86,7 @@ func _piece(i: int) -> void:
 		stone.rotation = Vector3(0.25 * (k % 2), k, -0.3 * (k - 0.6))
 	for part: MeshInstance3D in out.get_children():
 		part.layers = 2
-	Quality.only(out, Quality.FROM_MEDIUM)
+	Quality.only(out, "scenery")
 	add_child(out)
 	_pieces.append(out)
 

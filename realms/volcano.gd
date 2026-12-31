@@ -110,10 +110,10 @@ func _build() -> void:
 	embers.position.y = 0.225
 	embers.scale = Vector3.ONE * 0.55
 	embers.amount = 40
-	Quality.only(embers, Quality.FROM_MEDIUM)
+	Quality.only(embers, "scenery")
 	add_child(embers)
 	var smoke_ := _plume()
-	Quality.only(smoke_, Quality.FROM_MEDIUM)
+	Quality.only(smoke_, "scenery")
 	add_child(smoke_)
 	_fountain = _bombs()
 	add_child(_fountain)

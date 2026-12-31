@@ -58,9 +58,9 @@ void fragment() {
 	ALPHA_ANTIALIASING_EDGE = 0.0;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(coat, 0));
 }"
-## How many layers each of Quality.LEVELS draws. Every layer paints the whole coat again, on every dot of the
+## How many layers are drawn at each step of the fur, see Quality.STEPS. Every layer paints the whole coat again, on every dot of the
 ## screen it covers, so these numbers are small on purpose.
-const LAYERS := {"low": 0, "medium": 4, "high": 8}
+const LAYERS: Array[int] = [0, 4, 8]
 ## From this many metres on, half of them are enough. It has to come this much closer again to get all of them,
 ## so that a camera that sways at the border does not change them all the time.
 const FAR := 3.2
@@ -105,14 +105,14 @@ func _process(_delta: float) -> void:
 	if camera:
 		var away := camera.global_position.distance_to(global_transform * mesh.get_aabb().get_center())
 		_far = away > (FAR - AGAIN if _far else FAR)
-	var count := how_many(Quality.level, _far)
+	var count := how_many(Quality.now.fur, _far)
 	if count != _count:
 		_draw_layers(count)
 
 
-## How many layers are drawn with these graphics, near or far.
-static func how_many(level: String, far: bool) -> int:
-	var most: int = LAYERS[level]
+## How many layers are drawn at this step, near or far.
+static func how_many(step: int, far: bool) -> int:
+	var most := LAYERS[step]
 	@warning_ignore("integer_division")
 	return most / 2 if far else most
 

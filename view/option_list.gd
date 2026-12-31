@@ -7,6 +7,10 @@ signal changed
 var values: Dictionary
 ## When the game asks.
 var stops := OptionButton.new()
+## The level of the graphics, and the parts it is made of: {part: OptionButton}, see Quality.STEPS.
+var level: OptionButton
+var parts := {}
+const PARTS := {"size": "Picture size", "smooth": "Smooth edges", "fur": "Fur", "shadows": "Shadows", "light": "Light", "scenery": "Scenery", "limit": "Pictures a second"}
 
 
 func _init(of: Dictionary) -> void:
@@ -27,25 +31,52 @@ func _init(of: Dictionary) -> void:
 	for one: Array in [["sound", "Sounds of the game"], ["room", "Sounds of the room"], ["music", "Music"]]:
 		_slider(one[1], 1.0, values[one[0]], func(v: float) -> void: _set_to(one[0], v))
 	_box("effects", "Blows, sparks and a shaking view")
-	_quality()
-	_box("calm", "At most 60 pictures a second")
 	_box("full", "Full screen (F11)")
+	_quality()
 
 
 func _quality() -> void:
+	level = _choice("Graphics", ["Low, for a weak computer", "Medium", "High", "My own"], func(i: int) -> void:
+		if i < Quality.LEVELS.size():
+			_set_to("quality", Quality.LEVELS[i])
+		else:
+			_own(Quality.steps(values.quality, values.graphics)))
+	for part: String in PARTS:
+		parts[part] = _choice("   " + PARTS[part], Quality.STEPS[part], func(i: int) -> void:
+			var steps := Quality.steps(values.quality, values.graphics).duplicate()
+			steps[part] = i
+			_own(steps))
+	changed.connect(_show_graphics)
+	_show_graphics()
+
+
+func _own(steps: Dictionary) -> void:
+	values.graphics = steps.duplicate()
+	_set_to("quality", Quality.OWN)
+
+
+func _show_graphics() -> void:
+	var at := Quality.LEVELS.find(values.quality)
+	level.select(at if at >= 0 else Quality.LEVELS.size())
+	var steps := Quality.steps(values.quality, values.graphics)
+	for part: String in parts:
+		(parts[part] as OptionButton).select(steps[part])
+
+
+func _choice(title: String, kinds: Array, chosen: Callable) -> OptionButton:
 	var row := HBoxContainer.new()
-	var words := Style.label("Graphics", 14)
+	var words := Style.label(title, 14)
 	words.custom_minimum_size.x = 140
 	row.add_child(words)
 	var out := OptionButton.new()
 	out.focus_mode = Control.FOCUS_NONE
 	out.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for text: String in ["Low, for a weak computer", "Medium", "High"]:
+	for text: String in kinds:
 		out.add_item(text)
-	out.selected = Quality.LEVELS.find(values.quality)
-	out.item_selected.connect(func(i: int) -> void: _set_to("quality", Quality.LEVELS[i]))
+	out.item_selected.connect(chosen)
 	row.add_child(out)
 	add_child(row)
+	return out
 
 
 func _box(key: String, text: String) -> void:

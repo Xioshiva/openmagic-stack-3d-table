@@ -91,7 +91,7 @@ func _lamp(color: Color, at: Vector3, reach: float, energy: float) -> OmniLight3
 	out.light_color = color
 	out.omni_range = reach
 	out.light_energy = energy
-	Quality.only(out, Quality.FROM_MEDIUM)
+	Quality.only(out, "light")
 	add_child(out)
 	return out
 

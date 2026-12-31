@@ -36,7 +36,8 @@ cloth is 0.5 high and 2 × 2 wide, and the player sits at +Z.
 
 **Lights** shine everywhere, or with `spot` straight down in a cone of so many degrees, like a lamp over the table.
 A light with `flicker` is a fire: it also crackles and gives off embers, so put it where the flames are.
-`dust` is the colour of the specks that float in the light. A light with `extra` is left out with low graphics.
+`dust` is the colour of the specks that float in the light. A light with `extra` is only there with **More lamps**.
+The room itself throws no shadows, and what has the same material becomes one piece, so nothing in it can move by itself.
 In `environment`, `white` says how bright something must be to look white: a lower number makes the picture stronger.
 
 **Materials** of the room and the characters can be changed by their name in the file: `metallic`, `roughness` and
