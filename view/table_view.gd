@@ -175,8 +175,10 @@ func _follow(events: Array) -> void:
 func _place_cards() -> void:
 	var view: Dictionary = game.state.view
 	var wanted := {}
-	var places := _layout.battlefield(view)
-	for c: Dictionary in view.battlefield:
+	# What phased out keeps its place, but is only half there.
+	var on_table: Array = view.battlefield + view.get("phased_out", []).map(func(c: Dictionary) -> Dictionary: return c.merged({"phased_out": true}))
+	var places := _layout.battlefield(view.merged({"battlefield": on_table}, true))
+	for c: Dictionary in on_table:
 		_put(wanted, c, places[c.id].place, true, places[c.id].count)
 	for p: Dictionary in view.players:
 		_put_pile(wanted, p.graveyard, p.id, "graveyard")
@@ -219,6 +221,7 @@ func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefie
 	var printed: Dictionary = faces.definition.call(data.card)
 	card.write(data, on_battlefield, "%s/%s" % [printed.get("power"), printed.get("toughness")], count)
 	card.shine(_glow_of(data))
+	card.fade(data.has("phased_out"))
 	if card.has_meta("takes_off"):
 		card.remove_meta("takes_off")
 		_launch(card)

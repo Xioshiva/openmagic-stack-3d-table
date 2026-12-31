@@ -134,7 +134,8 @@ func _add_to_row(row: Array, card: Dictionary, hosts: Dictionary, fighting: Dict
 
 static func _alike(a: Dictionary, b: Dictionary) -> bool:
 	return a.now.name == b.now.name and a.now.name != "" and a.tapped == b.tapped and a.sick == b.sick and a.damage == b.damage \
-		and a.counters == b.counters and a.now.power == b.now.power and a.now.toughness == b.now.toughness and a.token == b.token
+		and a.counters == b.counters and a.now.power == b.now.power and a.now.toughness == b.now.toughness and a.token == b.token \
+		and a.has("phased_out") == b.has("phased_out")
 
 
 ## Lays piles side by side along a player's edge of the table, near the middle or near the player.

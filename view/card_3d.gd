@@ -34,6 +34,7 @@ var quick := false
 ## Held a little over the table, for the card under the mouse.
 var raised := 0.0
 var glow := "none"
+var faded := false
 
 var _body: MeshInstance3D
 var _glow: MeshInstance3D
@@ -278,6 +279,8 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	if card.is_empty() or not on_battlefield or count == 0:
 		return
 	var strength := Wording.strength(card)
+	if not strength and card.counters.has("defense"):
+		strength = "▼%s" % card.counters.defense
 	_badge.text = strength
 	var hurt: int = card.damage
 	_badge.modulate = Color("ff8a70") if hurt else Color.WHITE if strength == printed_strength else Color("9df0a8")
@@ -287,7 +290,7 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	if hurt:
 		notes.append("%d damage" % hurt)
 	for kind: String in card.counters:
-		if kind != "loyalty":
+		if kind not in ["loyalty", "defense"]:
 			notes.append("%d × %s" % [card.counters[kind], kind])
 	if card.sick and "creature" in card.now.types and "haste" not in card.now.keywords:
 		notes.append("can't\nattack yet")
@@ -298,6 +301,17 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	_fit_plate(_badge_plate, _badge)
 	_fit_plate(_notes_plate, _notes)
 	_turn_words()
+
+
+## Only half there, for a card that phased out. It can still be read.
+func fade(on: bool) -> void:
+	if faded == on:
+		return
+	faded = on
+	for part: GeometryInstance3D in [_body, _badge_plate, _notes_plate]:
+		part.transparency = 0.68 if on else 0.0
+	for words: Label3D in [_badge, _notes]:
+		words.modulate.a = 0.45 if on else 1.0
 
 
 func shine(how: String) -> void:
@@ -469,7 +483,7 @@ func _cast_shade() -> void:
 	var size := global_basis.x.length()
 	var flat := Vector3(global_basis.z.x, 0, global_basis.z.z).normalized()
 	_shade.global_transform = Transform3D(Basis(Vector3.UP.cross(flat), Vector3.UP, flat).scaled(Vector3.ONE * size * (1 + up * 1.6)), Vector3(global_position.x + up * 0.12, Look.TABLE_HEIGHT + 0.0006, global_position.z + up * 0.12))
-	_shade.set_instance_shader_parameter("strength", 0.62 * exp(-up * 9))
+	_shade.set_instance_shader_parameter("strength", (0.2 if faded else 0.62) * exp(-up * 9))
 
 
 ## A flat card with round corners. Surfaces: front, back and edge, or only a front.
