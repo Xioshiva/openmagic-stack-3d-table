@@ -9,6 +9,7 @@ signal knocked(at: Vector3, how: float)
 
 var camera: Camera3D
 var _held: RigidBody3D
+var _dice: Array[RigidBody3D] = []
 var _aim := Vector3.ZERO
 
 
@@ -25,7 +26,16 @@ func _ready() -> void:
 	add_child(table)
 	var colors: Array[Color] = [Color("c23a4b"), Color("3fae8c"), Color("4b7fd1"), Color("d9a13f")]
 	for i in colors.size():
-		_die(colors[i], Vector3(-0.09 + i * 0.06, Look.TABLE_HEIGHT + 0.05, 0.0))
+		_die(colors[i], Vector3.ZERO)
+	put_away(4)
+
+
+## Lays the dice where they hide no cards: beside the middle of the table if two play, otherwise around it.
+func put_away(players: int) -> void:
+	for i in _dice.size():
+		var at := Vector3(-0.42 - i * 0.055, 0, 0.025 * (i % 2 * 2 - 1)) if players < 3 else Vector3(0.272, 0, 0.272).rotated(Vector3.UP, i * PI / 2)
+		_dice[i].linear_velocity = Vector3.ZERO
+		_dice[i].position = at + Vector3(0, Look.TABLE_HEIGHT + 0.03, 0)
 
 
 func _wall(body: StaticBody3D, size: Vector3, at: Vector3) -> void:
@@ -177,6 +187,7 @@ func _die(color: Color, at: Vector3) -> void:
 	hull.points = points
 	shape.shape = hull
 	body.add_child(shape)
+	_dice.append(body)
 	body.mass = 0.02
 	body.collision_layer = 4
 	body.collision_mask = 1 | 4

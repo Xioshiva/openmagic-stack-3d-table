@@ -1,19 +1,28 @@
 class_name Places
 extends Node3D
-## Shows on the cloth where everybody's cards belong: a sunken field in the player's colour, and a frame
-## with a sign for each pile. Whoever's turn it is, their field is lit.
+## Shows on the cloth where everybody's cards belong: velvet in the player's colour with a gilded rim, and a
+## tray with a sign for each pile. Whoever's turn it is, their rim shines. The fields leave the round thing
+## in the middle of the table free.
 
 const SIGNS := {"library": 1.0, "graveyard": 2.0, "exile": 3.0, "command": 4.0}
 const CODE := "
 shader_type spatial;
 render_mode depth_draw_never;
+" + Cloth.PATTERN + "
+uniform vec3 gold : source_color = vec3(0.85, 0.62, 0.3);
 instance uniform vec2 size = vec2(0.1, 0.1);
 instance uniform vec4 color : source_color = vec4(1.0);
 instance uniform float lit = 0.0;
 // 0: a field, otherwise which pile
 instance uniform float sign_of = 0.0;
+// The middle of the table as seen from the middle of the field, and how far around it is free
+instance uniform vec3 free = vec3(0.0);
 varying vec2 at;
-void vertex() { at = VERTEX.xz; }
+varying vec2 place;
+void vertex() {
+	at = VERTEX.xz;
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
 float box(vec2 p, vec2 half_size, float round) {
 	vec2 beyond = abs(p) - half_size + round;
 	return length(max(beyond, 0.0)) + min(max(beyond.x, beyond.y), 0.0) - round;
@@ -57,42 +66,71 @@ float drawn(vec2 p) {
 	far = min(far, bar(q, vec2(0.42, 0.12), vec2(0.0, -0.66)));
 	return min(far, max(length(q - vec2(0.0, 0.36)) - 0.08, 0.0));
 }
+// How high the rim is at this distance from the edge: a round band, a groove and a thin line.
+float rim(float far, float wide) {
+	float band = clamp(1.0 - pow((far + wide * 0.5) / (wide * 0.5), 2.0), 0.0, 1.0);
+	float thin = clamp(1.0 - pow((far + wide * 1.62) / (wide * 0.16), 2.0), 0.0, 1.0);
+	return sqrt(band) * wide * 0.36 + sqrt(thin) * wide * 0.12;
+}
 void fragment() {
 	bool field = sign_of < 0.5;
-	float far = box(at, size * 0.5, field ? 0.022 : 0.008);
-	float soft = max(fwidth(far), 0.0001);
-	float inside = smoothstep(soft, -soft, far);
-	float wide = field ? 0.0021 : 0.0013;
-	float line = smoothstep(soft, -soft, abs(far + 0.004) - wide);
-	if (field) {
-		// A thin second line, and a bronze diamond with a dent in each corner
-		line = max(line, 0.55 * smoothstep(soft, -soft, abs(far + 0.0115) - 0.0006));
-		vec2 to = abs(abs(at) - size * 0.5 + 0.0125);
-		float diamond = to.x + to.y - 0.0135;
-		line = max(line, smoothstep(soft, -soft, diamond)) * (1.0 - 0.6 * smoothstep(soft, -soft, abs(diamond + 0.005) - 0.0007));
+	float round = field ? 0.024 : 0.008;
+	float wide = field ? 0.0066 : 0.0042;
+	vec2 half_size = size * 0.5;
+	float far = box(at, half_size, round);
+	// Which way is out
+	vec2 beyond = abs(at) - half_size + round;
+	vec2 out_ = max(beyond.x, beyond.y) > 0.0 ? normalize(max(beyond, 0.0) + 0.00001) : (beyond.x > beyond.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+	out_ *= sign(at);
+	float around = free.z - length(at - free.xy);
+	if (field && around > far) {
+		far = around;
+		out_ = -normalize(at - free.xy);
 	}
-	// It lies a little deeper than the cloth, so its edge throws a shadow on it.
-	float shade = exp((far + 0.004) / (field ? 0.013 : 0.006)) * step(far, -0.004);
-	float high = smoothstep(size.y * 0.5, -size.y * 0.5, at.y);
-	float dark = inside * (field ? 0.3 : 0.62) + shade * mix(0.35, 0.6, high) * (field ? 1.0 : 0.5);
+	float soft = max(length(fwidth(at)) * 0.6, 0.00005);
+	float inside = inked(far, soft);
+	float metal = max(inked(abs(far + wide * 0.5) - wide * 0.5, soft), inked(abs(far + wide * 1.62) - wide * 0.16, soft)) * inside;
+	const float STEP = 0.00025;
+	float slope = (rim(far + STEP, wide) - rim(far - STEP, wide)) / (2.0 * STEP);
+	vec2 lean = -out_ * clamp(slope, -2.2, 2.2);
+	if (field) {
+		// A stud in the shape of a diamond at each corner
+		vec2 to = at - sign(at) * (half_size - 0.0135);
+		float diamond = abs(to.x) + abs(to.y) - 0.0125;
+		float stud = inked(diamond, soft) * inked(around, soft);
+		float bed = smoothstep(0.004, 0.0, diamond) * inked(around, soft);
+		lean = mix(lean, sign(to) * 0.62, stud);
+		metal = max(metal * (1.0 - bed), stud);
+	}
+	// Velvet, deeper than the cloth around it, so its rim throws a shadow on it
+	float pattern = woven(place, soft);
+	float shine = dot(color.rgb, vec3(0.3, 0.55, 0.15));
+	vec3 velvet = mix(vec3(shine), color.rgb, 1.05) * (field ? 0.066 : 0.04);
+	velvet = max(velvet, vec3(0.0)) * mix(0.86, 1.36, pattern * (field ? 1.0 : 0.0));
+	float high = 0.65 - 0.35 * out_.y;
+	velvet *= 1.0 - high * exp((far + wide) / (field ? 0.012 : 0.007));
 	float mark = 0.0;
 	if (!field) {
-		float wide_sign = size.x * 0.3;
-		float ink = drawn(at / wide_sign) * wide_sign;
-		mark = smoothstep(soft, -soft, ink - 0.0016) * 0.6;
+		float wide_sign = size.x * 0.27;
+		mark = inked(drawn(at / wide_sign) * wide_sign - 0.0014, soft) * 0.85;
 	}
 	float breath = 0.8 + 0.2 * sin(TIME * 2.0);
-	float aura = exp((far + 0.004) / 0.03) * step(far, 0.0) * lit * breath;
-	vec3 metal = mix(vec3(0.62, 0.4, 0.18), color.rgb, 0.5);
-	float ink = max(line * 0.9, mark);
-	float over = dark * (1.0 - ink) * (1.0 - aura * 0.6);
-	ALPHA = clamp(ink + over + aura * 0.35, 0.0, 1.0);
-	ALBEDO = mix(vec3(0.0), metal, ink / max(ink + over, 0.0001));
-	EMISSION = color.rgb * (line * lit * 1.6 * breath + aura * 0.5);
-	METALLIC = line * 0.7;
-	ROUGHNESS = mix(0.95, 0.4, line);
-	SPECULAR = mix(0.05, 0.5, line);
+	float aura = exp((far + wide) / 0.034) * step(far, -wide) * lit * breath;
+	float gilded = max(metal, mark);
+	vec3 up = normalize(vec3(lean.x, 1.0, lean.y));
+	vec3 fibre = fibre_normal(place) * 2.0 - 1.0;
+	up = normalize(mix(vec3(fibre.x * 0.55, 1.0, fibre.y * 0.55), up, metal));
+	NORMAL = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * up, 0.0)).xyz);
+	ALBEDO = mix(velvet, mix(gold, color.rgb, 0.16) * mix(1.0, 0.8, mark), gilded);
+	EMISSION = color.rgb * (metal * lit * 0.9 * breath + aura * 0.32);
+	METALLIC = gilded * 0.9;
+	ROUGHNESS = mix(mix(1.0, 0.72, pattern), 0.3, gilded);
+	SPECULAR = mix(mix(0.08, 0.24, pattern), 0.5, gilded);
+	ALPHA = inside;
 }"
+
+## How far from the middle of the table the fields begin, if something is there.
+const FREE := Centre.OUTER + 0.041
 
 static var _paint: ShaderMaterial
 
@@ -103,6 +141,10 @@ var _drawn := []
 ## Draws them for this layout. `piles` are the names of the piles that this game has.
 func show_for(layout: TableLayout, colors: Array[Color], piles: Array[String], active: int) -> void:
 	var now := [layout.players, layout.facing, colors, piles]
+	var by_turn := {}
+	for seat in layout.players:
+		by_turn[layout.turn_of(seat)] = colors[seat]
+	get_tree().call_group("board", "show_players", by_turn, layout.turn_of(active))
 	if now != _drawn:
 		_drawn = now
 		_lay(layout, colors, piles)
@@ -122,6 +164,7 @@ func _lay(layout: TableLayout, colors: Array[Color], piles: Array[String]) -> vo
 		var area := layout.area()
 		var middle := layout.seat_space(seat) * Transform3D(Basis.IDENTITY, Vector3(area.get_center().x, Look.TABLE_HEIGHT, area.get_center().y))
 		var field := _sheet(middle, area.size, colors[seat], 0.0)
+		field.set_instance_shader_parameter("free", Vector3(-area.get_center().x, -area.get_center().y, FREE if _has_centre() else 0.0))
 		field.set_meta("lit", 0.0)
 		_fields.append(field)
 		for name in piles:
@@ -131,9 +174,14 @@ func _lay(layout: TableLayout, colors: Array[Color], piles: Array[String]) -> vo
 			_sheet(place, size, colors[seat], SIGNS[name])
 
 
+func _has_centre() -> bool:
+	var board: Board = get_tree().get_first_node_in_group("board")
+	return board and board.centre
+
+
 func _sheet(place: Transform3D, size: Vector2, color: Color, sign_of: float) -> MeshInstance3D:
 	if not _paint:
-		_paint = Look._shader(CODE)
+		_paint = Look._shader(CODE, {"fibres": Cloth.fibres()})
 		# Below the shadows of cards
 		_paint.render_priority = -2
 	var out := MeshInstance3D.new()

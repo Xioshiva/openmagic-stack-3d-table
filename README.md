@@ -55,8 +55,8 @@ inside, which `tools/licences.py` collects.
   corners of the table are for that too: click them.
 - Everybody's life is a fire in a bowl, in their colour. It burns lower the less life they have, flares up when that
   changes, and is out when they are.
-- The place and the fire of whoever's turn it is light up. The signs on the cloth show where the library,
-  graveyard, exile and command zone go.
+- The place, the fire and the stone in the frame of whoever's turn it is light up, and the hand of the sun in the middle
+  of the table points at them. The signs on the cloth show where the library, graveyard, exile and command zone go.
 - Without a mouse: the left and right arrows go from card to card and on to the buttons, Enter uses one, and
   Escape opens the options or closes what is open. In menus all arrows work. F11 is for the full screen. A gamepad
   should work the same way, with its cross and buttons, but nobody has tried one yet. All keys have names in the
@@ -86,6 +86,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 |---|---|---|
 | `looks/` | The room, table, characters and card backs | Add a folder with a `look.json`, see [its README](looks/README.md), or extend `Look` |
 | `looks/board.gd` | The table: its carved frame, legs and corners | Change the outline of the frame, or which piece is at which corner |
+| `looks/cloth.gd` | Velvet with a woven pattern and a border of gold thread | Change the shapes in its shader |
+| `looks/centre.gd` | The sun, moon and planets under glass, which show whose turn it is | Return something else from `centre` in your `Look`, or null |
 | `looks/corner_piece.gd` | The small things to click at the corners | Extend `CornerPiece` and name it in `board.gd` |
 | `packs/` | Cards and ready decks | Extend `CardPack3D` and add it to `all` |
 | `view/pictures.gd` | Looks up card pictures on Scryfall while you play | Leave it out for text cards |
@@ -94,6 +96,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/signs.gd` | Draws own signs for mana, as letters of a font | Change the shapes |
 | `view/table_layout.gd` | Where cards lie, and how big they are | Change the zones |
 | `view/table_story.gd` | Sounds, blows, sparks, faces and words for what happens | Change what an event does |
+| `view/attention.gd` | What every character looks at, each with a mind of their own | Change how likely each thing is, or call `notice` when something happens |
+| `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |

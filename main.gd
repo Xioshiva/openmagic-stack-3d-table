@@ -284,6 +284,7 @@ func play(wish: Dictionary) -> void:
 	hud.again_wanted.connect(play_again)
 	add_child(view)
 	view.attention.moving = [_dice.held_at]
+	_dice.put_away(people.size())
 	# Whoever comes last hears of the mouse first, and dice lie on top.
 	_world.move_child(_dice, -1)
 	move_child(_world, -1)

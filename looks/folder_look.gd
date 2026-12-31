@@ -145,7 +145,18 @@ func environment() -> Environment:
 
 
 func cloth_material() -> Material:
-	return _cloth(_picture("cloth"), Color.WHITE) if _about.has("cloth") else super()
+	if _about.has("cloth"):
+		return Cloth.printed(_picture("cloth"))
+	if not _about.has("velvet"):
+		return super()
+	return Cloth.velvet(Color(_about.velvet), Color(_about.get("thread", "#d9a452")), Centre.OUTER)
+
+
+## A picture has its own middle.
+func centre() -> Centre:
+	if _about.has("cloth"):
+		return null
+	return Centre.new(Color(_about.sky), Color(_about.get("thread", "#e0a95a"))) if _about.has("sky") else super()
 
 
 func frame_material() -> Material:
@@ -153,6 +164,7 @@ func frame_material() -> Material:
 		return super()
 	var out := StandardMaterial3D.new()
 	out.albedo_texture = _picture("wood")
+	out.albedo_color = Color(_about.get("varnish", "#ffffff"))
 	out.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	out.uv1_scale = Vector3.ONE * 1.6
 	out.roughness = 0.45

@@ -195,8 +195,11 @@ func _animate_body(delta: float) -> void:
 	_lean = lerpf(_lean, lean, 1 - exp(-13 * delta))
 	_bend("spine", Vector3.RIGHT, _lean * 0.6)
 	_bend("chest", Vector3.RIGHT, _lean * 0.6)
-	_bend("spine", Vector3.UP, gaze.body * 0.1)
-	_bend("chest", Vector3.UP, gaze.body * 0.18)
+	# Whoever leans over the table turns less and lifts the hand with the cards, which keeps it above the frame.
+	_bend("upper_arm_L", Vector3.RIGHT, -0.3 * maxf(_lean, 0))
+	var turned := gaze.body * (1 - smoothstep(0.02, 0.2, _lean))
+	_bend("spine", Vector3.UP, turned * 0.08)
+	_bend("chest", Vector3.UP, turned * 0.14)
 
 	for i in range(1, 6):
 		var wag := 0.1 + (0.12 if feeling in ["happy", "angry"] else 0.0) * strength

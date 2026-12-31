@@ -108,15 +108,20 @@ func environment() -> Environment:
 
 ## A square table. The cloth is at TABLE_HEIGHT and reaches from -HALF to HALF.
 func table() -> Board:
-	return Board.new(cloth_material(), frame_material())
+	return Board.new(cloth_material(), frame_material(), centre())
 
 
 func cloth_material() -> Material:
-	return _cloth(null, Color("1d5650"), Color("7fae8a"))
+	return Cloth.velvet(Color("14463f"), Color("d9a452"), Centre.OUTER)
+
+
+## What is let into the middle of the table, or null.
+func centre() -> Centre:
+	return Centre.new(Color("1d3f63"), Color("e0a95a"))
 
 
 func frame_material() -> Material:
-	var out := _wood(Color("7a4a2a"), 6)
+	var out := _wood(Color("4a2a1c"), 6)
 	out.uv1_triplanar = false
 	out.uv1_scale = Vector3(1.0, 9.0, 1.0)
 	out.clearcoat_enabled = true
@@ -227,83 +232,6 @@ static func _shader(code: String, values := {}) -> ShaderMaterial:
 	for name: String in values:
 		out.set_shader_parameter(name, values[name])
 	return out
-
-
-## Cloth with fibres, and a soft shadow along the rim. It shows a picture, or this colour with
-## thin lines for the edge and the middle.
-static func _cloth(picture: Texture2D, color: Color, lines := Color.TRANSPARENT) -> ShaderMaterial:
-	const CODE := "
-shader_type spatial;
-uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable, hint_default_white;
-uniform sampler2D fibres : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 paint : source_color;
-uniform vec4 lines : source_color;
-uniform float half_size;
-varying vec2 place;
-float line(float far, float wide) {
-	float soft = fwidth(far);
-	return 1.0 - smoothstep(wide - soft, wide + soft, abs(far));
-}
-void vertex() {
-	place = VERTEX.xz;
-}
-// Close up, lines stay round instead of showing the squares of the picture.
-vec3 smooth_picture(vec2 uv) {
-	vec2 size = vec2(textureSize(picture, 0));
-	vec2 near = fwidth(uv) * size;
-	if (max(near.x, near.y) > 0.9) return texture(picture, uv).rgb;
-	vec2 at = uv * size - 0.5;
-	vec2 f = fract(at);
-	at = floor(at);
-	vec2 a = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
-	vec2 b = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
-	vec2 d = f * f * f / 6.0;
-	vec2 c = 1.0 - a - b - d;
-	vec2 low = (at - 0.5 + b / (a + b)) / size;
-	vec2 high = (at + 1.5 + d / (c + d)) / size;
-	vec2 share = a + b;
-	return mix(
-		mix(textureLod(picture, high, 0.0).rgb, textureLod(picture, vec2(low.x, high.y), 0.0).rgb, share.x),
-		mix(textureLod(picture, vec2(high.x, low.y), 0.0).rgb, textureLod(picture, low, 0.0).rgb, share.x), share.y);
-}
-void fragment() {
-	vec3 color = smooth_picture(UV) * paint;
-	float edge = half_size - max(abs(place.x), abs(place.y));
-	if (lines.a > 0.0) {
-		vec2 corner = abs(place) - (half_size - 0.12);
-		float border = length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - 0.06;
-		float drawn = max(line(border, 0.0022), 0.6 * line(border + 0.016, 0.001));
-		float far = length(place);
-		drawn = max(drawn, max(0.7 * line(far - 0.42, 0.0012), 0.5 * line(far - 0.3, 0.001)));
-		// A star of eight points in the middle
-		float turn = abs(fract(atan(place.y, place.x) / 6.2831853 * 8.0) - 0.5) * 2.0;
-		drawn = max(drawn, 0.55 * line(far - mix(0.12, 0.26, pow(turn, 3.0)), 0.0012));
-		color = mix(color, lines.rgb, drawn * lines.a * 0.8);
-	}
-	NORMAL_MAP = texture(fibres, place * 7.0).rgb;
-	NORMAL_MAP_DEPTH = 0.55;
-	ALBEDO = color * mix(0.5, 1.0, smoothstep(-0.005, 0.075, edge));
-	ROUGHNESS = 1.0;
-	SPECULAR = 0.1;
-	RIM = 0.18;
-	RIM_TINT = 0.9;
-}"
-	var noise := FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-	noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
-	noise.frequency = 0.11
-	noise.domain_warp_enabled = true
-	noise.domain_warp_amplitude = 14
-	noise.fractal_octaves = 3
-	var fibres := NoiseTexture2D.new()
-	fibres.width = 512
-	fibres.height = 512
-	fibres.seamless = true
-	fibres.as_normal_map = true
-	fibres.bump_strength = 2.5
-	fibres.generate_mipmaps = true
-	fibres.noise = noise
-	return _shader(CODE, {"picture": picture, "fibres": fibres, "paint": Color.WHITE if picture else color, "lines": lines, "half_size": HALF})
 
 
 static func _brass() -> StandardMaterial3D:

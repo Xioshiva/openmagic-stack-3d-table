@@ -42,6 +42,18 @@ static func frame(half: float, outline: PackedVector2Array, corner: float, reach
 	return out.mesh()
 
 
+## A flat square that reaches `half` to every side, with a round hole in the middle.
+static func sheet(half: float, hole := 0.0) -> ArrayMesh:
+	const SIDES := 96
+	var out := Builder.new()
+	for i in SIDES + 1:
+		var way := Vector3(sin(TAU * i / SIDES), 0, cos(TAU * i / SIDES))
+		for p: Vector3 in [way * hole, way * half / maxf(absf(way.x), absf(way.z))]:
+			out.add(p, Vector3.UP, Vector2(p.x, p.z) / half / 2 + Vector2.ONE / 2, Vector3.RIGHT)
+	out.join(SIDES, 2, [Vector2(hole, 0), Vector2(half, 0)])
+	return out.mesh()
+
+
 ## Half the length of a line through a circle, so far from its middle.
 static func _chord(from_middle: float, radius: float) -> float:
 	return sqrt(maxf(radius * radius - from_middle * from_middle, 0))
