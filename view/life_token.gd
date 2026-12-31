@@ -112,7 +112,24 @@ func _ready() -> void:
 	Quality.only(_light, Quality.FROM_MEDIUM)
 	add_child(_light)
 	add_child(_sparks)
+	add_child(_touchable())
 	_words.font = Card3D.number_font()
+
+
+## The mouse finds it like a character: whoever clicks the number means the player.
+static func _touchable() -> Area3D:
+	var out := Area3D.new()
+	out.collision_layer = TableCharacter.LAYER
+	out.collision_mask = 0
+	out.monitoring = false
+	var shape := CollisionShape3D.new()
+	var round := CylinderShape3D.new()
+	round.radius = 0.055
+	round.height = 0.11
+	shape.shape = round
+	shape.position.y = 0.055
+	out.add_child(shape)
+	return out
 
 
 func write(text: String) -> void:

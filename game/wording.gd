@@ -114,7 +114,7 @@ static func _question(game: TableGame, me: int) -> String:
 			return turn + "Click or drag a glowing card to use it."
 		"declare_attackers":
 			if game.defenders().size() > 1:
-				return "Click %s creatures to attack %s, or drag them onto another target." % [your, game.name_of(game.defender())]
+				return "Click %s creatures to attack %s. Click another player to attack them instead, or drag a creature there." % [your, game.name_of(game.defender())]
 			return "Click %s creatures to attack." % your
 		"declare_blockers":
 			return "Click %s creatures to block, or drag them onto an attacker." % your
@@ -187,6 +187,10 @@ static func type_line(now: Dictionary, token := false) -> String:
 	var line := ("Token " if token else "") + " ".join(PackedStringArray(left))
 	var right: Array = now.get("subtypes", [])
 	return line + (" – " + " ".join(PackedStringArray(right)) if right else "")
+
+
+static func has_summoning_sickness(card: Dictionary) -> bool:
+	return card.sick and "creature" in card.now.types and "haste" not in card.now.keywords
 
 
 static func strength(card: Dictionary) -> String:
