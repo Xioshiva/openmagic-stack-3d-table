@@ -73,6 +73,8 @@ If a belly or a robe goes through the table, `"back": 0.05` moves a character th
 `"hold": {"at": [0, -0.03, 0.05], "turn": [0, 0, 0], "cards": [0, 0, 0]}` corrects how a character holds its cards: `at` moves the hand
 to the left, up and forward in metres, `turn` turns it in degrees, and `cards` moves the cards in it.
 
+`"paint": {"Coat": "#d9702a"}` gives the material with this name in the model another colour.
+
 `temper` makes them different: `pace` is how quickly one moves, `lively` how much, and `tilt` how far the head leans. `eyes`,
 from 0 to 1, is how far the eyes turn before the head follows, and `snap` how quickly the head does: an owl has a low
 `eyes` and a high `snap`. If the face has the shapes `lookLeft` and `lookUp` and round eyes, the program turns each
