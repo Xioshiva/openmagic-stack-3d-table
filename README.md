@@ -112,6 +112,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/opening.gd` | How a game begins: the island rises, everybody is shown and the cards are dealt | Change its times, or set `openings` in `main.gd` to `NEVER` |
 | `view/curtain.gd` | The night sky that hides what is not ready yet, and burns away | Change its shader |
 | `looks/arm.gd` | Bends an arm of a skeleton to a point and closes its fingers around cards | Reuse it with any skeleton that has the bones in [the README of looks](looks/README.md) |
+| `looks/idle.gd` | What characters do who hold no cards or wait: how their hands lie, and habits such as stretching, scratching or nodding off | Add to `POSES` and `HABITS`, or set `rest` in your look |
 | `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |

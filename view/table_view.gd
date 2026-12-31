@@ -483,11 +483,15 @@ func _process(delta: float) -> void:
 			var at: Array = card.get_meta("stack")
 			card.goal = _layout.stack(camera, at[0], at[1], TableLayout.is_wide(card.data))
 		card.raised = 0.012 if card == hovered and card.lies() and not card.has_meta("pile") else 0.0
+	var state: Dictionary = game.state.view
+	var thinks: int = state.waiting_for if state.waiting_for != null else state.active
 	for seat in _hands.size():
 		var who := people[seat]
 		var fan := who.held_cards()
 		var count := _hands[seat].size()
 		who.holding = 0 if _undealt or seat == game.seat else game.state.view.players[seat].hand_size
+		who.alone = false
+		who.busy = seat == thinks
 		for i in count:
 			_hands[seat][i].goal = TableLayout.held(fan, i, count, who.lifted if i == who.lifted_card % count else 0.0)
 	# One's own character would sit in front of the camera.

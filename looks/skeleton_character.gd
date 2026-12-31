@@ -12,6 +12,8 @@ extends TableCharacter
 ##   and lookDown for the eyes, and aa, oh and ee for the mouth
 ## - a mesh with CardFan in its name, whose place the real hand of cards takes
 
+## Bones whose skin hands can lie on.
+const BODY: Array[String] = ["hips", "spine", "chest", "neck", "leg", "robe", "tunic", "cloak", "mantle", "sash", "scarf"]
 ## Loose parts, and how far they swing.
 const LOOSE := {
 	"ear_L": 0.7, "ear_R": 0.7, "hat_1": 0.45, "hat_2": 0.8, "hood": 0.3, "flower": 0.6, "scarf_1": 0.35,
@@ -31,7 +33,6 @@ var _left: Arm
 var _right: Arm
 var _hold := Transform3D.IDENTITY  # where the left hand is while it holds cards, in this node's space
 var _fan := Transform3D.IDENTITY  # the cards in the space of that hand
-var _grip := 0.0
 var _faces: Array[Array] = []  # [mesh, {shape name: number}]
 var _rest := {}  # bone name: its resting place in the skeleton
 var _bends := {}  # bone name: how it turns in this picture, on top of its resting place
@@ -43,6 +44,7 @@ var _top := 1.35
 var _eyes: Eyes
 var _to_head := Transform3D.IDENTITY  # from the space of the face to that of the head's bone
 var _talk := 0.0
+var _measured := false
 var _lean := 0.0
 # How the loose parts swing: to the side and forward.
 var _swing := Vector2.ZERO
@@ -199,6 +201,8 @@ func animate(delta: float) -> void:
 	_bends.clear()
 	for bone: String in tucked:
 		_bend(bone, Vector3.RIGHT, deg_to_rad(tucked[bone]))
+	if not _measured:
+		_measure()
 	_animate_body(delta)
 	_apply_bends()
 	_animate_head(delta)
@@ -208,6 +212,56 @@ func animate(delta: float) -> void:
 
 
 # ---- Body ----
+
+## Finds out where belly, legs, chin and cheeks are, for hands that lie on them. A few points are enough.
+func _measure() -> void:
+	_measured = true
+	_apply_bends()
+	if _left and _right:
+		idle.shoulder = (_outward * skeleton.get_bone_global_pose(_left.bones[1])).origin
+	var heads := PackedVector3Array()
+	var hands: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
+	for mesh: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.skin or "CardFan" in mesh.name:
+			continue
+		var moves: Array[Transform3D] = []
+		var part: Array[int] = []  # 0 for the body, 1 for the head, 2 and 3 for the hands, 4 for what has nothing to do with it
+		for i in mesh.skin.get_bind_count():
+			var bone := mesh.skin.get_bind_bone(i)
+			if bone < 0:
+				bone = skeleton.find_bone(mesh.skin.get_bind_name(i))
+			var named := skeleton.get_bone_name(bone)
+			moves.append(_outward * skeleton.get_bone_global_pose(bone) * mesh.skin.get_bind_pose(i))
+			part.append(1 if named in ["head", "jaw"] else 2 if named == "hand_L" else 3 if named == "hand_R" else 0 if BODY.any(func(b: String) -> bool: return b in named) else 4)
+		for surface in mesh.mesh.get_surface_count():
+			var all := mesh.mesh.surface_get_arrays(surface)
+			var points: PackedVector3Array = all[Mesh.ARRAY_VERTEX]
+			var bones: Variant = all[Mesh.ARRAY_BONES]
+			var weights: Variant = all[Mesh.ARRAY_WEIGHTS]
+			if not bones or not weights:
+				continue
+			@warning_ignore("integer_division")
+			var each: int = bones.size() / points.size()
+			for i in range(0, points.size(), 3):
+				var most := 0
+				for j in range(1, each):
+					if weights[i * each + j] > weights[i * each + most]:
+						most = j
+				var bind: int = bones[i * each + most]
+				if part[bind] == 0:
+					idle.add(moves[bind] * points[i])
+				elif part[bind] == 1:
+					heads.append(moves[bind] * points[i])
+				elif part[bind] < 4:
+					hands[part[bind] - 2].append(mesh.skin.get_bind_pose(bind) * points[i])
+	idle.measure_head(heads)
+	for i in 2:
+		var arm: Arm = [_left, _right][i]
+		if arm:
+			arm.read_shape(hands[i])
+			if arm.reach > 0:
+				idle.hand_length = arm.reach * _outward.basis.get_scale().x
+
 
 func _animate_body(delta: float) -> void:
 	var time: float = _time * temper.pace
@@ -233,7 +287,9 @@ func _animate_body(delta: float) -> void:
 			lean += 0.03 * sin(time * 7) * strength
 		"relaxed":
 			lean -= 0.04 * strength
+	lean += idle.lean * (1 - strength) * (1 - sin(_gesture * PI))
 	_lean = lerpf(_lean, lean, 1 - exp(-13 * delta))
+	_bend("chest", Vector3.UP, idle.shake)
 	_bend("spine", Vector3.RIGHT, _lean * 0.6)
 	_bend("chest", Vector3.RIGHT, _lean * 0.6)
 	# Whoever leans over the table turns less.
@@ -278,7 +334,8 @@ func _animate_head(delta: float) -> void:
 	_animate_loose(gaze.speed, delta)
 	# Feelings move the head, while the eyes stay on what they look at.
 	var look: Vector2 = gaze.head + Vector2(sin(time * 0.7), sin(time * 1.1)) * 0.012 * temper.lively
-	var tilt := gaze.tilt
+	look += Vector2(-idle.shake * 1.5, -idle.nod)
+	var tilt := gaze.tilt + idle.tilt
 	match feeling:
 		"sad":
 			look.y -= 0.3 * strength
@@ -325,32 +382,49 @@ static func _looking(a: Vector2) -> Basis:
 
 # ---- Hands ----
 
+## A hand that has nothing to do goes where Idle wants it.
+func _rest_hand(arm: Arm, hand: Idle.Hand) -> void:
+	arm.rest()
+	var at := hand.at + hand.by
+	at = at.lerp(_moved_by("chest") * at, hand.chest * (1 - hand.head)).lerp(_moved_by("head") * at, hand.head)
+	var inward := _outward.affine_inverse()
+	arm.bring(inward * at, 1, (inward.basis.orthonormalized() * arm.turned_to(hand.along, hand.out)).orthonormalized(), inward.basis * hand.elbow)
+
+
+## How far a bone has moved from its resting place, in this node's space.
+func _moved_by(bone: String) -> Transform3D:
+	if not _rest.has(bone):
+		return Transform3D.IDENTITY
+	return _outward * skeleton.get_bone_global_pose(skeleton.find_bone(bone)) * (_rest[bone] as Transform3D).affine_inverse() * _outward.affine_inverse()
+
+
 ## The left hand holds the cards up to the eyes, with the fingers behind them and the thumb in front.
 func _hold_cards(delta: float) -> void:
 	if not _left:
 		return
+	_rest_hand(_left, idle.left)
 	_grip = move_toward(_grip, 1.0 if holding > 0 else 0.0, delta * 1.6)
 	var weight := smoothstep(0, 1, _grip)
 	if weight <= 0:
-		_left.close(0)
+		_left.close(0, idle.left.curl, idle.left.drum, _time)
 		return
 	var time: float = _time * temper.pace
 	# With the chest, but not as far: whoever leans over the table lifts the cards.
-	var chest := skeleton.find_bone("chest")
-	var moved := _outward * skeleton.get_bone_global_pose(chest) * skeleton.get_bone_global_rest(chest).affine_inverse() * _outward.affine_inverse() if chest >= 0 else Transform3D.IDENTITY
-	var at := _hold.origin.lerp(moved * _hold.origin, 0.6)
+	var at := _hold.origin.lerp(_moved_by("chest") * _hold.origin, 0.6)
 	at.y = maxf(at.y, _hold.origin.y - 0.015) + 0.004 * sin(time * 0.9) + 0.012 * lifted
 	at.x += 0.003 * sin(time * 0.53)
 	var turned := Basis.from_euler(Vector3(0.03 * sin(time * 0.7) - 0.1 * lifted, 0.04 * sin(time * 0.41), 0.03 * sin(time * 0.6))) * _hold.basis
 	var inward := _outward.affine_inverse()
 	_left.bring(inward * at, weight, (inward.basis.orthonormalized() * turned).orthonormalized(), inward.basis * Vector3(0.7, -0.75, -0.1))
-	_left.close(weight)
+	_left.close(weight, idle.left.curl)
 
 
 ## Where the free hand goes, in this node's space, and how much it wants to be there.
 func _animate_arm() -> void:
 	if not _right:
 		return
+	_rest_hand(_right, idle.right)
+	_right.close(0, idle.right.curl, idle.right.drum, _time)
 	var time: float = _time * temper.pace
 	var goal := Vector3.ZERO
 	var weight := 0.0
@@ -385,16 +459,17 @@ func _beside_cards() -> Vector3:
 func _animate_face(delta: float) -> void:
 	_talk = move_toward(_talk, 0, delta)
 	var speaks := smoothstep(0, 0.2, _talk) * (0.5 + 0.5 * sin(_time * 19)) * 0.7
+	var yawns := idle.mouth * (1 - strength)
 	var turn := Vector2.ZERO if _eyes else gaze.eyes / gaze.reach
 	var values := {
 		"lookLeft": maxf(0, turn.x), "lookRight": maxf(0, -turn.x), "lookUp": maxf(0, turn.y), "lookDown": maxf(0, -turn.y),
-		"aa": speaks * maxf(0, sin(_time * 5.3)), "oh": speaks * maxf(0, -sin(_time * 5.3)), "ee": speaks * 0.4 * maxf(0, sin(_time * 8.1)),
+		"aa": maxf(yawns, speaks * maxf(0, sin(_time * 5.3))), "oh": speaks * maxf(0, -sin(_time * 5.3)), "ee": speaks * 0.4 * maxf(0, sin(_time * 8.1)),
 	}
 	for what in FEELINGS:
-		values[what] = strength if what == feeling else 0.0
+		values[what] = strength if what == feeling else idle.smile * (1 - strength) if what == "happy" else 0.0
 	# Lids go down with the eyes.
 	var low := 0.24 * clampf(-gaze.eyes.y / gaze.reach.y, 0, 1) * (1 - strength)
-	values.blink = 0.0 if feeling in ["happy", "relaxed"] and strength > 0.5 else maxf(gaze.closed, low)
+	values.blink = 0.0 if feeling in ["happy", "relaxed"] and strength > 0.5 else maxf(maxf(gaze.closed, low), idle.lids * (1 - strength))
 	for face in _faces:
 		var mesh: MeshInstance3D = face[0]
 		var shapes: Dictionary = face[1]

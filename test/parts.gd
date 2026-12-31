@@ -33,6 +33,8 @@ func _run() -> void:
 	_test_saves()
 	_test_keys()
 	await _test_screens()
+	_test_idle()
+	await _test_seats()
 	await _test_opening()
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
@@ -388,6 +390,89 @@ func _test_screens() -> void:
 		_check(is_equal_approx(size.x - question.position.x, TableLayout.QUESTION - 6), "TableLayout knows how wide the question is")
 		_check(hud._phases.get_child_count() == Hud.PHASES.size() + 1, "every step of a turn has its button")
 		screen.free()
+
+
+# ---- Who sits at the table, and what they do there ----
+
+## Everybody who will play has a place on the start screen, however many they are.
+func _test_seats() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	main.remember = false
+	root.add_child(main)
+	while not main.start:
+		await process_frame
+	var cast: int = main.look.characters().size()
+	for who in cast:
+		for opponents in range(1, mini(4, cast)):
+			main.start.wish.merge({"who": who, "opponents": opponents}, true)
+			main._show_choice()
+			var here: Array = main._cast.values().filter(func(one: TableCharacter) -> bool: return one.visible)
+			_check(here.size() == opponents + 1, "%d opponents: %d characters on the start screen" % [opponents, here.size()])
+			for one: TableCharacter in here:
+				_check(one.position.length() > Look.HALF, "everybody sits at the table before the game")
+				for other: TableCharacter in here:
+					_check(one == other or one.position.distance_to(other.position) > 0.8, "nobody sits in somebody else")
+	main.start.wish.opponents = 1
+	main._settings.delay = 0.0
+	main.start._begin()
+	for i in 5:
+		await process_frame
+	main.leave()
+	for one: TableCharacter in main._cast.values():
+		_check(one.holding == 0 and one.alone and not one.busy, "after a game nobody holds cards")
+	for i in 3:
+		await process_frame
+	main.free()
+
+
+func _test_idle() -> void:
+	var idle := Idle.new()
+	# A round body, as measured from a model.
+	for i in 400:
+		var turn := i * 0.37
+		idle.add(Vector3(sin(turn) * 0.16, 0.45 + i * 0.001, cos(turn) * 0.14))
+	var temper := {"pace": 1.0, "lively": 1.0}
+	for what: String in Idle.POSES.keys() + Idle.HABITS.keys():
+		if Idle.POSES.has(what):
+			idle.pose = what
+		else:
+			idle.begin(what)
+		idle._next_pose = 100.0
+		idle._next_habit = 100.0
+		var before := idle.right.at
+		var fastest := 0.0
+		for i in 60 * (roundi(Idle.HABITS[what][1]) + 1 if Idle.HABITS.has(what) else 3):
+			idle.step(1.0 / 60, temper, false, false, true, true)
+			fastest = maxf(fastest, idle.right.at.distance_to(before) * 60 if i else 0.0)
+			before = idle.right.at
+			for hand: Idle.Hand in [idle.left, idle.right]:
+				if not hand.at.is_finite() or not is_equal_approx(hand.along.length(), 1) or not is_equal_approx(hand.out.length(), 1) or hand.at.z > 0.2 and hand.at.y < Look.TABLE_HEIGHT + 0.03:
+					_check(false, "%s: a hand is somewhere impossible, %s" % [what, hand.at])
+					break
+		_check(fastest < 4, "%s: hands do not jump, %.1f m/s" % [what, fastest])
+		_check(idle.habit == "", "%s ends by itself" % what)
+	idle.begin("doze")
+	for i in 60 * 4:
+		idle.step(1.0 / 60, temper, false, false, true, true)
+	_check(idle.lids > 0.9 and idle.nod > 0.3, "whoever dozes closes their eyes")
+	idle.wake()
+	for i in 40:
+		idle.step(1.0 / 60, temper, false, false, true, true)
+	_check(idle.lids < 0.1, "and opens them when something happens")
+	var seen := {}
+	for i in 60 * 400:
+		idle.step(1.0 / 60, temper, true, i > 60 * 200, true, false)
+		if idle.habit:
+			_check(idle.habit in (Idle.THINKING if i > 60 * 200 else Idle.ONE_HANDED), "cards leave only one hand free for %s" % idle.habit) if not seen.has(idle.habit) else null
+			seen[idle.habit] = true
+	_check(seen.size() == Idle.ONE_HANDED.size(), "players find something to do as well: %s" % [seen.keys()])
+	idle.step(1.0 / 60, temper, false, false, false, true)
+	_check(idle.habit == "", "whoever plays a card or feels something stops")
+	idle.likes = {"doze": 1.0}
+	for what: String in Idle.HABITS:
+		idle.likes.get_or_add(what, 0.0)
+	for i in 20:
+		_check(idle._pick(Idle.HABITS.keys().reduce(func(all: Dictionary, what: String) -> Dictionary: all[what] = 1.0; return all, {})) == "doze", "a look says what somebody likes to do")
 
 
 # ---- How a game begins ----

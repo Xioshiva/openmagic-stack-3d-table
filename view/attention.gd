@@ -90,6 +90,7 @@ func turn_to(seat: int, where: Callable, wide := 0.1, seconds := 1.2, later := 0
 
 
 func _catch(mind: Mind, where: Callable, wide: float, seconds: float, later: float) -> void:
+	mind.who.idle.wake()
 	mind.sudden = [where, wide, seconds * randf_range(0.7, 1.35)]
 	mind.sudden_in = later + randf_range(0.04, 0.34) / mind.who.temper.pace
 
