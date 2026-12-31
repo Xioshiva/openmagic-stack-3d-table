@@ -129,8 +129,19 @@ func battlefield(view: Dictionary) -> Dictionary:
 			_add_to_row(battles if "battle" in types else creatures if "creature" in types else lands if "land" in types else others, c, hosts, fighting)
 		for row: Array in [creatures, battles, lands, others]:
 			row.sort_custom(func(a: Array, b: Array) -> bool: return String(a[0].now.name) < String(b[0].now.name) if a[0].now.name != b[0].now.name else a[0].id < b[0].id)
-		_lay_row(out, creatures + battles, seat, true, hosts, fighting)
+		_lay_row(out, _bring_together(creatures, view) + battles, seat, true, hosts, fighting)
 		_lay_row(out, lands + others, seat, false, hosts, fighting)
+	return out
+
+
+## Those that attack as a band lie side by side.
+static func _bring_together(row: Array, view: Dictionary) -> Array:
+	var out := []
+	for group: Array in row:
+		if group in out:
+			continue
+		var band := TableGame.band_of(view, group[0].id)
+		out.append_array(row.filter(func(other: Array) -> bool: return other[0].id in band) if band else [group])
 	return out
 
 

@@ -305,6 +305,8 @@ func _place_hidden_cards() -> void:
 
 
 func _glow_of(card: Dictionary) -> String:
+	if aims(card.id) and TableGame.choice_of(_by_object[card.id][0]) == "band":
+		return "usable"
 	for a: Dictionary in game.state.view.combat:
 		if a.attacker == card.id:
 			return "attack"
@@ -321,6 +323,9 @@ func _draw_arrows() -> void:
 	_arrows.add(_aim_from, _aim_to, Color("ffd76b"))
 	for a: Dictionary in view.combat:
 		_arrows.add(_point_of({"object": a.attacker}), _point_of(a.defender), Color("e8371a"))
+		var band := TableGame.band_of(view, a.attacker)
+		if band and band[0] != a.attacker:
+			_arrows.add(_point_of({"object": a.attacker}), _point_of({"object": band[0]}), Color("ffd76b"))
 		for b: int in a.blockers:
 			_arrows.add(_point_of({"object": b}), _point_of({"object": a.attacker}), Color("2f8fe0"))
 	var items: Array = view.stack.duplicate()
@@ -421,6 +426,10 @@ func _sort_options() -> void:
 			continue
 		if TableGame.object_of(option) >= 0:
 			_by_object.get_or_add(TableGame.object_of(option), []).append(option)
+			# Each pair comes once, but may begin with either of them.
+			if kind == "form_bands":
+				for id: int in _band_or_one(TableGame.aim_of(option).object):
+					_by_object.get_or_add(id, []).append(option)
 			# Such a card may lie anywhere, and its other side may be meant.
 			if kind == "may_cast":
 				_plain.append(option)
@@ -428,6 +437,11 @@ func _sort_options() -> void:
 			_by_player.get_or_add(TableGame.player_of(option), []).append(option)
 		else:
 			_plain.append(option)
+
+
+func _band_or_one(id: int) -> Array:
+	var band := TableGame.band_of(game.state.view, id)
+	return band if band else [id]
 
 
 ## Cards that can be chosen but do not lie on the table, for example while searching a library.
@@ -457,9 +471,9 @@ func can_use(id: int) -> bool:
 	return _by_object.has(id)
 
 
-## Whether this card attacks or blocks now, so that an arrow can go from it to somebody.
+## Whether this card attacks, blocks or joins a band now, so that an arrow can go from it to somebody.
 func aims(id: int) -> bool:
-	return can_use(id) and TableGame.choice_of(_by_object[id][0]) in ["attack", "block"]
+	return can_use(id) and TableGame.choice_of(_by_object[id][0]) in ["attack", "block", "band"]
 
 
 ## Everything on the table and in the hand that can be used, from the left to the right.
@@ -520,7 +534,7 @@ func attack_there(target: Dictionary) -> void:
 		refresh([])
 
 
-## An arrow from an attacker or blocker was let go over something.
+## An arrow from a creature that fights was let go over something.
 func aim(id: int, target: Dictionary) -> void:
 	var options: Array = _by_object.get(id, [])
 	var fitting := options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == target)
@@ -529,6 +543,9 @@ func aim(id: int, target: Dictionary) -> void:
 		var card: Variant = find(target.object)
 		if card != null:
 			fitting = options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == {"player": TableLayout.side_of(card)})
+	if options and TableGame.choice_of(options[0]) == "band" and target.has("object"):
+		var both := func(o: Dictionary, one: int, other: int) -> bool: return TableGame.object_of(o) == one and other in _band_or_one(TableGame.aim_of(o).object)
+		fitting = options.filter(func(o: Dictionary) -> bool: return both.call(o, id, target.object) or both.call(o, target.object, id))
 	if fitting:
 		if TableGame.choice_of(fitting[0]) == "attack":
 			game.against = TableGame.aim_of(fitting[0])

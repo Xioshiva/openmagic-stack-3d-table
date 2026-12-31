@@ -59,6 +59,7 @@ var _tray_shows: Array = []
 var _plates: Array[NamePlate] = []
 var _shown_card := {}
 var _names: Array = []
+var _fight: TableGame  # the game, for who attacks together with whom
 var _me := 0
 
 @onready var _root: Control = $Root
@@ -95,6 +96,7 @@ func _ready() -> void:
 func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Array) -> void:
 	var view: Dictionary = game.state.view
 	_names = game.state.names
+	_fight = game
 	_me = game.seat
 	var step: String = PHASE_OF.get(view.step, view.step)
 	var mine: bool = game.my_turn_to_choose()
@@ -375,7 +377,7 @@ func _refresh_preview() -> void:
 		lines.append(now.name if now.name else "A face-down card")
 		var strength := Wording.strength(_shown_card)
 		lines.append(Wording.type_line(now, _shown_card.token) + ("   " + strength if strength else ""))
-		lines.append_array(Wording.about(_shown_card, _names, _me))
+		lines.append_array(Wording.about(_shown_card, _names, _me, Wording.mates(_fight, _shown_card.get("id", -1)) if _fight else []))
 		if _shown_card.text:
 			lines.append(Wording.rules(_shown_card.text))
 	for kind: String in _shown_card.counters:
