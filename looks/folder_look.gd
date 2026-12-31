@@ -47,7 +47,17 @@ func character(index: int) -> TableCharacter:
 	out.temper.merge(all[index].get("temper", {}), true)
 	if out is SkeletonCharacter:
 		out.tucked = all[index].get("tucked", {})
+		_paint(model, all[index].get("paint", {}))
 	return out
+
+
+## Gives materials of a model other colours, by their names.
+static func _paint(model: Node3D, colors: Dictionary) -> void:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false) if colors else []:
+		for i in mesh.mesh.get_surface_count():
+			var paint := mesh.get_active_material(i) as BaseMaterial3D
+			if paint and colors.has(paint.resource_name):
+				paint.albedo_color = Color(colors[paint.resource_name])
 
 
 func room() -> Node3D:
