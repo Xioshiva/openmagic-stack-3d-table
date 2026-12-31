@@ -38,6 +38,7 @@ func _run() -> void:
 	_test_saves()
 	_test_keys()
 	await _test_screens()
+	await _test_room_to_start()
 	_test_idle()
 	_test_bodies()
 	_test_arms()
@@ -543,6 +544,43 @@ func _test_screens() -> void:
 		var question: Control = hud.get_node("Root/Prompt")
 		_check(is_equal_approx(size.x - question.position.x, TableLayout.QUESTION - 6), "TableLayout knows how wide the question is")
 		_check(hud._phases.get_child_count() == Hud.PHASES.size() + 1, "every step of a turn has its button")
+		screen.free()
+
+
+## The button that starts the game is always there, with everything that the start screen can offer above it.
+func _test_room_to_start() -> void:
+	for size: Vector2i in [Vector2i(1600, 900), Vector2i(1612, 675)]:
+		var screen := SubViewport.new()
+		screen.size = size
+		root.add_child(screen)
+		var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
+		start.engine = ClassDB.instantiate("RulesEngine")
+		start.look = Look.new()
+		start.looks = [start.look]
+		for one in start.look.characters():
+			start.portraits.append(Portraits.framed(null, one.color))
+		start.options = OPTIONS.duplicate()
+		screen.add_child(start)
+		start.get_node("%GoOn").show()
+		start.get_node("%InDeck").text = "24 creatures, 14 other spells, 22 lands"
+		start.get_node("%Credits").text += "\nand one more line"
+		for i in 4:
+			start._shown.add_child(Style.card_picture(StartScreen.DECK_PICTURE))
+		await _look_inside(start, size)
+		_check(not _scrolls(start._start) and start._start.is_visible_in_tree(), "the button that starts the game does not scroll away")
+		var bar: ScrollBar = start.get_node("%Scroll").get_v_scroll_bar()
+		_check(bar.visible == (size.y < 900), "with a game to go on with, everything fits on a screen of %s: %s of %s" % [size, bar.max_value, bar.page])
+		var rows := {}
+		for one: Control in start.get_node("%Who").get_children():
+			rows[one.position.y] = true
+		_check(start.look.characters().size() == 4 and rows.size() == 1, "four characters sit in one row on a screen of %s" % size)
+		start.free()
+
+		var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()
+		screen.add_child(menu)
+		menu.open(OPTIONS.duplicate(), false)
+		await _look_inside(menu, size)
+		_check(not _scrolls(menu.get_node("%Leave")), "the menu of the game keeps its buttons on a screen of %s" % size)
 		screen.free()
 
 

@@ -60,9 +60,8 @@ func _ready() -> void:
 			if Stops.NAMES.has(row[0]):
 				at = _mark(whose, row[0])
 			else:
-				at = Style.label("You" if whose == "mine" else "Opp", 11, Style.MINT)
-				at.add_theme_constant_override("outline_size", 5)
-				at.add_theme_color_override("font_outline_color", Style.NIGHT)
+				at = Style.label("You" if whose == "mine" else "Opp", 11)
+				at.add_theme_stylebox_override("normal", _plate(whose == "mine"))
 				(at as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				(at as Label).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				(at as Label).tooltip_text = "Stops: click beside a step, and the game always waits for you there"
@@ -86,6 +85,19 @@ func _ready() -> void:
 		_show_control())
 	steps.add_sibling(full_control)
 	_show_control()
+
+
+## Dark behind the words, because a character may sit there. The two plates make one.
+static func _plate(left: bool) -> StyleBoxFlat:
+	var out := StyleBoxFlat.new()
+	out.bg_color = Color(Style.NIGHT, 0.88)
+	for corner: Corner in ([CORNER_TOP_LEFT, CORNER_BOTTOM_LEFT] if left else [CORNER_TOP_RIGHT, CORNER_BOTTOM_RIGHT]):
+		out.set_corner_radius(corner, 6)
+	out.expand_margin_left = 2 if left else 1
+	out.expand_margin_right = 1 if left else 2
+	out.expand_margin_top = -3
+	out.expand_margin_bottom = -3
+	return out
 
 
 func _mark(whose: String, step: String) -> Mark:

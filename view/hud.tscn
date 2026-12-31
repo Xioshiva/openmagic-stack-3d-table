@@ -121,6 +121,7 @@ focus_mode = 0
 text = "End combat"
 custom_minimum_size = Vector2(106, 0)
 theme_type_variation = &"StepButton"
+alignment = 0
 tooltip_text = "Go on to this step"
 
 [node name="Main2" type="Button" parent="Root/Turn/Steps"]
