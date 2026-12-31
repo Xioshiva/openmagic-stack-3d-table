@@ -118,6 +118,9 @@ func _play(engine: RefCounted, setup: Dictionary, settings: Dictionary) -> void:
 			_check(game.state.revision == revision and Wording.fighters(game.state.view, 0) == fighters, "going on forgets who fights")
 		if game.state.can_take_back and step % 5 == 0:
 			await game.take_back()
+		elif TableGame.kind_of(game.state.decision) in ["declare_attackers", "declare_blockers"] and step % 2:
+			# One creature after the other
+			await game.choose(options.filter(func(o: Dictionary) -> bool: return options.size() == 1 or TableGame.choice_of(o) != "done")[0])
 		elif game.attacks() and step % 3:
 			_attacks += 1
 			await game.attack_with_all()
