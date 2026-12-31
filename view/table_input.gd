@@ -5,6 +5,9 @@ extends Node
 
 ## How far the mouse moves before a click becomes a drag.
 const DRAG := 10.0
+## After how many seconds without a view of a life total it is written elsewhere. Somebody who leans over it for a
+## moment does not count.
+const UNSEEN := 0.7
 
 var view: TableView
 ## The card under the mouse, or chosen with the keyboard.
@@ -22,6 +25,8 @@ var _by_keys := false
 ## A button that the keyboard went to, instead of a card.
 var _button: Button
 var _shown: Variant = null
+## For how long nobody could see the life total of each seat.
+var _unseen: Array[float] = []
 ## What a spell was dropped on: it becomes its target, if that is allowed.
 var _dropped_on := {}
 
@@ -36,7 +41,7 @@ func _ready() -> void:
 
 # ---- What is under the mouse ----
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if dragged and not _is_there(dragged):
 		dragged = null
 	if aiming and not _is_there(aiming):
@@ -53,7 +58,25 @@ func _process(_delta: float) -> void:
 		var turning := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
 		hovered = card_at(at) if free and not turning else null
 	_show_hovered()
-	view.hud.tell_about(_pointed_at(), _by_keys)
+	_unseen.resize(view.people.size())
+	for seat in _unseen.size():
+		_unseen[seat] = 0.0 if life_is_seen(seat) else _unseen[seat] + delta
+	var seats: Array[int] = []
+	seats.assign(range(_unseen.size()))
+	view.hud.tell_about(_pointed_at(), _by_keys, seats.filter(func(i: int) -> bool: return _unseen[i] > UNSEEN), seats.filter(view.can_pick))
+
+
+## Whether the life total in front of this player is on the screen, with nobody and no window before it.
+func life_is_seen(seat: int) -> bool:
+	var there := view.life_point(seat)
+	var camera := view.rig.camera
+	if camera.is_position_behind(there):
+		return false
+	var point := camera.unproject_position(there)
+	if not get_viewport().get_visible_rect().grow(-12).has_point(point) or view.hud.covers(point):
+		return false
+	var hit := _hit(point, TableCharacter.LAYER, null)
+	return not hit or view.seat_of_life(hit.get_parent()) == seat or not (hit.get_parent() as Node3D).visible
 
 
 ## The player whose name, character, life total or library is under the mouse, or -1.

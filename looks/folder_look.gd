@@ -104,6 +104,10 @@ func room() -> Node3D:
 		var part := _model(file)
 		if part:
 			model.add_child(part)
+	ModelLoader.join(model)
+	# The lamp that throws shadows hangs over the table, and the room is around it.
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not model.get_child_count():
 		model.free()
 		return super()
@@ -132,12 +136,9 @@ func room() -> Node3D:
 static func _space(model: Node3D) -> AABB:
 	var out := AABB()
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		var place := Transform3D.IDENTITY
-		var node: Node3D = mesh
-		while node:
-			place = node.transform * place
-			node = node.get_parent_node_3d()
-		var box := place * mesh.get_aabb()
+		if not mesh.mesh:
+			continue
+		var box := ModelLoader._place_in(model, mesh) * mesh.get_aabb()
 		out = out.merge(box) if out.size else box
 	return out
 

@@ -390,6 +390,8 @@ func _save_by_itself(now := false) -> void:
 
 
 func _notification(what: int) -> void:
+	if remember and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		Quality.be_away(what == NOTIFICATION_APPLICATION_FOCUS_OUT)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and game and not game.closed:
 		_save_by_itself(true)
 

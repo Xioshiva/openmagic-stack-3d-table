@@ -47,7 +47,7 @@ inside, which `tools/licences.py` collects.
 - With **Full control** on, the game asks you at every chance to act and passes nothing for you. Only paying mana for
   you still works. The switch is below the steps, and on the key F. It is off when a game starts.
 - To attack or block, click your creatures. Arrows show who fights whom and what a spell is aimed at.
-- If there is more than one thing to attack, first say which: click a name, a character, a planeswalker, a battle or
+- If there is more than one thing to attack, first say which: click a character, their life total, a planeswalker, a battle or
   a button. Or drag a creature onto it. Rings show which characters can be clicked, and the life in front of them counts
   as well. The red one is attacked next. A spell from your hand can be dragged onto its target too.
 - After an attack with creatures that have banding, click one, or drag it onto another one, to form a band. Those who
@@ -56,7 +56,7 @@ inside, which `tools/licences.py` collects.
 - A card that phased out stays at its place, but is faded.
 - If you control another player's turn, their hand lies open before you, and the question says for whom you decide.
 - A companion lies in the corner of the command zone. Click it to put it into your hand.
-- To aim at a player, click their name, their character or their button.
+- To aim at a player, click their character, their life total or their button.
 - What the others cast appears large at the top right, and stays while you can answer it.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, and use
@@ -66,8 +66,8 @@ inside, which `tools/licences.py` collects.
   to corner, to the left of whoever's turn it is. None of this means anything to the game.
 - A game begins with the island rising from the floor, a look at every player and the dealing of cards. A click or any
   key skips it. A game from the disk and another game with the same players have a shorter one.
-- A star whale with its calf, an airship and a ring of cards fly around the table. The ring takes the colour of what is
-  cast.
+- A star whale with its calf, an airship and a ring of stardust fly around the table. The ring takes the colour of what
+  is cast. Until a game begins, cards fly in it too.
 - The others hold as many cards as they have in hand, look into them now and then and pull one up while they think.
 - The dice are for your hands only: grab one and throw it. The worlds and the dragon are for that too: click them.
 - Everybody's life is a fire in a bowl, in their colour. It burns lower the less life they have, flares up when that
@@ -77,15 +77,20 @@ inside, which `tools/licences.py` collects.
   Escape opens the options or closes what is open. In menus all arrows work. F11 is for the full screen. A gamepad
   should work the same way, with its cross and buttons, but nobody has tried one yet. All keys have names in the
   project settings, under Input Map.
-- A name shows the life of its player. Point at a character, a name, a life total or a library to see how many cards that player has
-  in hand and library. Whoever chooses with the keyboard sees these numbers for everybody.
+- Point at a character, a life total or a library to see the name of that player and how many cards they have in hand
+  and library. Otherwise nothing is written about them, except for what the table does not show: poison, counters,
+  damage from commanders, unused mana, and their life while something hides its fire. Whoever chooses with the keyboard
+  sees names and numbers for everybody.
 - Cards face their owner, as on a real table, and numbers on them face you. **Options** can turn all cards to you.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
   drag over the table.
 - **Options** sets how often you are asked, whether mana is paid for you, whether everyone's cards face you,
   the pace, and the volume of the game, the room and the music. You can turn off blows, sparks and the
-  shaking view there. **Graphics** has three levels: Low draws the table smaller and leaves out soft light,
-  reflections and far details, for a weak computer.
+  shaking view there.
+- **Graphics**, also there, has three levels, and you can change each part yourself: how large the table is drawn
+  before it is stretched to the window, smooth edges, fur, shadows, light, scenery, and pictures a second. The first
+  start is on Low. If the program or the computer stopped without closing the table, the next start is on Low too, and
+  says so. While you use another window, the table draws 30 pictures a second.
 - The game is saved once a turn, and the start screen goes on with it. **Options** also saves a game under its
   own name. Saves are in `records` in the program's folder for user files, and hold everyone's hidden cards.
 
@@ -132,7 +137,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
 | `view/zzz.gd` | Letters that rise from creatures with summoning sickness | Change its shader, or leave it out in `card_3d.gd` |
 | `view/card_drawer.gd` | Draws cards as text, with an own sign for each type | Change the drawing |
-| `view/quality.gd` | What Low, Medium and High mean | Change the levels, or hide things of your own with `Quality.only` |
+| `view/quality.gd` | The parts of the graphics, and what Low, Medium and High mean | Change the levels, or hide things of your own with `Quality.only(node, "scenery")` |
 | `looks/model_loader.gd` | Reads glTF files while the program runs, with smaller pictures and simpler shapes for far away | Reuse it in any Godot project |
 | `view/` | Cards, camera, layout, buttons | Draw `TableGame.state` your own way |
 | `game/saves.gd` | Saved games on the disk | |

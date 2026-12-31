@@ -28,11 +28,14 @@ const DOTS: Array[float] = [1600 * 900.0, 1920 * 1080.0, 2560 * 1440.0, INF]
 const SHADOW_SIZES: Array[int] = [0, 1024, 4096]
 ## Pictures a second. A card game needs no more than 60, and the graphics card stays cool.
 const LIMITS: Array[int] = [30, 60, 120, 0]
+## Pictures a second while the player uses another window.
+const AWAY := 30
 
 const _GROUP := "quality"
 
 ## The steps that are used now, see PRESETS.
 static var now: Dictionary = PRESETS.low
+static var _away := false
 
 
 ## The steps of a level, or the player's own.
@@ -80,9 +83,15 @@ static func use(wanted: Dictionary, environment: Environment, light: WorldEnviro
 		viewport.set_meta("fits", true)
 		viewport.size_changed.connect(_fit.bind(viewport))
 	_fit(viewport)
-	Engine.max_fps = LIMITS[now.limit]
+	be_away(_away)
 	for node in viewport.get_tree().get_nodes_in_group(_GROUP):
 		_show(node)
+
+
+## Fewer pictures are enough for whoever looks somewhere else.
+static func be_away(yes: bool) -> void:
+	_away = yes
+	Engine.max_fps = AWAY if yes else LIMITS[now.limit]
 
 
 ## Shows this only from a step of a part on, now and after every change: `Quality.only(lamp, "light", 1)`.

@@ -56,6 +56,7 @@ var _hold_at := Vector3.INF  # where it is now, or INF while there are no cards
 var _fan := Transform3D.IDENTITY  # the cards in the space of that hand
 var _faces: Array[Array] = []  # [mesh, {shape name: number}]
 var _rest := {}  # bone name: its resting place in the skeleton
+var _turned := {}  # bone name: from the skeleton's directions to those of the bone it hangs on
 var _bends := {}  # bone name: how it turns in this picture, on top of its resting place
 var _forward := Vector3.BACK
 var _outward := Transform3D.IDENTITY  # from the skeleton's space to this node's
@@ -411,8 +412,10 @@ func _shift(bone: String, by: Vector3) -> void:
 func _bend(bone: String, axis: Vector3, angle: float) -> void:
 	if not _rest.has(bone):
 		return
-	var up := (_rest[skeleton.get_bone_name(skeleton.get_bone_parent(skeleton.find_bone(bone)))] as Transform3D).basis.orthonormalized()
-	_bends[bone] = Quaternion((up.inverse() * axis).normalized(), angle) * (_bends.get(bone, Quaternion.IDENTITY) as Quaternion)
+	if not _turned.has(bone):
+		_turned[bone] = (_rest[skeleton.get_bone_name(skeleton.get_bone_parent(skeleton.find_bone(bone)))] as Transform3D).basis.orthonormalized().inverse()
+	var turn := Quaternion(((_turned[bone] as Basis) * axis).normalized(), angle)
+	_bends[bone] = turn * (_bends[bone] as Quaternion) if _bends.has(bone) else turn
 
 
 func _apply_bends() -> void:
