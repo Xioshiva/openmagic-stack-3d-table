@@ -1,6 +1,6 @@
 extends SceneTree
 ## Plays through the real table and takes pictures of it:
-## godot --path table3d --script res://test/watch.gd -- FOLDER [opponents] [pack] [choices]
+## godot --path . --script res://test/watch.gd -- FOLDER [opponents] [pack] [choices]
 ## Runs in a window, because pictures need a graphics card. Stops after a minute.
 
 var _main: Node

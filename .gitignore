@@ -1,4 +1,7 @@
 .godot/
 engine/target/
+build/
+# Where cargo is told to use a copy of the rules engine on this computer, see README.md.
+/.cargo/
 # Looks with their models and pictures stay on your computer, unless you add them on purpose.
 /looks/*/

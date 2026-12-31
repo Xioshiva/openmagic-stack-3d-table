@@ -8,9 +8,10 @@ Start CardTable (CardTable.exe on Windows). Nothing has to be installed.
   simpler graphics under Options.
 - Card pictures come from Scryfall while you play, so real cards need the internet. The starter set does not.
 - To give the table another room and other characters, put a look into a folder called "looks" beside the
-  program. table3d/looks/README.md in the source explains how.
+  program. looks/README.md in the source explains how.
 
 This is free software under the GNU General Public License, version 3 or later, see LICENSE. The source is at
+https://github.com/Xioshiva/openmagic-stack-3d-table, and that of the rules engine inside at
 https://github.com/Xioshiva/openmagic-stack. NOTICE.md is about Magic: The Gathering, which belongs to Wizards of
 the Coast. LICENCES.txt and GODOT-COPYRIGHT.txt have the licences of the
 libraries inside.

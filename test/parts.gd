@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the parts that decide something on their own, without a picture:
-## godot --headless --path table3d --script res://test/parts.gd
+## godot --headless --path . --script res://test/parts.gd
 
 var _checks := 0
 var _failed := false

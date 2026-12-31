@@ -1,6 +1,6 @@
 extends SceneTree
 ## Plays whole games through TableGame, without a picture:
-## godot --headless --path table3d --script res://test/play.gd
+## godot --headless --path . --script res://test/play.gd
 
 var _asked := 0
 var _attacks := 0

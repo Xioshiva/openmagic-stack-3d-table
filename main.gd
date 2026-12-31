@@ -57,7 +57,7 @@ func _ready() -> void:
 	looks.append(Look.new())
 	if not ClassDB.class_exists("RulesEngine"):
 		_curtain.visible = false
-		_notice("The rules engine is missing. Build it with\ncargo build --release --manifest-path table3d/engine/Cargo.toml\nand start again. See table3d/README.md.")
+		_notice("The rules engine is missing. Build it with\ncargo build --release --manifest-path engine/Cargo.toml\nand start again. See README.md.")
 		if "--check" in OS.get_cmdline_user_args():
 			print("check: failed. The rules engine is missing.")
 			get_tree().quit(1)

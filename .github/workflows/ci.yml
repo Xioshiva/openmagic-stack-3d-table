@@ -1,0 +1,32 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - run: cargo fmt --check --manifest-path engine/Cargo.toml
+      - run: cargo clippy --locked --release --manifest-path engine/Cargo.toml -- -D warnings
+      - run: cargo build --locked --release --manifest-path engine/Cargo.toml
+      - name: Get Godot
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo "3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b  Godot_v4.8-stable_linux.x86_64.zip" | sha512sum --check
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+      - name: Check the 3D table without a picture
+        shell: bash  # with pipefail
+        run: |
+          "$RUNNER_TEMP/godot" --headless --path . --import
+          for test in parts play; do
+            "$RUNNER_TEMP/godot" --headless --path . --script "res://test/$test.gd" 2>&1 | tee "$RUNNER_TEMP/test.log"
+            # Godot goes on after an error in a script.
+            if grep -q "SCRIPT ERROR" "$RUNNER_TEMP/test.log"; then exit 1; fi
+          done

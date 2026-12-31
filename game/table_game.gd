@@ -1,6 +1,6 @@
 class_name TableGame
 extends RefCounted
-## Runs one game through the engine's messages (docs/SESSION.md): bots, passing when there is
+## Runs one game through the engine's messages (docs/SESSION.md of the engine): bots, passing when there is
 ## nothing to do, and the log. Knows nothing about the screen, so another view can reuse it.
 
 ## Something visible happened. `events` are the engine's events since the last time.

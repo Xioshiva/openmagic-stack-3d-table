@@ -1,0 +1,102 @@
+# Makes the 3D table as a program that starts without Godot or Rust, and lets it play a game by itself.
+#
+# Nothing is published: the files are thrown away after the test. To get them, start this by hand under
+# "Actions" and tick "keep". This repository is public, so everybody who is signed in to GitHub can then
+# download them for a week.
+name: 3D table as a program
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: Keep the finished files for a week. Everybody signed in to GitHub can download them.
+        type: boolean
+        default: false
+permissions:
+  contents: read
+env:
+  GODOT_FILES: https://github.com/godotengine/godot/releases/download/4.8-stable
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Linux
+            runner: ubuntu-latest
+            godot: Godot_v4.8-stable_linux.x86_64
+            godot_sha512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
+            archive: Godot_v4.8-stable_linux.x86_64.zip
+            templates: linux_*.x86_64
+            program: CardTable
+          - system: Windows
+            runner: windows-latest
+            godot: Godot_v4.8-stable_win64.exe
+            godot_sha512: 77434f7784af1cdec189904028a8ba1fe491c101d95eed480f9fe09d960eb33c06bd1115b03f5ad70a644315973b869296eb1cc9b8be45940b0acce4a0dd9b7a
+            archive: Godot_v4.8-stable_win64.exe.zip
+            templates: windows_*_x86_64*.exe
+            program: CardTable.exe
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --locked --release --manifest-path engine/Cargo.toml
+      - name: Get Godot and its empty programs
+        env:
+          TEMPLATES_SHA512: 1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307
+        run: |
+          mkdir -p build/godot && touch build/.gdignore && cd build/godot  # Godot does not look into build
+          curl -sSfLO "$GODOT_FILES/${{ matrix.archive }}"
+          echo "${{ matrix.godot_sha512 }}  ${{ matrix.archive }}" | sha512sum --check
+          7z e -y -bd "${{ matrix.archive }}" > /dev/null  # Windows has no unzip here
+          chmod +x "${{ matrix.godot }}"
+          curl -sSfLO "$GODOT_FILES/Godot_v4.8-stable_export_templates.tpz"
+          echo "$TEMPLATES_SHA512  Godot_v4.8-stable_export_templates.tpz" | sha512sum --check
+          case "$RUNNER_OS" in
+            Windows) folder="$APPDATA/Godot/export_templates/4.8.stable" ;;
+            *) folder="$HOME/.local/share/godot/export_templates/4.8.stable" ;;
+          esac
+          mkdir -p "$folder"
+          7z e -y -bd Godot_v4.8-stable_export_templates.tpz "templates/version.txt" "templates/${{ matrix.templates }}" "-o$folder" > /dev/null
+          rm Godot_v4.8-stable_export_templates.tpz
+          ls -l "$folder"
+      - name: Make the program
+        run: |
+          godot="$PWD/build/godot/${{ matrix.godot }}"
+          mkdir -p build/debug build/CardTable
+          "$godot" --headless --path . --import
+          "$godot" --headless --path . --export-debug "${{ matrix.system }}" "build/debug/${{ matrix.program }}"
+          "$godot" --headless --path . --export-release "${{ matrix.system }}" "build/CardTable/${{ matrix.program }}"
+          cp LICENSE NOTICE.md tools/READ-ME-FIRST.txt build/CardTable
+          curl -sSfL https://raw.githubusercontent.com/godotengine/godot/4.8-stable/COPYRIGHT.txt -o build/CardTable/GODOT-COPYRIGHT.txt
+          python tools/licences.py build/CardTable/LICENCES.txt
+          ls -l build/debug build/CardTable
+      - name: Let it play a game by itself, without a picture
+        timeout-minutes: 10
+        run: |
+          # Only the one for testing says when something is wrong in a script.
+          for folder in debug CardTable; do
+            "build/$folder/${{ matrix.program }}" --headless -- --check 2>&1 | tee check.log
+            grep -q "check: ok" check.log
+            if grep -q "SCRIPT ERROR" check.log; then exit 1; fi
+          done
+      - name: Pack it
+        if: inputs.keep
+        run: |
+          cd build
+          case "$RUNNER_OS" in
+            Windows) 7z a -bd CardTable-Windows.zip CardTable ;;
+            *) tar czf CardTable-Linux.tar.gz CardTable ;;  # remembers that the program may be started
+          esac
+      - uses: actions/upload-artifact@v7
+        if: inputs.keep
+        with:
+          name: CardTable-${{ matrix.system }}
+          path: build/CardTable-*
+          retention-days: 7

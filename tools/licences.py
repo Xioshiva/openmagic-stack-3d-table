@@ -1,6 +1,6 @@
 """Writes the licences of everything in a finished build into one file.
 
-    python table3d/tools/licences.py path/to/LICENCES.txt
+    python tools/licences.py path/to/LICENCES.txt
 
 The Rust libraries come from cargo. What Godot is made of is a file of its own,
 https://github.com/godotengine/godot/blob/4.8-stable/COPYRIGHT.txt
@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
+ENGINE = "git+https://github.com/Xioshiva/openmagic-stack?"
 GODOT = """Godot Engine
 ============
 Copyright (c) 2014-present Godot Engine contributors.
@@ -47,8 +48,8 @@ def main():
         todo += [d["pkg"] for d in nodes[one]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
     out = [GODOT]
     for package in sorted(about["packages"], key=lambda p: p["name"]):
-        # Packages without a source are part of this project, under the GPL in LICENSE.
-        if package["id"] not in used or package["source"] is None:
+        # This project and the rules engine are under the GPL in LICENSE.
+        if package["id"] not in used or not package["source"] or package["source"].startswith(ENGINE):
             continue
         title = f"{package['name']} {package['version']}"
         out.append(f"{title}\n{'=' * len(title)}\nLicence: {package['license']}\n{package['repository'] or ''}\n")

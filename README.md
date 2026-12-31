@@ -1,26 +1,28 @@
-# 3D table
+# OpenMagic Stack: 3D table
 
-A front end in [Godot 4](https://godotengine.org) (4.8 or newer): characters sit around a square
+A front end for the rules engine [OpenMagic Stack](https://github.com/Xioshiva/openmagic-stack) in [Godot 4](https://godotengine.org) (4.8 or newer): characters sit around a square
 table, in the spirit of Tabletop Simulator, and you play against them. It only draws
-the game and passes on what you choose. The rules come from the engine in `crates`, through the messages in
-[docs/SESSION.md](../docs/SESSION.md).
+the game and passes on what you choose. The rules come from the engine, through the messages in its
+[docs/SESSION.md](https://github.com/Xioshiva/openmagic-stack/blob/main/docs/SESSION.md).
+
+> Unofficial fan project, not affiliated with Wizards of the Coast. See [NOTICE.md](NOTICE.md).
 
 ## Start it
 
-You need Rust and Godot. In the root of the repository:
+You need Rust and Godot. In this folder:
 
 ```sh
-cargo build --release --manifest-path table3d/engine/Cargo.toml   # the engine as a Godot extension
-godot --headless --path table3d --import                          # once, and after adding scripts
-godot --path table3d
+cargo build --release --manifest-path engine/Cargo.toml   # the engine as a Godot extension; cargo downloads it
+godot --headless --path . --import                        # once, and after adding scripts
+godot --path .
 ```
 
-Or open the folder `table3d` in the Godot editor and press F5.
+Or open this folder in the Godot editor and press F5.
 
 ## As a program of its own
 
 ```sh
-godot --headless --path table3d --export-release "Windows" ../CardTable.exe   # or "Linux"
+godot --headless --path . --export-release "Windows" ../CardTable.exe   # or "Linux"
 ```
 
 This needs Godot's export templates (in the editor: Editor, Manage Export Templates) and the engine built for that
@@ -28,7 +30,7 @@ system. The result starts without Godot or Rust. It has the plain look, because 
 it; a player can put looks into a folder `looks` beside the program. `CardTable -- --check` lets bots play one quick
 game and says whether everything is there.
 
-GitHub makes the program for Windows and Linux with every pull request that touches the table, and lets it check itself.
+GitHub makes the program for Windows and Linux with every pull request, and lets it check itself.
 It keeps the files only if somebody starts "3D table as a program" by hand under Actions and ticks "keep". Whoever
 passes the program on also has to pass on `LICENSE`, `NOTICE.md` and the licences of the libraries
 inside, which `tools/licences.py` collects.
@@ -140,9 +142,9 @@ Methods that can fail return something empty, and `engine.problem` says why.
 ## Tests
 
 ```sh
-godot --headless --path table3d --script res://test/parts.gd                  # the parts that decide something, no picture
-godot --headless --path table3d --script res://test/play.gd                   # whole games, no picture
-godot --path table3d --script res://test/watch.gd -- /some/folder 3 0 100     # plays on the table and saves pictures
+godot --headless --path . --script res://test/parts.gd                  # the parts that decide something, no picture
+godot --headless --path . --script res://test/play.gd                   # whole games, no picture
+godot --path . --script res://test/watch.gd -- /some/folder 3 0 100     # plays on the table and saves pictures
 ```
 
 The first two run on GitHub for every pull request, on Linux. Everything with a picture was only tried on
@@ -151,3 +153,25 @@ software drawing, `xvfb-run -s "-screen 0 1600x900x24" godot --rendering-method 
 that yet.
 
 This repository holds no card art and no official symbols. Please keep it that way.
+
+## A newer engine
+
+The engine changes often, so `engine/Cargo.toml` names the commit that the table works with, five times. To move on,
+write the new commit there, build, and run the tests.
+
+To try the table with a copy of the engine that you are changing, tell cargo where it is, in a file `.cargo/config.toml` in
+this folder. It stays out of git. Cargo then also changes `engine/Cargo.lock`; leave that out of your commits.
+
+```toml
+[patch."https://github.com/Xioshiva/openmagic-stack"]
+rules-bots = { path = "../openmagic-stack/crates/bots" }
+rules-cards = { path = "../openmagic-stack/crates/cards" }
+rules-core = { path = "../openmagic-stack/crates/core" }
+rules-formats = { path = "../openmagic-stack/crates/formats" }
+rules-session = { path = "../openmagic-stack/crates/session" }
+```
+
+## License
+
+[GPL-3.0-or-later](LICENSE), with the [notice](NOTICE.md) about Wizards' content. This project was part of the
+[engine's repository](https://github.com/Xioshiva/openmagic-stack) until the end of 2026, and older commits mention files there.

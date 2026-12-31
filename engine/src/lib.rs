@@ -1,5 +1,5 @@
 //! The engine for Godot. It has no rules of its own: it passes on the messages of
-//! `docs/SESSION.md`, as dictionaries instead of JSON text.
+//! `docs/SESSION.md` in the engine's repository, as dictionaries instead of JSON text.
 
 use godot::prelude::*;
 use rules_bots::Agent;
@@ -51,7 +51,7 @@ impl RulesEngine {
         self.db = rules_cards::full_db();
     }
 
-    /// Your own cards: a JSON list as in `docs/CARD_FORMAT.md`, or a text with one card per line.
+    /// Your own cards: a JSON list as in the engine's `docs/CARD_FORMAT.md`, or a text with one card per line.
     #[func]
     fn use_cards(&mut self, text: GString) -> bool {
         let text = text.to_string();
@@ -130,7 +130,7 @@ impl RulesEngine {
         GString::from(&text.and_then(Result::ok).unwrap_or_default())
     }
 
-    /// Answers a request from the player in this seat, see `docs/SESSION.md`.
+    /// Answers a request from the player in this seat, see the engine's `docs/SESSION.md`.
     #[func]
     fn handle(&mut self, seat: u8, request: VarDictionary) -> VarDictionary {
         let request = from_godot(&request.to_variant());
