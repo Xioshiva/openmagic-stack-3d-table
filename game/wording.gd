@@ -111,6 +111,10 @@ static func _question(game: TableGame, me: int) -> String:
 			if view.stack and view.stack[-1].controller != me:
 				return "%s is using %s. Respond?" % [game.state.names[view.stack[-1].controller], view.stack[-1].name]
 			var turn: String = "%s's turn. " % game.state.names[view.active] if view.active != me else "Your move. " if me == game.seat else ""
+			# At a stop, or with full control.
+			if decision.options.all(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "pass"):
+				var step: String = Stops.NAMES.get(Stops.SHARES.get(view.step, view.step), view.step).to_lower()
+				return "%s turn, %s. You can use nothing now." % ["Your" if view.active == me and me == game.seat else "%s's" % game.state.names[view.active], step]
 			return turn + "Click or drag a glowing card to use it."
 		"declare_attackers":
 			if game.defenders().size() > 1:

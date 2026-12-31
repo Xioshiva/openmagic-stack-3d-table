@@ -41,9 +41,15 @@ inside, which `tools/licences.py` collects.
   more than one way to use it, a menu opens.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
   empty table ends the pause after what just happened.
+- **Stops** are steps where the game always waits for you. Click the marks beside a step at the left, one for your
+  own turns and one for your opponents'. A stop also interrupts going on to a later step or to the next turn. They
+  stay for the next game.
+- With **Full control** on, the game asks you at every chance to act and passes nothing for you. Only paying mana for
+  you still works. The switch is below the steps, and on the key F. It is off when a game starts.
 - To attack or block, click your creatures. Arrows show who fights whom and what a spell is aimed at.
 - If there is more than one thing to attack, first say which: click a name, a character, a planeswalker, a battle or
-  a button. Or drag a creature onto it. A spell from your hand can be dragged onto its target too.
+  a button. Or drag a creature onto it. Rings show which characters can be clicked, and the life in front of them counts
+  as well. The red one is attacked next. A spell from your hand can be dragged onto its target too.
 - After an attack with creatures that have banding, click one, or drag it onto another one, to form a band. Those who
   fight together lie side by side, with a yellow arrow.
 - A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.
@@ -117,6 +123,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
+| `view/stop_marks.gd` | The marks for stops and the switch for full control | Leave out `offer_stops` in `main.gd` |
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
 | `view/zzz.gd` | Letters that rise from creatures with summoning sickness | Change its shader, or leave it out in `card_3d.gd` |
 | `view/card_drawer.gd` | Draws cards as text, with an own sign for each type | Change the drawing |
@@ -124,6 +131,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `looks/model_loader.gd` | Reads glTF files while the program runs, with smaller pictures and simpler shapes for far away | Reuse it in any Godot project |
 | `view/` | Cards, camera, layout, buttons | Draw `TableGame.state` your own way |
 | `game/saves.gd` | Saved games on the disk | |
+| `game/stops.gd` | The steps where the player wants to be asked | |
 | `game/table_game.gd` | Runs a game: messages, bots, when to ask the player | Reuse it; it knows nothing about the screen |
 | `engine/` | The engine as the Godot class `RulesEngine` | Reuse it in any Godot project |
 | `main.gd` | Connects the parts | |
