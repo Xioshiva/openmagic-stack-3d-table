@@ -55,7 +55,7 @@ func room() -> Node3D:
 		var at := way * (WIDE - 0.16) + Vector3(0, 1.72, 0)
 		_shape(out, Shapes.turned([Vector2(0, -0.11), Vector2(0.05, -0.1), Vector2(0.085, -0.04), Vector2(0.085, 0.03), Vector2(0.06, 0.1), Vector2(0.035, 0.13)], 24), glass, at).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_shape(out, Shapes.turned([Vector2(0, -0.17), Vector2(0.03, -0.15), Vector2(0.012, -0.13), Vector2(0.06, -0.11), Vector2(0.06, -0.1), Vector2(0, -0.09)], 24), _brass(), at)
-		var lamp := _lamp(way * (WIDE - 0.55) + Vector3(0, 1.75, 0), Color("ffb878"), 0.9, 3.2)
+		var lamp := _lamp(way * (WIDE - 0.55) + Vector3(0, 1.75, 0), Color("ffb878"), 2.6, 3.6)
 		Quality.only(lamp, Quality.FROM_MEDIUM)
 		out.add_child(lamp)
 	out.add_child(_lamp(Vector3(0, 2.6, 0.1), Color("ffecd4"), 6.0, 4.6, true, 40))
@@ -85,7 +85,7 @@ func environment(fine := true) -> Environment:
 	out.background_color = Color("14121c")
 	out.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	out.ambient_light_color = Color("9aa3c0")
-	out.ambient_light_energy = 0.3
+	out.ambient_light_energy = 0.4
 	# Keeps the colours of what is very bright, such as lamps and fire, instead of turning it white.
 	out.tonemap_mode = Environment.TONE_MAPPER_AGX
 	out.tonemap_agx_white = 6.0

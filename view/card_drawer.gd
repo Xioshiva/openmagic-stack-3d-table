@@ -11,6 +11,9 @@ const PIPS := {"W": Color("f4ecd0"), "U": Color("a9d3ee"), "B": Color("bcb2bd"),
 const LAND_COLORS := {"Plains": "W", "Island": "U", "Swamp": "B", "Mountain": "R", "Forest": "G"}
 const INK := Color("1e1a22")
 
+## Kept, because letters vanish with their font before they are drawn.
+static var _serif := Style.serif()
+
 var card := {}
 
 
@@ -41,14 +44,14 @@ func _draw() -> void:
 	var room := 440.0
 	if cost is String and cost:
 		room -= _draw_cost(cost, Vector2(474, 54)) + 8
-	_draw_line_in(Style.serif(), name_text, Vector2(40, 64), room, 30)
-	_draw_line_in(Style.serif(), Wording.type_line(now, card.get("token", false)), Vector2(40, 425), 436, 23)
+	_draw_line_in(_serif, name_text, Vector2(40, 64), room, 30)
+	_draw_line_in(_serif, Wording.type_line(now, card.get("token", false)), Vector2(40, 425), 436, 23)
 	_draw_rules(font, card.get("text", ""), Rect2(46, 456, 420, 206))
 	var strength := Wording.strength(card)
 	if strength:
 		draw_style_box(_box(Color("17141b"), 14), Rect2(376, 644, 112, 48))
 		_draw_panel(Rect2(380, 648, 104, 40), light.lightened(0.3), light.darkened(0.08), 12)
-		draw_string(Style.serif(), Vector2(380, 679), strength, HORIZONTAL_ALIGNMENT_CENTER, 104, 30, INK)
+		draw_string(_serif, Vector2(380, 679), strength, HORIZONTAL_ALIGNMENT_CENTER, 104, 30, INK)
 
 
 ## A board that is lighter at its top, with a bright line there and a dark one around it.

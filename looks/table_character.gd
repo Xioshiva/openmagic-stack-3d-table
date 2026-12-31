@@ -103,7 +103,7 @@ static func pawn(color: Color) -> TableCharacter:
 		out._part(_ball(0.02), _paint(Color("16161c"), 0.05), Vector3(side * 0.053, 0.022, 0.151), out._head)
 		var brow := out._part(_ball(0.03), dark, Vector3(side * 0.062, 0.072, 0.132), out._head)
 		brow.scale = Vector3(1.1, 0.28, 0.4)
-		brow.rotation = Vector3(-0.4, 0, side * -0.18)
+		brow.rotation = Vector3(-0.4, 0, side * 0.1)
 	out._arm = out._part(_ball(0.045), dark, Vector3(-0.2, 0.62, 0.2))
 	out._part(_ball(0.045), dark, Vector3(0.06, 0.66, 0.22))
 	return out
