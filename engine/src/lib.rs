@@ -1,0 +1,278 @@
+//! The engine for Godot. It has no rules of its own: it passes on the messages of
+//! `docs/SESSION.md`, as dictionaries instead of JSON text.
+
+use godot::prelude::*;
+use rules_bots::Agent;
+use rules_cards::{CardPack, JsonCards};
+use rules_core::*;
+use rules_formats::{builtin, Deck, DeckRules, Format};
+use rules_session::{Record, Seat, Session};
+use serde::{de::DeserializeOwned, Serialize};
+use serde_json::Value;
+use std::sync::Arc;
+
+struct Rules;
+
+#[gdextension]
+unsafe impl ExtensionLibrary for Rules {}
+
+type Outcome<T> = Result<T, String>;
+
+struct Running {
+    session: Session,
+    bots: Vec<Option<Box<dyn Agent>>>,
+}
+
+/// The cards in use and one game with them.
+///
+/// Methods that can fail return an empty value then, and `problem` says why.
+#[derive(GodotClass)]
+#[class(base = RefCounted, init)]
+struct RulesEngine {
+    /// What went wrong in the last call. Empty if nothing did.
+    #[var]
+    problem: GString,
+    #[init(val = rules_cards::starter_db())]
+    db: Arc<CardDb>,
+    game: Option<Running>,
+}
+
+#[godot_api]
+impl RulesEngine {
+    /// The original cards that come with the engine.
+    #[func]
+    fn use_starter_cards(&mut self) {
+        self.db = rules_cards::starter_db();
+    }
+
+    /// The real Magic cards that the engine can play: names and rules, no text or pictures.
+    #[func]
+    fn use_real_cards(&mut self) {
+        self.db = rules_cards::full_db();
+    }
+
+    /// Your own cards: a JSON list as in `docs/CARD_FORMAT.md`, or a text with one card per line.
+    #[func]
+    fn use_cards(&mut self, text: GString) -> bool {
+        let text = text.to_string();
+        let db = if text.trim_start().starts_with('[') {
+            rules_cards::build_db(&[&JsonCards(&text)]).and_then(|db| db.check().map(|_| db))
+        } else {
+            rules_cards::build_db(&[&CardPack::new(text)])
+        };
+        let db = self.note(db);
+        db.map(|db| self.db = Arc::new(db)).is_some()
+    }
+
+    /// The names of all cards and tokens. The position is the `card` number in views and events.
+    #[func]
+    fn card_names(&self) -> PackedStringArray {
+        self.db.names().map(|(_, n)| GString::from(n)).collect()
+    }
+
+    /// The definition of one card.
+    #[func]
+    fn card(&mut self, name: GString) -> VarDictionary {
+        let name = name.to_string();
+        let found = self.db.find(&name).ok_or_else(|| format!("{name} is not a known card"));
+        let card = found.and_then(|id| self.db.read(id)).map(|c| dictionary(&**c));
+        self.note(card).unwrap_or_default()
+    }
+
+    /// The built-in formats.
+    #[func]
+    fn formats(&self) -> VarArray {
+        list(&builtin())
+    }
+
+    /// Names of the bots a seat can have, the best one first.
+    #[func]
+    fn bots(&self) -> PackedStringArray {
+        rules_bots::NAMES.iter().map(|n| GString::from(*n)).collect()
+    }
+
+    /// Turns a text deck list into the deck that a seat needs.
+    #[func]
+    fn parse_deck(&mut self, text: GString) -> VarDictionary {
+        let deck = text.to_string().parse::<Deck>().map(|d| dictionary(&d));
+        self.note(deck.map_err(|e| e.to_string())).unwrap_or_default()
+    }
+
+    /// Everything wrong with a deck: `[{"card", "message"}]`.
+    #[func]
+    fn check_deck(&mut self, format_id: GString, deck: VarDictionary) -> VarArray {
+        let problems = read::<Deck>(&deck.to_variant())
+            .and_then(|deck| Ok(list(&format(&format_id.to_string())?.check(&deck, &self.db))));
+        self.note(problems).unwrap_or_default()
+    }
+
+    /// Starts a game from `{"format", "seed", "seats": [{"name", "deck", "bot"}]}`.
+    #[func]
+    fn start(&mut self, setup: VarDictionary) -> bool {
+        let started = self.begin(&setup.to_variant());
+        self.keep(started)
+    }
+
+    /// Goes on with a game from `record`.
+    #[func]
+    fn start_from_record(&mut self, record: GString) -> bool {
+        let started = serde_json::from_str::<Record>(&record.to_string())
+            .map_err(|e| e.to_string())
+            .and_then(|r| Session::from_record(self.db.clone(), &r))
+            .and_then(|s| self.with_bots(s));
+        self.keep(started)
+    }
+
+    /// The game so far as JSON text, for saves and replays. It gives away hidden cards.
+    #[func]
+    fn record(&self) -> GString {
+        let text = self.game.as_ref().map(|g| serde_json::to_string(&g.session.record()));
+        GString::from(&text.and_then(Result::ok).unwrap_or_default())
+    }
+
+    /// Answers a request from the player in this seat, see `docs/SESSION.md`.
+    #[func]
+    fn handle(&mut self, seat: u8, request: VarDictionary) -> VarDictionary {
+        let request = from_godot(&request.to_variant());
+        let answer = match &mut self.game {
+            Some(game) => Ok(game.session.handle_json(PlayerId(seat), &request.to_string())),
+            None => Err("no game was started".to_string()),
+        };
+        let answer = self.note(answer).unwrap_or_default();
+        dictionary(&serde_json::from_str::<Value>(&answer).unwrap_or_default())
+    }
+
+    /// Seat that has to decide, or -1 when the game is over.
+    #[func]
+    fn waiting_for(&self) -> i64 {
+        let seat = self.game.as_ref().and_then(|g| g.session.waiting_for());
+        seat.map_or(-1, |p| p.0.into())
+    }
+
+    /// Lets bots decide until a person has to, the game is over, or `limit` decisions were made.
+    /// Returns how many were.
+    #[func]
+    fn run_bots(&mut self, limit: u32) -> u32 {
+        let done = match &mut self.game {
+            Some(game) => game.run_bots(limit),
+            None => Err("no game was started".into()),
+        };
+        self.note(done).unwrap_or_default()
+    }
+}
+
+impl RulesEngine {
+    fn note<T>(&mut self, result: Outcome<T>) -> Option<T> {
+        self.problem = GString::from(result.as_ref().err().map_or("", |e| e.as_str()));
+        result.ok()
+    }
+
+    fn keep(&mut self, started: Outcome<Running>) -> bool {
+        self.game = self.note(started);
+        self.game.is_some()
+    }
+
+    fn begin(&self, setup: &Variant) -> Outcome<Running> {
+        let setup = from_godot(setup);
+        let format = format(setup["format"].as_str().unwrap_or("sixty_card"))?;
+        let seed = setup["seed"].as_i64().unwrap_or_default() as u64;
+        let seats: Vec<Seat> = serde_json::from_value(setup["seats"].clone()).map_err(|e| e.to_string())?;
+        self.with_bots(Session::start(self.db.clone(), &format, seats, seed)?)
+    }
+
+    fn with_bots(&self, session: Session) -> Outcome<Running> {
+        let seed = session.record().setup.seed ^ ((session.revision() as u64) << 32);
+        let bots = session.seats().iter().enumerate().map(|(i, s)| {
+            let Some(name) = s.bot.as_deref() else {
+                return Ok(None);
+            };
+            let bot = rules_bots::by_name(name, &self.db, seed.wrapping_add(i as u64 + 1));
+            bot.map(Some).ok_or_else(|| format!("unknown bot {name:?}"))
+        });
+        let bots = bots.collect::<Outcome<_>>()?;
+        Ok(Running { session, bots })
+    }
+}
+
+impl Running {
+    fn run_bots(&mut self, limit: u32) -> Outcome<u32> {
+        for done in 0..limit {
+            let Some(p) = self.session.waiting_for() else {
+                return Ok(done);
+            };
+            let Some(bot) = &mut self.bots[p.0 as usize] else {
+                return Ok(done);
+            };
+            let chosen = self.session.choose_with(p, |v, d| bot.choose(v, d));
+            chosen.map_err(|e| e.message)?;
+        }
+        Ok(limit)
+    }
+}
+
+fn format(id: &str) -> Outcome<DeckRules> {
+    let found = builtin().into_iter().find(|f| f.id() == id);
+    found.ok_or_else(|| format!("unknown format {id:?}"))
+}
+
+// ---- Between Rust and Godot ----
+
+fn read<T: DeserializeOwned>(value: &Variant) -> Outcome<T> {
+    serde_json::from_value(from_godot(value)).map_err(|e| e.to_string())
+}
+
+fn dictionary(value: &impl Serialize) -> VarDictionary {
+    to_godot(&serde_json::to_value(value).expect("plain data"))
+        .try_to()
+        .unwrap_or_default()
+}
+
+fn list(value: &impl Serialize) -> VarArray {
+    to_godot(&serde_json::to_value(value).expect("plain data"))
+        .try_to()
+        .unwrap_or_default()
+}
+
+fn to_godot(value: &Value) -> Variant {
+    match value {
+        Value::Null => Variant::nil(),
+        Value::Bool(b) => b.to_variant(),
+        Value::Number(n) => match n.as_i64() {
+            Some(i) => i.to_variant(),
+            None => n.as_f64().unwrap_or_default().to_variant(),
+        },
+        Value::String(s) => GString::from(s).to_variant(),
+        Value::Array(all) => all.iter().map(to_godot).collect::<VarArray>().to_variant(),
+        Value::Object(all) => {
+            let entries = all.iter().map(|(k, v)| (GString::from(k).to_variant(), to_godot(v)));
+            entries.collect::<VarDictionary>().to_variant()
+        }
+    }
+}
+
+/// Whole numbers stay whole, because the engine expects them.
+fn from_godot(value: &Variant) -> Value {
+    match value.get_type() {
+        VariantType::BOOL => Value::from(value.to::<bool>()),
+        VariantType::INT => Value::from(value.to::<i64>()),
+        VariantType::FLOAT => {
+            let f = value.to::<f64>();
+            if f.fract() == 0.0 {
+                Value::from(f as i64)
+            } else {
+                Value::from(f)
+            }
+        }
+        VariantType::STRING | VariantType::STRING_NAME => Value::from(value.to_string()),
+        VariantType::ARRAY => {
+            let all = value.try_to::<VarArray>().unwrap_or_default();
+            all.iter_shared().map(|v| from_godot(&v)).collect()
+        }
+        VariantType::DICTIONARY => {
+            let all = value.try_to::<VarDictionary>().unwrap_or_default();
+            let entries = all.iter_shared().map(|(k, v)| (k.to_string(), from_godot(&v)));
+            Value::Object(entries.collect())
+        }
+        _ => Value::Null,
+    }
+}

@@ -1,0 +1,12 @@
+[configuration]
+
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.6
+reloadable = true
+
+[libraries]
+
+windows.x86_64 = "res://engine/target/release/rules_godot.dll"
+linux.x86_64 = "res://engine/target/release/librules_godot.so"
+linux.arm64 = "res://engine/target/release/librules_godot.so"
+macos = "res://engine/target/release/librules_godot.dylib"
