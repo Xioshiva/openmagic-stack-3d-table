@@ -1,9 +1,7 @@
 class_name TableView
 extends Node3D
 ## Shows a TableGame on the table and turns clicks into choices. It has no rules: everything
-## that glows is an option that the engine offers.
-
-signal finished
+## that glows is an option that the engine offers. TableInput has the mouse and the keyboard.
 
 ## How thick a card in a library is, compared to one that lies alone.
 const THICK := 0.45
@@ -40,12 +38,8 @@ var _by_object := {}
 var _by_player := {}
 var _plain: Array = []
 
-var _hovered: Card3D
-var _pressed: Card3D
-var _press_at := Vector2.ZERO
-var _mouse_at := Vector2.ZERO
+var _input := TableInput.new(self)
 var _hand_down := 0.0
-var _dragging := false
 var _look_time := 0.0
 
 
@@ -61,13 +55,15 @@ func _init(with_game: TableGame, with_look: Look, with_rig: CameraRig, with_hud:
 
 func _ready() -> void:
 	_layout = TableLayout.new(game.setup.seats.size(), game.seat)
+	_layout.facing = game.settings.get("facing", true)
 	_back = StandardMaterial3D.new()
 	_back.albedo_texture = faces.back
 	_back.roughness = 0.5
 	_back.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	add_child(_arrows)
 	add_child(_effects)
-	set_strong(game.settings.get("effects", true))
+	add_child(_input)
+	_effects.strong = game.settings.get("effects", true)
 	for seat in game.setup.seats.size():
 		people[seat].global_transform = _layout.chair(seat)
 		_hands.append([])
@@ -75,18 +71,22 @@ func _ready() -> void:
 		library.dress(null, _back)
 		library.jump_to(_layout.pile(seat, "library", 0, true))
 		_libraries.append(library)
-		_lives.append(_life_counter(_layout.life(seat).origin, look.characters()[_who(seat)].color))
+		_lives.append(_life_counter(_layout.life(seat), look.characters()[_who(seat)].color))
 	game.changed.connect(_on_changed)
 	hud.chosen.connect(_use)
-	hud.card_picked.connect(_pick)
+	hud.card_picked.connect(pick)
 	hud.pile_wanted.connect(_show_pile)
 	sounds.play("shuffle", _layout.pile(game.seat, "library").origin)
 	refresh([])
 
 
-## Whether blows, sparks and a shaking view show what happens, or only numbers.
-func set_strong(on: bool) -> void:
-	_effects.strong = on
+## After the player changed something in the options.
+func use_settings() -> void:
+	# Whether blows, sparks and a shaking view show what happens, or only numbers.
+	_effects.strong = game.settings.get("effects", true)
+	if _layout.facing != game.settings.get("facing", true):
+		_layout.facing = not _layout.facing
+		refresh([])
 
 
 ## A round token with the life total, which faces our side of the table.
@@ -332,6 +332,7 @@ func _glow_of(card: Dictionary) -> String:
 func _draw_arrows() -> void:
 	_arrows.clear()
 	var view: Dictionary = game.state.view
+	_arrows.add(_aim_from, _aim_to, Color("ffd76b"))
 	for a: Dictionary in view.combat:
 		_arrows.add(_point_of({"object": a.attacker}), _point_of(a.defender), Color("e8371a"))
 		for b: int in a.blockers:
@@ -344,6 +345,18 @@ func _draw_arrows() -> void:
 			_arrows.add(_point_of({"object": item.id}), _point_of(t), Color("e8b02a"))
 
 
+## The arrow that follows the mouse. While nothing is aimed it has no length, and is not drawn.
+func _aim_from() -> Vector3:
+	return _input.aiming.global_position if is_instance_valid(_input.aiming) else Vector3.ZERO
+
+
+func _aim_to() -> Vector3:
+	if not is_instance_valid(_input.aiming):
+		return Vector3.ZERO
+	var place := _under_mouse(_input.aiming)
+	return place.origin if place != _input.aiming.goal else _input.aiming.global_position
+
+
 ## A function that finds a card or a player, wherever they are by then.
 func _point_of(target: Dictionary) -> Callable:
 	if target.has("player"):
@@ -353,16 +366,59 @@ func _point_of(target: Dictionary) -> Callable:
 		return card.global_position + Vector3(0, 0.01, 0) if card else Vector3(0, Look.TABLE_HEIGHT + 0.1, 0)
 
 
+func _hand_point(seat: int) -> Vector3:
+	return _life_point(seat) + Vector3(0, 0.1, 0) if seat == game.seat else people[seat].held_cards().origin
+
+
 func _life_point(seat: int) -> Vector3:
 	return _lives[seat].global_position
+
+
+# ---- What others do ----
+
+## Shows spells and abilities of the others large, and gives time to read them.
+func _tell(events: Array) -> void:
+	for e: Dictionary in events:
+		var about: Dictionary = e.event
+		if about.type not in ["spell_cast", "ability_activated", "ability_triggered", "stack_copied"] or about.player == game.seat:
+			continue
+		var number: int = about.get("spell", about.get("item", -1))
+		var items: Array = game.state.view.stack.filter(func(i: Dictionary) -> bool: return i.id == number)
+		var item: Dictionary = items[0] if items else {}
+		var source: Variant = find(about.get("source", -1))
+		if item.is_empty() and source == null:
+			continue
+		var card: Dictionary = _as_card(item) if item else source
+		var words := game.with_names(e.text) if e.text else "%s: %s" % [game.state.names[about.player], card.now.name]
+		var at := PackedStringArray((about.get("targets", []) as Array).map(_name_of))
+		if at and not "target" in words:
+			words += "\nat " + ", ".join(at)
+		var spell: bool = about.type == "spell_cast"
+		hud.showcase(card, words, 1.9 if spell else 1.3)
+		game.hold = maxf(game.hold, 2.4 if spell else 1.4)
+
+
+func _name_of(target: Dictionary) -> String:
+	if target.has("player"):
+		return "you" if target.player == game.seat else game.state.names[target.player]
+	var card: Variant = find(target.object)
+	return card.now.name if card != null and card.now.name else "a card"
+
+
+## Whether the top of the stack is somebody else's and we may answer.
+func _may_answer() -> bool:
+	var stack: Array = game.state.view.stack
+	return stack and stack[-1].controller != game.seat and game.my_turn_to_choose()
 
 
 # ---- The characters ----
 
 ## Shows, sounds and plays what happens. The state is drawn already; this only tells the story.
 func _play_along(events: Array) -> void:
+	_tell(events)
 	var blows := 0
 	var later := {}  # seat: when the last blow hits it
+	var last_hit := []
 	for e: Dictionary in events:
 		var about: Dictionary = e.event
 		match about.type:
@@ -398,6 +454,28 @@ func _play_along(events: Array) -> void:
 					var by: Variant = find(about.source)
 					if by != null and by.now.controller != about.to.player:
 						people[by.now.controller].feel("happy", 2.2)
+					last_hit = [about.to.player, about.amount]
+			"life_lost":
+				# Damage says so itself.
+				if last_hit != [about.player, about.amount]:
+					people[about.player].feel("sad", 1.6)
+					sounds.play("hit", _life_point(about.player), -9, 0.8)
+					_effects.number("-%d" % about.amount, Color("d98cff"), _life_point(about.player))
+				last_hit = []
+			"discarded":
+				_effects.number("discards", Color("d8c9ae"), _hand_point(about.player), 0.5)
+			"counters_added":
+				if _cards.has(about.object):
+					_effects.number(about.kind if about.count == 1 else "%d × %s" % [about.count, about.kind], Color("9df0a8"), _cards[about.object].global_position, 0.55)
+			"dice_rolled":
+				sounds.play("dice")
+				_effects.number("rolls %d" % about.result, Color("ffe2a0"), _life_point(about.player), 0.8)
+			"coin_flipped":
+				_effects.number("wins the flip" if about.won else "loses the flip", Color("ffe2a0"), _life_point(about.player), 0.6)
+			"player_lost":
+				if about.player != game.seat and game.state.view.result == null:
+					hud.announce("%s is out" % game.state.names[about.player])
+				people[about.player].feel("sad", 1000)
 			"life_gained":
 				people[about.player].feel("relaxed", 2.0)
 				sounds.play("heal", _life_point(about.player))
@@ -487,7 +565,6 @@ func _end(winner: int) -> void:
 				_effects.sparks(at, [color, Color("ffd76b"), Color("fff4d0")][i % 3], 46, 0.95, 0.018))
 	if not game.is_bot(game.seat):
 		sounds.play("win" if winner == game.seat else "lose")
-	finished.emit()
 
 
 func _watch(delta: float) -> void:
@@ -513,18 +590,19 @@ func _watch(delta: float) -> void:
 func _process(delta: float) -> void:
 	_watch(delta)
 	var camera := rig.camera
-	var away := _mouse_at.y < get_viewport().get_visible_rect().size.y * 0.72
+	var hovered := _input.hovered if is_instance_valid(_input.hovered) else null
+	var away := _input.at.y < get_viewport().get_visible_rect().size.y * 0.72 and not (hovered and hovered.has_meta("hand"))
 	_hand_down = move_toward(_hand_down, 1.0 if away else 0.0, delta * 6)
 	for card: Card3D in _cards.values():
-		if card == _pressed and _dragging:
+		if card == _input.dragged:
 			card.goal = _under_mouse(card)
 		elif card.has_meta("hand"):
 			var at: Array = card.get_meta("hand")
-			card.goal = TableLayout.hand(camera, at[0], at[1], card == _hovered, _hand_down)
+			card.goal = TableLayout.hand(camera, at[0], at[1], card == hovered, _hand_down)
 		elif card.has_meta("stack"):
 			var at: Array = card.get_meta("stack")
 			card.goal = _layout.stack(camera, at[0], at[1])
-		card.raised = 0.012 if card == _hovered and card.lies() and not card.has_meta("pile") else 0.0
+		card.raised = 0.012 if card == hovered and card.lies() and not card.has_meta("pile") else 0.0
 	for seat in _hands.size():
 		var fan := people[seat].held_cards()
 		for i in _hands[seat].size():
@@ -534,6 +612,7 @@ func _process(delta: float) -> void:
 	var there := camera.global_position - own.global_position
 	own.visible = Vector2(there.x, there.z).length() > 1.0 and camera.global_position.z < own.global_position.z - 0.2
 	hud.place_plates(camera, people, game.seat)
+	hud.fade_showcase(_may_answer(), delta)
 
 
 # ---- What the player can do ----
@@ -584,29 +663,91 @@ func can_use(id: int) -> bool:
 	return _by_object.has(id)
 
 
+## Whether this card attacks or blocks now, so that an arrow can go from it to somebody.
+func aims(id: int) -> bool:
+	return can_use(id) and TableGame.choice_of(_by_object[id][0]) in ["attack", "block"]
+
+
+## Everything on the table and in the hand that can be used, from the left to the right.
+func usable_cards() -> Array:
+	var out: Array = _by_object.keys().filter(func(id: int) -> bool: return _cards.has(id)).map(func(id: int) -> Card3D: return _cards[id])
+	out.sort_custom(func(a: Card3D, b: Card3D) -> bool:
+		if a.has_meta("hand") != b.has_meta("hand"):
+			return a.has_meta("hand")
+		return rig.camera.unproject_position(a.goal.origin).x < rig.camera.unproject_position(b.goal.origin).x)
+	return out
+
+
+func turn_of(seat: int) -> float:
+	return _layout.turn_of(seat)
+
+
 func _use(option: Dictionary) -> void:
 	hud.close_menu()
 	game.choose(option)
 
 
 ## A card was clicked: use it, or ask which way.
-func _pick(id: int, ask := false) -> void:
+func pick(id: int) -> void:
 	var options: Array = _by_object.get(id, [])
 	if options.is_empty():
 		return
+	if TableGame.choice_of(options[0]) == "attack":
+		# It attacks whoever was chosen, if it can.
+		var there := options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == game.defender())
+		options = there if there else options
 	var plain_way: bool = TableGame.choice_of(options[0]) not in ["cast_as", "play_land_as"]
-	if options.size() == 1 and plain_way and not ask:
+	if options.size() == 1 and plain_way:
 		_use(options[0])
 	else:
 		hud.open_menu(game, options)
 
 
+## A character, a name or a button for somebody was clicked.
 func pick_player(seat: int) -> void:
 	var options: Array = _by_player.get(seat, [])
 	if options.size() == 1:
 		_use(options[0])
 	elif options:
 		hud.open_menu(game, options)
+	else:
+		attack_there({"player": seat})
+
+
+## From now on creatures attack this player or permanent.
+func attack_there(target: Dictionary) -> void:
+	if target in game.defenders():
+		game.against = target
+		sounds.play("click")
+		refresh([])
+
+
+## An arrow from an attacker or blocker was let go over something.
+func aim(id: int, target: Dictionary) -> void:
+	var options: Array = _by_object.get(id, [])
+	var fitting := options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == target)
+	if fitting.is_empty() and target.has("object") and options and TableGame.choice_of(options[0]) == "attack":
+		# Any card of a player stands for that player.
+		var card: Variant = find(target.object)
+		if card != null:
+			fitting = options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == {"player": card.now.controller})
+	if fitting:
+		game.against = target if TableGame.choice_of(fitting[0]) == "attack" and target.has("player") else game.against
+		_use(fitting[0])
+
+
+## A card that cannot be used was clicked: shows the pile it lies on, or attacks it from now on.
+func look_at_card(id: int) -> void:
+	for p: Dictionary in game.state.view.players:
+		for which: String in ["graveyard", "command"]:
+			if p[which].any(func(c: Dictionary) -> bool: return c.id == id):
+				_show_pile(p.id, which)
+				return
+	for c: Dictionary in game.state.view.exile:
+		if c.id == id:
+			_show_pile(c.owner, "exile")
+			return
+	attack_there({"object": id})
 
 
 func _show_pile(seat: int, which: String) -> void:
@@ -615,80 +756,10 @@ func _show_pile(seat: int, which: String) -> void:
 	hud.show_cards("%s of %s" % [Wording.title(which), game.state.names[seat]], cards, _by_object)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouse:
-		_mouse_at = event.position
-	if event is InputEventMouseMotion:
-		if _pressed and not _dragging and event.position.distance_to(_press_at) > 10 and _pressed.has_meta("hand") and can_use(_pressed.id):
-			_dragging = true
-			_pressed.quick = true
-		_hover(_card_at(event.position) if not event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE) else null)
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			hud.close_menu()
-			_pressed = _card_at(event.position)
-			_press_at = event.position
-		else:
-			var card := _pressed
-			var dropped := _dragging
-			_pressed = null
-			_dragging = false
-			if card and is_instance_valid(card):
-				if not dropped:
-					_click(card)
-				elif event.position.y < get_viewport().get_visible_rect().size.y * 0.74:
-					_pick(card.id)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.physical_keycode:
-			KEY_SPACE, KEY_ENTER:
-				hud.press_main()
-			KEY_ESCAPE:
-				hud.close_menu()
-			KEY_1:
-				rig.go_home()
-			KEY_2:
-				rig.go_above()
-			KEY_3, KEY_4, KEY_5:
-				var seat: int = event.physical_keycode - KEY_3 + 1
-				if seat < people.size():
-					rig.go_to_seat(_layout.turn_of(posmod(game.seat + seat, people.size())))
-
-
-func _click(card: Card3D) -> void:
-	if can_use(card.id):
-		_pick(card.id)
-		return
-	for p: Dictionary in game.state.view.players:
-		for which: String in ["graveyard", "command"]:
-			if p[which].any(func(c: Dictionary) -> bool: return c.id == card.id):
-				_show_pile(p.id, which)
-				return
-	for c: Dictionary in game.state.view.exile:
-		if c.id == card.id:
-			_show_pile(c.owner, "exile")
-
-
-func _hover(card: Card3D) -> void:
-	if card == _hovered:
-		return
-	_hovered = card
-	hud.preview(card.data if card and is_instance_valid(card) else {})
-
-
-func _card_at(at: Vector2) -> Card3D:
-	var camera := rig.camera
-	var from := camera.project_ray_origin(at)
-	var query := PhysicsRayQueryParameters3D.create(from, from + camera.project_ray_normal(at) * 10, 2)
-	query.collide_with_areas = true
-	query.collide_with_bodies = false
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	return hit.collider as Card3D if hit else null
-
-
 ## A dragged card floats over the table, under the mouse.
 func _under_mouse(card: Card3D) -> Transform3D:
 	var camera := rig.camera
-	var place: Variant = Plane(Vector3.UP, Look.TABLE_HEIGHT + 0.09).intersects_ray(camera.project_ray_origin(_mouse_at), camera.project_ray_normal(_mouse_at))
+	var place: Variant = Plane(Vector3.UP, Look.TABLE_HEIGHT + 0.09).intersects_ray(camera.project_ray_origin(_input.at), camera.project_ray_normal(_input.at))
 	if place == null or place.length() > 2.5:
 		return card.goal
-	return Transform3D(Basis(Vector3.RIGHT, 0.25).scaled(Vector3.ONE * _layout.size), place)
+	return Transform3D(Basis(Vector3.RIGHT, 0.25).scaled(Vector3.ONE * 1.5), place)

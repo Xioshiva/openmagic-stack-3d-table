@@ -4,6 +4,8 @@ extends Node3D
 ## character looks along +Z, to the table. This one is a simple pawn; SkeletonCharacter
 ## brings a 3D model to life. For your own kind of character, extend this class.
 
+## The mouse finds characters in this layer.
+const LAYER := 8
 const FEELINGS: Array[String] = ["happy", "sad", "angry", "surprised", "relaxed"]
 
 ## The point that the character looks at, in the world.
@@ -38,6 +40,21 @@ func top() -> Vector3:
 ## Where the hand of cards is held, in the world. +Z is the side that others see, the backs of the cards.
 func held_cards() -> Transform3D:
 	return global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.72, 0.24))
+
+
+func _ready() -> void:
+	var body := Area3D.new()
+	body.collision_layer = LAYER
+	body.collision_mask = 0
+	body.monitoring = false
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.27
+	capsule.height = maxf(0.6, top().y - global_position.y - 0.25)
+	shape.shape = capsule
+	shape.position.y = 0.2 + capsule.height / 2
+	body.add_child(shape)
+	add_child(body)
 
 
 func _process(delta: float) -> void:

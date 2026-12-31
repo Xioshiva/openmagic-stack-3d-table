@@ -11,6 +11,9 @@ const STEPS: Array[String] = [
 	"first_strike_damage", "combat_damage", "end_combat", "postcombat_main", "end", "cleanup",
 ]
 
+## For how long to go on without a picture, in milliseconds.
+const LONGEST := 8
+
 ## The RulesEngine of the extension, with a game that was started.
 var engine: RefCounted
 var setup: Dictionary
@@ -18,7 +21,7 @@ var setup: Dictionary
 var seat := 0
 ## stops: "useful", "possible" or "always", see auto_choice.
 ## auto_pay: let the engine pay mana costs, unless it costs life.
-## delay: the pause after each visible event, in seconds.
+## delay: the pause after each visible event, in seconds. At 0 there is still one picture for each.
 var settings := {"stops": "useful", "auto_pay": true, "delay": 0.55}
 
 var state := {}
@@ -28,8 +31,14 @@ var problem := ""
 var skip := {}
 var running := false
 var closed := false
+## Who or what a click on a creature attacks, if there is a choice: one of `defenders`.
+var against := {}
+## Whoever shows the game can ask for a longer pause after an event, so that there is time to
+## read it. Counts in pauses of the usual length.
+var hold := 0.0
 
 var _seen := 0
+var _hurried := false
 
 
 func _init(with_engine: RefCounted, with_setup: Dictionary) -> void:
@@ -87,8 +96,33 @@ static func player_of(option: Dictionary) -> int:
 	return -1
 
 
+## Whom or what an option is aimed at: {"player": seat}, {"object": id} or nothing.
+static func aim_of(option: Dictionary) -> Dictionary:
+	var choice := parts(option.choice)
+	match choice[0]:
+		"attack":
+			return choice[1].defender
+		"block":
+			return {"object": choice[1].attacker}
+		"target":
+			return choice[1]
+		"player":
+			return {"player": choice[1]}
+	return {}
+
+
 func is_bot(at: int) -> bool:
 	return setup.seats[at].get("bot") != null
+
+
+## The name of a player or a permanent, given as {"player": seat} or {"object": id}.
+func name_of(target: Dictionary) -> String:
+	if target.has("player"):
+		return state.names[target.player]
+	for c: Dictionary in state.view.battlefield:
+		if c.id == target.get("object"):
+			return c.now.name
+	return ""
 
 
 func is_over() -> bool:
@@ -139,21 +173,39 @@ func choose(option: Dictionary) -> void:
 	await run()
 
 
-## The attacks that are left to declare. Empty when the player has to say what to attack.
-func attacks() -> Array:
+## Every attack that can be declared now.
+func _all_attacks() -> Array:
 	if not my_turn_to_choose():
 		return []
-	var all: Array = state.decision.options.filter(func(o: Dictionary) -> bool: return choice_of(o) == "attack")
-	for o: Dictionary in all:
-		if o.choice.attack.defender != all[0].choice.attack.defender:
-			return []
-	return all
+	return state.decision.options.filter(func(o: Dictionary) -> bool: return choice_of(o) == "attack")
 
 
-## The engine ends the declaration when no attacker is left to add.
+## Everyone and everything that can be attacked now.
+func defenders() -> Array:
+	var out := []
+	for o: Dictionary in _all_attacks():
+		if aim_of(o) not in out:
+			out.append(aim_of(o))
+	return out
+
+
+## What the next attacker attacks: the last choice, for as long as that is possible.
+func defender() -> Dictionary:
+	var all := defenders()
+	return against if against in all else all[0] if all else {}
+
+
+## The attacks on `defender` that are left to declare.
+func attacks() -> Array:
+	var whom := defender()
+	return _all_attacks().filter(func(o: Dictionary) -> bool: return aim_of(o) == whom)
+
+
+## Everyone who can attacks `defender`. The engine ends the declaration when no attacker is left.
 func attack_with_all() -> void:
+	var whom := defender()
 	var left := attacks()
-	while not left.is_empty():
+	while not left.is_empty() and aim_of(left[0]) == whom:
 		ask({"type": "choose", "revision": state.revision, "option": left[0].index})
 		if problem:
 			break
@@ -183,11 +235,26 @@ func close() -> void:
 	closed = true
 
 
+## Ends the pause after the last event.
+func hurry() -> void:
+	_hurried = true
+
+
+func _pause(seconds: float) -> void:
+	var tree: SceneTree = Engine.get_main_loop()
+	var until := Time.get_ticks_msec() + int(seconds * 1000)
+	_hurried = false
+	await tree.process_frame
+	while Time.get_ticks_msec() < until and not _hurried and not closed:
+		await tree.process_frame
+
+
 ## Goes on until the player has to decide or the game is over.
 func run() -> void:
 	if running:
 		return
 	running = true
+	var since := Time.get_ticks_msec()
 	while not closed:
 		var next: int = engine.waiting_for()
 		if next < 0:
@@ -205,8 +272,11 @@ func run() -> void:
 			visible = ask({"type": "choose", "revision": state.revision, "option": option.index})
 			if problem:
 				break
-		if visible and settings.delay > 0:
-			await Engine.get_main_loop().create_timer(settings.delay).timeout
+		# Never a whole game between two pictures: everything it shows would start at once.
+		if visible or Time.get_ticks_msec() - since > LONGEST:
+			await _pause(settings.delay * (1 + hold) if visible else 0.0)
+			hold = 0
+			since = Time.get_ticks_msec()
 	running = false
 	if not closed:
 		changed.emit([])

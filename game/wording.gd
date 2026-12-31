@@ -48,6 +48,12 @@ static func button(game: TableGame, option: Dictionary) -> String:
 	return title(game.with_names(option.text))
 
 
+## Whether this ends a fight without having taken part in it. That should not happen by accident.
+static func gives_up(game: TableGame, option: Dictionary) -> bool:
+	return TableGame.choice_of(option) == "done" and TableGame.kind_of(game.state.decision) in ["declare_attackers", "declare_blockers"] \
+		and fighters(game.state.view) == 0
+
+
 static func question(game: TableGame) -> String:
 	var view: Dictionary = game.state.view
 	var decision: Dictionary = game.state.decision
@@ -58,9 +64,11 @@ static func question(game: TableGame) -> String:
 			var whose: String = "Your move." if view.active == view.viewer else "%s's turn." % game.state.names[view.active]
 			return whose + " Click or drag a glowing card to use it."
 		"declare_attackers":
+			if game.defenders().size() > 1:
+				return "Click your creatures to attack %s, or drag them onto somebody." % game.name_of(game.defender())
 			return "Click your creatures to attack."
 		"declare_blockers":
-			return "Click your creatures to block."
+			return "Click your creatures to block, or drag them onto an attacker."
 		"mulligan":
 			return "Keep this hand?"
 	return game.with_names(decision.question)

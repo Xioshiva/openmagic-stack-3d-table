@@ -1,0 +1,214 @@
+class_name TableInput
+extends Node
+## The mouse and the keyboard over the table: which card is under the mouse, what is clicked, and
+## what is dragged where. It asks the TableView what can be used, and knows no rules either.
+
+## How far the mouse moves before a click becomes a drag.
+const DRAG := 10.0
+
+var view: TableView
+## The card under the mouse, or chosen with the keyboard.
+var hovered: Card3D
+## A card from the hand that follows the mouse.
+var dragged: Card3D
+## A creature from which an arrow reaches to the mouse.
+var aiming: Card3D
+## Where the mouse is, also while it is over a button.
+var at := Vector2(-1, -1)
+
+var _pressed: Card3D
+var _press_at := Vector2.ZERO
+var _by_keys := false
+var _shown: Variant = null
+## What a spell was dropped on: it becomes its target, if that is allowed.
+var _dropped_on := {}
+
+
+func _init(for_view: TableView) -> void:
+	view = for_view
+
+
+func _ready() -> void:
+	view.game.changed.connect(func(_events: Array) -> void: _aim_again.call_deferred())
+
+
+# ---- What is under the mouse ----
+
+func _process(_delta: float) -> void:
+	if dragged and not _is_there(dragged):
+		dragged = null
+	if aiming and not _is_there(aiming):
+		aiming = null
+	if _by_keys:
+		if not _is_there(hovered):
+			_by_keys = false
+	elif dragged:
+		hovered = dragged
+	else:
+		# Cards move under a mouse that rests, and buttons lie over cards.
+		var free := get_viewport().gui_get_hovered_control() == null and Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).has_point(at)
+		var turning := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+		hovered = card_at(at) if free and not turning else null
+	_show_hovered()
+
+
+static func _is_there(card: Variant) -> bool:
+	return is_instance_valid(card) and not card.is_queued_for_deletion()
+
+
+## The big picture beside the table. Lists of cards show their own there.
+func _show_hovered() -> void:
+	var now: Variant = hovered.data if hovered and hovered.data else null
+	if is_same(now, _shown):
+		return
+	if now != null:
+		var where := view.rig.camera.unproject_position(hovered.global_position).x / get_viewport().get_visible_rect().size.x
+		view.hud.preview(now, where < 0.4 and not hovered.has_meta("hand"))
+	elif view.hud.previews(_shown):
+		view.hud.preview({})
+	_shown = now
+
+
+func card_at(point: Vector2, but: Card3D = null) -> Card3D:
+	return _hit(point, 2, but) as Card3D
+
+
+## The seat of the character at this point of the screen, or -1.
+func seat_at(point: Vector2) -> int:
+	var hit := _hit(point, TableCharacter.LAYER, null)
+	return view.people.find(hit.get_parent()) if hit else -1
+
+
+func _hit(point: Vector2, layer: int, but: Card3D) -> Node:
+	var camera := view.rig.camera
+	var from := camera.project_ray_origin(point)
+	var query := PhysicsRayQueryParameters3D.create(from, from + camera.project_ray_normal(point) * 10, layer)
+	query.collide_with_areas = true
+	query.collide_with_bodies = false
+	if but:
+		query.exclude = [but.get_rid()]
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.collider if hit else null
+
+
+## What something dropped here is aimed at: {"object": id}, {"player": seat} or nothing.
+func target_at(point: Vector2, but: Card3D) -> Dictionary:
+	var seat := view.hud.seat_at(point)
+	if seat < 0:
+		var card := card_at(point, but)
+		if card and card.id >= 0 and not card.has_meta("hand"):
+			return {"object": card.id}
+		seat = seat_at(point)
+	return {"player": seat} if seat >= 0 else {}
+
+
+# ---- Events ----
+
+## Sees every movement, also over buttons.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		at = event.position
+	if event is InputEventMouseMotion:
+		_by_keys = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_MOUSE_EXIT:
+		at = Vector2(-1, -1)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		if _is_there(_pressed) and not dragged and not aiming and at.distance_to(_press_at) > DRAG and view.can_use(_pressed.id):
+			if _pressed.has_meta("hand"):
+				dragged = _pressed
+				dragged.quick = true
+			elif view.aims(_pressed.id):
+				aiming = _pressed
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			view.hud.close_menu()
+			_pressed = card_at(at)
+			_press_at = at
+			if not _pressed and seat_at(at) >= 0:
+				view.pick_player(seat_at(at))
+			elif not _pressed:
+				view.game.hurry()
+		else:
+			_release()
+	elif event.is_action_pressed("table_main"):
+		if view.game.running:
+			view.game.hurry()
+		else:
+			view.hud.press_main()
+	elif event.is_action_pressed("table_back"):
+		view.hud.close_menu()
+	elif event.is_action_pressed("table_next"):
+		_step(1)
+	elif event.is_action_pressed("table_previous"):
+		_step(-1)
+	elif event.is_action_pressed("table_use"):
+		if _by_keys and _is_there(hovered):
+			_click(hovered)
+		else:
+			view.hud.press_main()
+	elif event.is_action_pressed("view_home"):
+		view.rig.go_home()
+	elif event.is_action_pressed("view_above"):
+		view.rig.go_above()
+	else:
+		for i in range(1, view.people.size()):
+			if event.is_action_pressed("view_seat_%d" % i):
+				view.rig.go_to_seat(view.turn_of(posmod(view.game.seat + i, view.people.size())))
+
+
+## A letting go of the mouse is a click, a card that is played, or an arrow that found its target.
+func _release() -> void:
+	var card := _pressed
+	var played := dragged
+	var aimed := aiming
+	_pressed = null
+	dragged = null
+	aiming = null
+	if not _is_there(card):
+		return
+	if aimed:
+		view.aim(aimed.id, target_at(at, aimed))
+	elif not played:
+		_click(card)
+	elif at.y < get_viewport().get_visible_rect().size.y * 0.74:
+		_dropped_on = target_at(at, played)
+		view.pick(card.id)
+
+
+func _click(card: Card3D) -> void:
+	if view.can_use(card.id):
+		view.pick(card.id)
+	else:
+		view.look_at_card(card.id)
+
+
+## After a spell was dropped on something: chooses that as the target, once the engine asks.
+func _aim_again() -> void:
+	if _dropped_on.is_empty() or not view.game.my_turn_to_choose():
+		return
+	var kind := TableGame.kind_of(view.game.state.decision)
+	if kind == "choose_target":
+		var target := _dropped_on
+		_dropped_on = {}
+		for o: Dictionary in view.game.state.decision.options:
+			if TableGame.aim_of(o) == target:
+				view.game.choose(o)
+				return
+	elif kind == "priority":
+		_dropped_on = {}
+
+
+## Goes on to the next card that can be used, for playing without a mouse.
+func _step(by: int) -> void:
+	var cards := view.usable_cards()
+	if cards.is_empty():
+		return
+	var now := cards.find(hovered) if _by_keys else -1 if by > 0 else 0
+	hovered = cards[posmod(now + by, cards.size())]
+	_by_keys = true

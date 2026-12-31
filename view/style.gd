@@ -63,6 +63,12 @@ static func label(text: String, font_size := 16, color := CREAM, bold := false) 
 	return out
 
 
+## Shows that this button is the one that was chosen.
+static func mark(b: Button, color: Color) -> void:
+	b.add_theme_stylebox_override("normal", box(color.darkened(0.45), 8, color.lightened(0.2), 10))
+	b.add_theme_stylebox_override("hover", box(color.darkened(0.35), 8, color.lightened(0.3), 10))
+
+
 static func button(text: String, pressed: Callable, main := false) -> Button:
 	var out := Button.new()
 	out.text = text

@@ -4,6 +4,10 @@ extends Node3D
 ## the middle one to move, the wheel to go closer. W A S D also move, Q and E turn.
 
 const FOV := 42.0
+## The table fits into a window of this shape. A narrower one shows more above and below it instead.
+const WIDE := 16.0 / 9
+## How far the view moves aside so that the question in the corner does not lie on our own cards.
+const ASIDE := 0.16
 
 var camera := Camera3D.new()
 ## The mouse is free for the camera only while this is on.
@@ -13,6 +17,8 @@ var _target := Vector3(0, Look.TABLE_HEIGHT, 0)
 var _turn := 0.0
 var _height := 0.8
 var _distance := 2.0
+var _fov := FOV
+var _at_home := false
 var _shaken := 0.0
 var _time := 0.0
 # Where the camera glides to.
@@ -28,11 +34,12 @@ func _init() -> void:
 
 ## Goes to a view: around `target`, turned by `turn`, looking down by `height` (both in radians).
 func go(target: Vector3, turn: float, height: float, distance: float, at_once := false, fov := FOV) -> void:
+	_at_home = false
 	# The short way around.
 	turn = _turn + wrapf(turn - _turn, -PI, PI)
 	_to = {"target": target, "turn": turn, "height": height, "distance": distance, "fov": fov}
 	if at_once:
-		camera.fov = fov
+		_fov = fov
 		_target = target
 		_turn = turn
 		_height = height
@@ -42,7 +49,17 @@ func go(target: Vector3, turn: float, height: float, distance: float, at_once :=
 
 ## The usual view, from one's own seat.
 func go_home(at_once := false) -> void:
-	go(Vector3(0, Look.TABLE_HEIGHT + 0.1, 0.07), 0, 0.65, 2.55, at_once)
+	go(Vector3(_aside(), Look.TABLE_HEIGHT + 0.1, 0.07), 0, 0.65, 2.55, at_once)
+	_at_home = true
+
+
+func _shape() -> float:
+	return get_viewport().get_visible_rect().size.aspect() if is_inside_tree() else WIDE
+
+
+## Wide windows have room for the question beside the table, high ones below it.
+func _aside() -> float:
+	return ASIDE * smoothstep(1.3, 1.5, _shape()) * (1 - smoothstep(WIDE, 2.1, _shape()))
 
 
 ## Straight from above.
@@ -77,6 +94,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _move(by: Vector2) -> void:
+	_at_home = false
 	var around := Basis(Vector3.UP, _turn)
 	_to.target += around * Vector3(by.x, 0, by.y)
 	_to.target.x = clampf(_to.target.x, -1.4, 1.4)
@@ -89,12 +107,14 @@ func _process(delta: float) -> void:
 		if by:
 			_move(by * delta * _distance * 0.6)
 		_to.turn += (_held(KEY_E) - _held(KEY_Q)) * delta * 1.6
+	if _at_home:
+		_to.target.x = _aside()
 	var weight := 1 - exp(-7 * delta)
 	_target = _target.lerp(_to.target, weight)
 	_turn = lerpf(_turn, _to.turn, weight)
 	_height = lerpf(_height, _to.height, weight)
 	_distance = lerpf(_distance, _to.distance, weight)
-	camera.fov = lerpf(camera.fov, _to.fov, weight)
+	_fov = lerpf(_fov, _to.fov, weight)
 	_shaken = move_toward(_shaken, 0, delta * 1.7)
 	_time += delta
 	_place()
@@ -105,6 +125,7 @@ static func _held(key: Key) -> float:
 
 
 func _place() -> void:
+	camera.fov = rad_to_deg(2 * atan(tan(deg_to_rad(_fov) / 2) * maxf(1, WIDE / _shape())))
 	var around := Basis(Vector3.UP, _turn) * Basis(Vector3.RIGHT, -_height)
 	var by := _shaken * _shaken
 	var turned := around * Basis.from_euler(Vector3(sin(_time * 41), sin(_time * 53), sin(_time * 37)) * Vector3(0.006, 0.005, 0.01) * by)

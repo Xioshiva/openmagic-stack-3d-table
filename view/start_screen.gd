@@ -54,7 +54,8 @@ func _fill() -> void:
 	wish.who = clampi(wish.who, 0, who.size() - 1)
 	for i in who.size():
 		var b := Style.button(who[i].name, func() -> void: _change("who", i))
-		_mark(b, i == wish.who, who[i].color)
+		if i == wish.who:
+			Style.mark(b, who[i].color)
 		people.add_child(b)
 	column.add_child(people)
 	var called := LineEdit.new()
@@ -69,7 +70,8 @@ func _fill() -> void:
 	for i in range(1, mini(4, maxi(who.size(), 2))):
 		var b := Style.button(str(i), func() -> void: _change("opponents", i))
 		b.custom_minimum_size.x = 54
-		_mark(b, i == wish.opponents, Style.GOLD)
+		if i == wish.opponents:
+			Style.mark(b, Style.GOLD)
 		count.add_child(b)
 	column.add_child(count)
 
@@ -208,9 +210,3 @@ func _row(text: String, what: Control) -> HBoxContainer:
 	out.add_child(words)
 	out.add_child(what)
 	return out
-
-
-func _mark(b: Button, on: bool, color: Color) -> void:
-	if on:
-		b.add_theme_stylebox_override("normal", Style.box(color.darkened(0.45), 8, color.lightened(0.2), 10))
-		b.add_theme_stylebox_override("hover", Style.box(color.darkened(0.35), 8, color.lightened(0.3), 10))

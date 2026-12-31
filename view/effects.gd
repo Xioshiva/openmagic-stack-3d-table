@@ -3,8 +3,13 @@ extends Node3D
 ## Short things to see when something happens: numbers that rise, sparks, a puff of dust.
 ## Also the slow ones that belong to a room: embers over a fire and dust in the light.
 
+## How many short effects there may be at once. A fast game would pile them up otherwise.
+const MOST := 10
+
 ## Off: only the numbers, which tell what happened.
 var strong := true
+
+var _bursts := 0
 
 static var _speck: QuadMesh
 static var _dot: GradientTexture2D
@@ -26,7 +31,10 @@ func number(text: String, color: Color, at: Vector3, size := 1.0) -> void:
 	label.outline_render_priority = 5
 	label.shaded = false
 	# Beside the numbers that are still there, not on top of them.
-	var beside := get_children().filter(func(n: Node) -> bool: return n is Label3D and n.get_meta("at").distance_to(at) < 0.1).size()
+	var others := get_children().filter(func(n: Node) -> bool: return n is Label3D and not n.is_queued_for_deletion())
+	var beside := others.filter(func(n: Node) -> bool: return n.get_meta("at").distance_to(at) < 0.1).size() % 4
+	if others.size() >= MOST * 2:
+		others[0].queue_free()
 	label.set_meta("at", at)
 	label.position = at + Vector3(0.1 * size * beside, 0.05, 0)
 	label.scale = Vector3.ONE * 0.3
@@ -41,7 +49,7 @@ func number(text: String, color: Color, at: Vector3, size := 1.0) -> void:
 
 ## Glowing sparks that fly apart.
 func sparks(at: Vector3, color: Color, count := 18, speed := 0.55, size := 0.012) -> void:
-	if not strong:
+	if not strong or _bursts >= MOST:
 		return
 	var how := ParticleProcessMaterial.new()
 	how.direction = Vector3.UP
@@ -60,7 +68,7 @@ func sparks(at: Vector3, color: Color, count := 18, speed := 0.55, size := 0.012
 
 ## Dust from the cloth, around something that landed on it.
 func puff(at: Vector3, wide := 0.08) -> void:
-	if not strong:
+	if not strong or _bursts >= MOST:
 		return
 	var how := ParticleProcessMaterial.new()
 	how.direction = Vector3.UP
@@ -89,7 +97,10 @@ func _once(at: Vector3, how: ParticleProcessMaterial, paint: Material, count: in
 	out.visibility_aabb = AABB(Vector3.ONE * -0.8, Vector3.ONE * 1.6)
 	add_child(out)
 	out.emitting = true
-	out.finished.connect(out.queue_free)
+	_bursts += 1
+	out.finished.connect(func() -> void:
+		_bursts -= 1
+		out.queue_free())
 
 
 ## Embers that rise from a fire, for as long as it burns.

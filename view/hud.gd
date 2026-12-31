@@ -8,6 +8,7 @@ signal card_picked(id: int)
 signal player_picked(seat: int)
 signal pile_wanted(seat: int, which: String)
 signal attack_all
+signal concede_wanted
 signal take_back
 signal skip_to(step: String)
 signal settings_changed
@@ -22,6 +23,8 @@ const PHASE_OF := {"first_strike_damage": "combat_damage", "end_combat": "combat
 const MANA := ["W", "U", "B", "R", "G", "C"]
 ## From this many choices on, there is a box to search in.
 const MANY := 12
+## How many lines of the log are always there to read.
+const LAST_LINES := 3
 
 var faces: CardFaces
 var colors: Array[Color] = []
@@ -40,12 +43,21 @@ var _preview_key := ""
 var _log := RichTextLabel.new()
 var _log_box := PanelContainer.new()
 var _log_lines := 0
+var _last_lines := Label.new()
+var _showcase := VBoxContainer.new()
+var _showcase_card := TextureRect.new()
+var _showcase_text: Label
+var _showcase_shows := {}
+var _showcase_until := 0
+var _showcase_on := false
+var _preview_right := false
+var _nudge: Tween
+var _over := false
 var _menu: PanelContainer
 var _tray: PanelContainer
 ## What the tray shows for the current question: title, cards, and which can be chosen.
 var _tray_shows: Array = []
 var _plates: Array[PanelContainer] = []
-var _targets := {}
 var _shown_card := {}
 
 
@@ -84,12 +96,12 @@ func _ready() -> void:
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	_prompt.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_prompt.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_prompt.custom_minimum_size.x = 330
+	_prompt.custom_minimum_size.x = TableLayout.QUESTION - 22
 	var inside := VBoxContainer.new()
 	inside.add_theme_constant_override("separation", 10)
 	_question = Style.label("", 17)
 	_question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_question.custom_minimum_size.x = 300
+	_question.custom_minimum_size.x = TableLayout.QUESTION - 52
 	inside.add_child(_question)
 	_buttons.alignment = FlowContainer.ALIGNMENT_END
 	_buttons.add_theme_constant_override("h_separation", 8)
@@ -98,9 +110,6 @@ func _ready() -> void:
 	_prompt.add_child(inside)
 	_root.add_child(_prompt)
 
-	_preview_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	_preview_box.offset_left += 118
-	_preview_box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_preview_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_preview.custom_minimum_size = Vector2(286, 400)
 	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -114,8 +123,39 @@ func _ready() -> void:
 	_preview_text.custom_minimum_size.x = 258
 	text_panel.add_child(_preview_text)
 	_preview_box.add_child(text_panel)
+	_put_preview(false)
 	_preview_box.hide()
 	_root.add_child(_preview_box)
+
+	# The last thing that happened, always. The whole log opens with its button.
+	_last_lines.position = Vector2(16, 12)
+	_last_lines.add_theme_font_size_override("font_size", 14)
+	_last_lines.add_theme_constant_override("outline_size", 5)
+	_last_lines.add_theme_color_override("font_outline_color", Color(Style.NIGHT, 0.9))
+	_last_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_last_lines)
+
+	# What an opponent does, large enough to read.
+	_showcase.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	_showcase.offset_top += 48
+	_showcase.offset_bottom += 48
+	_showcase.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_showcase.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_showcase_card.custom_minimum_size = Vector2(257, 360)
+	_showcase_card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_showcase_card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_showcase_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_showcase.add_child(_showcase_card)
+	var caption := PanelContainer.new()
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_showcase_text = Style.label("", 16)
+	_showcase_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_showcase_text.custom_minimum_size.x = 229
+	_showcase_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.add_child(_showcase_text)
+	_showcase.add_child(caption)
+	_showcase.hide()
+	_root.add_child(_showcase)
 
 	var corner := VBoxContainer.new()
 	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
@@ -136,7 +176,9 @@ func _ready() -> void:
 	corner.add_child(_log_box)
 	_root.add_child(corner)
 	if faces:
-		faces.changed.connect(func(_key: String) -> void: _refresh_preview())
+		faces.changed.connect(func(_key: String) -> void:
+			_refresh_preview()
+			_refresh_showcase())
 
 
 func _make_small(b: Button) -> void:
@@ -167,6 +209,8 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	for i in range(_log_lines, game.log.size()):
 		_log.append_text(game.log[i] + "\n")
 	_log_lines = game.log.size()
+	_last_lines.text = "\n".join(PackedStringArray(game.log.slice(-LAST_LINES)))
+	_over = view.result != null
 	if loose:
 		var usable := {}
 		if mine:
@@ -192,6 +236,10 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 		_question.text = "You win!" if won else "%s wins." % game.state.names[view.result.won] if view.result is Dictionary else "The game is a draw."
 		_add_button("Back to the start", func() -> void: leave_wanted.emit(), true)
 		return
+	if view.players[game.seat].lost and not game.is_bot(game.seat):
+		_question.text = "You are out. The others play on."
+		_add_button("Leave the game", func() -> void: leave_wanted.emit(), true)
+		return
 	if game.problem:
 		_question.text = game.problem
 	elif not game.my_turn_to_choose():
@@ -200,8 +248,17 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 		return
 	else:
 		_question.text = Wording.question(game)
+	var whom := game.defenders()
+	if whom.size() > 1:
+		# Whoever is chosen here is attacked by a click on a creature.
+		for target: Dictionary in whom:
+			if target.has("player"):
+				var seat: int = target.player
+				var b := _add_button(game.state.names[seat], func() -> void: player_picked.emit(seat))
+				if target == game.defender():
+					Style.mark(b, colors[seat])
 	if game.attacks().size() > 1:
-		_add_button("Attack with all", func() -> void: attack_all.emit())
+		_add_button("Attack with all" if whom.size() == 1 else "All attack %s" % game.name_of(game.defender()), func() -> void: attack_all.emit())
 	if game.state.can_take_back:
 		_add_button("Take back", func() -> void: take_back.emit())
 	for seat: int in by_player:
@@ -213,26 +270,32 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 	for i in plain.size():
 		var o: Dictionary = plain[i]
 		var last := TableGame.choice_of(o) in ["pass", "done", "keep", "auto_pay", "yes"]
-		_add_button(Wording.button(game, o), func() -> void: chosen.emit(o), last and not _main)
+		_add_button(Wording.button(game, o), func() -> void: chosen.emit(o), last and not _main and not Wording.gives_up(game, o))
 
 
-func _add_button(text: String, pressed: Callable, main := false) -> void:
+func _add_button(text: String, pressed: Callable, main := false) -> Button:
 	var b := Style.button(text, pressed, main)
 	_buttons.add_child(b)
 	if main:
 		_main = b
+	return b
 
 
-## The space bar presses the main button.
+## The space bar presses the main button. Where there is none, the player has to choose.
 func press_main() -> void:
 	if _main and is_instance_valid(_main) and not _main.is_queued_for_deletion():
 		_main.pressed.emit()
+	else:
+		if _nudge:
+			_nudge.kill()
+		_nudge = create_tween()
+		_prompt.modulate = Color(1.6, 1.4, 1.0)
+		_nudge.tween_property(_prompt, "modulate", Color.WHITE, 0.5)
 
 
 # ---- Names and life ----
 
 func _show_plates(game: TableGame, by_player: Dictionary) -> void:
-	_targets = by_player
 	var view: Dictionary = game.state.view
 	while _plates.size() < view.players.size():
 		var plate := PanelContainer.new()
@@ -248,16 +311,17 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 		plate.add_child(line)
 		plate.mouse_filter = Control.MOUSE_FILTER_STOP
 		plate.gui_input.connect(func(e: InputEvent) -> void:
-			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _targets.has(seat):
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				player_picked.emit(seat))
 		_root.add_child(plate)
 		_root.move_child(plate, 0)
 		_plates.append(plate)
 	for p: Dictionary in view.players:
 		var plate := _plates[p.id]
-		var edge := Style.GOLD if by_player.has(p.id) else colors[p.id] if view.active == p.id else colors[p.id].darkened(0.55)
+		var marked := by_player.has(p.id) or game.defender() == {"player": p.id}
+		var edge := Style.GOLD if marked else colors[p.id] if view.active == p.id else colors[p.id].darkened(0.55)
 		var box := Style.box(Style.PANEL, 10, edge, 8)
-		box.set_border_width_all(3 if by_player.has(p.id) else 2)
+		box.set_border_width_all(3 if marked else 2)
 		plate.add_theme_stylebox_override("panel", box)
 		var line := plate.get_child(0)
 		(line.get_child(0).get_child(1) as Label).text = "out" if p.lost else "♥ %d" % p.life
@@ -267,6 +331,12 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 		for kind: String in p.get("counters", {}):
 			if kind != "poison":
 				facts.append("%s %d" % [kind, p.counters[kind]])
+		var hardest := 0
+		for other: Dictionary in view.players:
+			for c: Dictionary in other.commanders:
+				hardest = maxi(hardest, c.damage[p.id])
+		if hardest:
+			facts.append("commander damage %d" % hardest)
 		var mana := ""
 		for i in mini(p.mana.size(), MANA.size()):
 			mana += MANA[i].repeat(p.mana[i])
@@ -292,14 +362,73 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 		at = at.clamp(Vector2(8, 8), screen - plate.size - Vector2(8, 120))
 		if at.x + plate.size.x > screen.x - 150:
 			at.y = maxf(at.y, 60)  # below the buttons in the corner
+		if at.x < _last_lines.position.x + _last_lines.size.x + 8:
+			at.y = maxf(at.y, _last_lines.position.y + _last_lines.size.y + 6)
 		plate.position = at
+
+
+## The seat whose name is at this point of the screen, or -1.
+func seat_at(point: Vector2) -> int:
+	for seat in _plates.size():
+		if _plates[seat].visible and _plates[seat].get_global_rect().has_point(point):
+			return seat
+	return -1
+
+
+# ---- What somebody else does ----
+
+## Shows a spell or ability large for a while, with words about it.
+func showcase(card: Dictionary, text: String, seconds: float) -> void:
+	_showcase_shows = card
+	_showcase_text.text = text
+	_showcase_until = Time.get_ticks_msec() + int(seconds * 1000)
+	_refresh_showcase()
+	_showcase.pivot_offset = Vector2(_showcase.size.x, 0)
+	_showcase.modulate.a = 1.0
+	_showcase.scale = Vector2.ONE * 0.9
+	create_tween().tween_property(_showcase, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_showcase_on = true
+
+
+func _refresh_showcase() -> void:
+	if _showcase_shows:
+		_showcase_card.texture = faces.picture(_showcase_shows)
+
+
+## `stays` while the player may still answer it.
+func fade_showcase(stays: bool, delta: float) -> void:
+	if _showcase_on and not stays and Time.get_ticks_msec() > _showcase_until:
+		_showcase.modulate.a = move_toward(_showcase.modulate.a, 0, delta * 5)
+		_showcase_on = _showcase.modulate.a > 0
+	# A card that the player looks at takes its place.
+	_showcase.visible = _showcase_on and not (_preview_right and _preview_box.visible)
 
 
 # ---- A big view of one card ----
 
-func preview(card: Dictionary) -> void:
+## `on_right` for a card at the left, so that its picture does not cover it.
+func preview(card: Dictionary, on_right := false) -> void:
 	_shown_card = card
+	if card and on_right != _preview_right:
+		_put_preview(on_right)
 	_refresh_preview()
+
+
+func _put_preview(on_right: bool) -> void:
+	_preview_right = on_right
+	_preview_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN if on_right else Control.GROW_DIRECTION_END
+	_preview_box.grow_vertical = Control.GROW_DIRECTION_END if on_right else Control.GROW_DIRECTION_BOTH
+	_preview_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT if on_right else Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	if on_right:
+		_preview_box.offset_top += 48
+		_preview_box.offset_bottom += 48
+	else:
+		_preview_box.offset_left += 118
+		_preview_box.offset_right += 118
+
+
+func previews(card: Variant) -> bool:
+	return is_same(card, _shown_card)
 
 
 func _refresh_preview() -> void:
@@ -447,6 +576,7 @@ var game_settings := {}
 
 func _open_options() -> void:
 	close_menu()
+	_log_box.hide()
 	_menu = _panel()
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
@@ -463,10 +593,11 @@ func _open_options() -> void:
 	pay.button_pressed = game_settings.auto_pay
 	pay.toggled.connect(func(on: bool) -> void: _set_option("auto_pay", on))
 	column.add_child(pay)
-	_add_slider(column, "Pace", 1.5, 1.5 - game_settings.delay, func(v: float) -> void: _set_option("delay", 1.5 - v))
+	# Slow to quick. Even the quickest leaves a moment for each thing that happens.
+	_add_slider(column, "Pace", 1.45, 1.5 - game_settings.delay, func(v: float) -> void: _set_option("delay", 1.5 - v))
 	_add_slider(column, "Sounds of the game", 1.0, game_settings.sound, func(v: float) -> void: _set_option("sound", v))
 	_add_slider(column, "Sounds of the room", 1.0, game_settings.room, func(v: float) -> void: _set_option("room", v))
-	for one: Array in [["effects", "Blows, sparks and a shaking view"], ["fine", "Fine graphics, for a strong computer"]]:
+	for one: Array in [["facing", "Everyone's cards face me"], ["effects", "Blows, sparks and a shaking view"], ["fine", "Fine graphics, for a strong computer"], ["calm", "At most 60 pictures a second"], ["full", "Full screen"]]:
 		var box := CheckBox.new()
 		box.text = one[1]
 		box.button_pressed = game_settings[one[0]]
@@ -474,11 +605,27 @@ func _open_options() -> void:
 		column.add_child(box)
 	column.add_child(Style.label("Right mouse button: turn the view. Wheel: closer.\nMiddle button or W A S D: move.\n1: my seat, 2: from above, 3 to 5: the others.\nSpace: the main button.", 13, Style.CREAM))
 	column.add_child(Style.button("Save a record of this game", func() -> void: save_wanted.emit()))
-	column.add_child(Style.button("Leave the game", func() -> void: leave_wanted.emit()))
+	if not _over:
+		column.add_child(_careful_button("Give up this game", "Really give up?", func() -> void:
+			close_menu()
+			concede_wanted.emit()))
+	column.add_child(_careful_button("Leave the game", "Leave and lose it?", func() -> void: leave_wanted.emit()))
 	_menu.add_child(column)
 	_root.add_child(_menu)
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	_menu.position.y = 60
+
+
+## A button for what cannot be undone: it asks once more.
+func _careful_button(text: String, sure: String, pressed: Callable) -> Button:
+	var out := Style.button(text, func() -> void: pass)
+	out.pressed.connect(func() -> void:
+		if out.text == sure or _over:
+			pressed.call()
+		else:
+			out.text = sure)
+	out.mouse_exited.connect(func() -> void: out.text = text)
+	return out
 
 
 func _add_slider(column: Control, title: String, most: float, value: float, changed: Callable) -> void:
