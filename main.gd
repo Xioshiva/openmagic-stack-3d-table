@@ -27,6 +27,8 @@ var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, 
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
+## Round pictures of them, in the same order.
+var _portraits: Array[Texture2D] = []
 var _board: Board  # null if the look has a table of its own kind
 var _curtain := Curtain.new()
 var _dice: Dice
@@ -49,6 +51,7 @@ var _chosen := -1
 
 func _ready() -> void:
 	Style.theme()  # with the signs for mana
+	add_child(Polish.new())
 	add_child(_curtain)
 	_curtain.close("Setting the table…")
 	_read_settings()
@@ -99,6 +102,7 @@ func build_room(with_look: Look) -> void:
 	if _world:
 		_world.queue_free()
 	_cast.clear()
+	_portraits.clear()
 	_chosen = -1
 	if _faces and look != with_look:
 		_faces.queue_free()
@@ -122,7 +126,9 @@ func build_room(with_look: Look) -> void:
 	for i in many:
 		_curtain.show_done(lerpf(0.4, 1.0, float(i) / many))
 		await get_tree().process_frame
-		person(i)
+		var one := person(i)
+		one.global_transform = TableLayout.side(TableLayout.TURNS[4][i])
+		_portraits.append(look.portrait(i))
 	_curtain.show_done(1)
 	_dice = Dice.new()
 	_dice.camera = rig.camera
@@ -176,6 +182,7 @@ func show_start() -> void:
 	start.engine = engine
 	start.looks = looks
 	start.look = look
+	start.portraits = _portraits
 	start.faces_of = faces_of
 	start.options = _settings
 	start.wish.merge(_wish, true)
@@ -309,6 +316,7 @@ func play(wish: Dictionary, short := false) -> void:
 	hud.game_settings = _settings
 	for at in sitting:
 		hud.colors.append(look.characters()[at].color)
+		hud.portraits.append(_portraits[at] if at < _portraits.size() else null)
 	add_child(hud)
 	hud.offer_stops(game)
 	view = TableView.new(game, look, rig, hud, _faces, _sounds, people)

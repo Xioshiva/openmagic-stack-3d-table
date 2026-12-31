@@ -5,13 +5,14 @@ extends VBoxContainer
 signal changed
 
 var values: Dictionary
+## When the game asks.
+var stops := OptionButton.new()
 
 
 func _init(of: Dictionary) -> void:
 	values = of
 	add_theme_constant_override("separation", 7)
 	add_child(Style.label("Ask me", 14, Style.MINT))
-	var stops := OptionButton.new()
 	stops.focus_mode = Control.FOCUS_NONE
 	var kinds := ["useful", "possible", "always"]
 	for text: String in ["at useful moments", "whenever I can do something", "at every step"]:

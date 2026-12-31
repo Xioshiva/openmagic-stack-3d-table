@@ -14,6 +14,7 @@ const WIDEST := 0.6
 
 func _ready() -> void:
 	(%Close as Button).pressed.connect(close_wanted.emit)
+	Style.sign(%Close, "close")
 
 
 ## The cards in `usable` can be clicked. `stays` for a list that belongs to the current question.
@@ -36,7 +37,7 @@ func _card(card: Dictionary, can: bool, faces: CardFaces) -> Button:
 	var out := Button.new()
 	out.custom_minimum_size = CARD
 	out.focus_mode = Control.FOCUS_NONE
-	out.add_theme_stylebox_override("normal", Style.box(Color("0e181e"), 8, Style.GOLD if can else Color("2f4a54"), 5))
+	out.theme_type_variation = &"CardButtonOn" if can else &"CardButton"
 	var face := Style.card_picture(Vector2.ZERO)
 	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
 	out.add_child(face)

@@ -32,6 +32,7 @@ func _run() -> void:
 	_test_hand()
 	_test_choices()
 	await _test_stops()
+	_test_interface()
 	_test_sickness()
 	_test_signs()
 	_test_saves()
@@ -299,6 +300,38 @@ func _test_stops() -> void:
 	marks.full_control.button_pressed = false
 	_check(not game.full_control, "a click switches it off")
 	hud.free()
+
+
+## Names show hand and library only to whoever asks, and everybody has a portrait.
+func _test_interface() -> void:
+	var plate: NamePlate = load("res://view/name_plate.tscn").instantiate()
+	root.add_child(plate)
+	plate.belongs_to("Ann", Color.CORAL)
+	var ann := {"lost": false, "life": 22, "hand_size": 5, "library_size": 50, "poison": 0, "mana": []}
+	plate.show_player(ann, 0, false, false)
+	var small := plate.get_combined_minimum_size()
+	_check(not plate.get_node("%Cards").visible and not plate.get_node("%Facts").visible, "a name shows only the life")
+	plate.show_cards(true)
+	_check(plate.get_node("%Cards").visible and plate.get_node("%Cards").text == "hand 5   library 50", "pointing at a player shows hand and library")
+	plate.show_cards(false)
+	_check(plate.get_combined_minimum_size() == small, "and afterwards the name is as small as before")
+	ann.poison = 3
+	plate.show_player(ann, 0, false, false)
+	_check(plate.get_node("%Facts").visible and plate.get_node("%Facts").text == "poison 3", "what can end the game is always there")
+	plate.free()
+
+	for face: Image in [null, Image.create_empty(40, 40, false, Image.FORMAT_RGB8)]:
+		var photo := Portraits.framed(face, Color.CORAL).get_image()
+		_check(photo.get_width() == Portraits.SIZE and photo.get_pixel(1, 1).a < 0.05 and photo.get_pixel(Portraits.SIZE / 2, Portraits.SIZE / 2).a > 0.95, "a portrait is round, %s" % ("with a face" if face else "without one"))
+
+	var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()
+	root.add_child(menu)
+	menu.open({"stops": "useful", "auto_pay": true, "face_me": false, "delay": 0.5, "sound": 0.5, "room": 0.5, "music": 0.5, "effects": true, "quality": "high", "calm": true, "full": false}, false)
+	menu.always_asks(true)
+	_check(menu._list.stops.disabled, "with full control there is nothing to choose about when to ask")
+	menu.always_asks(false)
+	_check(not menu._list.stops.disabled, "without it there is")
+	menu.free()
 
 
 func _test_sickness() -> void:

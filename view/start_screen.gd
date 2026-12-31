@@ -21,6 +21,8 @@ const BOTS := {"rules": "play well", "random": "play anything they can"}
 var engine: RefCounted
 var looks: Array[Look] = []
 var look: Look
+## Round pictures of the look's characters, or nothing, see Portraits.
+var portraits: Array[Texture2D] = []
 ## For the pictures of a deck: func(pack: CardPack3D) -> CardFaces. The engine then has its cards.
 var faces_of: Callable
 var options := {}
@@ -46,7 +48,15 @@ func _ready() -> void:
 	_saved = Saves.list()
 	var who := look.characters()
 	for i in who.size():
-		%Who.add_child(_one_of(who[i].name, "who", i))
+		var b := _one_of(who[i].name, "who", i)
+		if i < portraits.size() and portraits[i]:
+			b.icon = portraits[i]
+			b.theme_type_variation = &"PortraitButton"
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+			b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			b.custom_minimum_size.x = 94
+		%Who.add_child(b)
 	for i in range(1, mini(4, maxi(who.size(), 2))):
 		var b := _one_of(str(i), "opponents", i)
 		b.custom_minimum_size.x = 54
@@ -56,6 +66,8 @@ func _ready() -> void:
 	_offer(%Room, looks.map(func(l: Look) -> String: return l.name))
 	(%Room as OptionButton).select(looks.find(look))
 	%RoomRow.visible = looks.size() > 1
+	for one: Array in [[%GoOn, "play"], [%SavedGames, "saved"], [%Options, "options"], [%Quit, "leave"], [%SideClose, "close"]]:
+		Style.sign(one[0], one[1])
 
 	(%GoOn as Button).pressed.connect(func() -> void: resumed.emit(_last()))
 	(%YourName as LineEdit).text_changed.connect(func(text: String) -> void: wish.name = text)
@@ -116,6 +128,7 @@ func _fill() -> void:
 	if not wish.bot in _bots:
 		wish.bot = _bots[0]
 	(%More as Button).text = "Fewer choices" if wish.more else "More choices"
+	Style.sign(%More, "less" if wish.more else "more")
 	%MoreLines.visible = wish.more
 	_offer(%Rules, _formats.map(func(f: Dictionary) -> String: return f.name))
 	(%Rules as OptionButton).select(ids.find(wish.format))
@@ -144,6 +157,8 @@ func _one_of(text: String, key: String, value: Variant) -> Button:
 
 func _offer(list: OptionButton, names: Array, chosen: Variant = null) -> void:
 	list.clear()
+	# Long names are cut there. They must not make the whole panel wider.
+	list.fit_to_longest_item = false
 	for text: String in names:
 		list.add_item(text)
 	if chosen != null:
@@ -203,6 +218,7 @@ func _open_side(title: String, what: Control, from: Button) -> void:
 	_side.set_meta("from", from)
 	_side.show()
 	_side.reset_size()
+	Polish.appear(_side)
 	Style.let_focus(what)
 	(%SideClose as Button).grab_focus(true)
 
@@ -241,6 +257,7 @@ func _show_saved() -> void:
 		row.add_child(open)
 		var delete := Button.new()
 		delete.text = "Delete"
+		Style.sign(delete, "close", 16)
 		Style.ask_again(delete, "Sure?", func() -> void:
 			Saves.remove(one.name)
 			_saved.erase(one)

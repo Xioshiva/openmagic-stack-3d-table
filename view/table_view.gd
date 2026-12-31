@@ -543,6 +543,11 @@ func _band_or_one(id: int) -> Array:
 	return band if band else [id]
 
 
+## Whose library this is, or -1 for any other card.
+func seat_of_library(card: Card3D) -> int:
+	return _libraries.find(card)
+
+
 ## Cards that can be chosen but do not lie on the table, for example while searching a library.
 func _loose_cards() -> Array:
 	var view: Dictionary = game.state.view

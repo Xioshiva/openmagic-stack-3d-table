@@ -60,12 +60,16 @@ layout_mode = 2
 placeholder_text = "Your name"
 max_length = 30
 
-[node name="CountTitle" type="Label" parent="Root/Panel/Scroll/Lines"]
+[node name="CountRow" type="HBoxContainer" parent="Root/Panel/Scroll/Lines"]
 layout_mode = 2
+
+[node name="CountTitle" type="Label" parent="Root/Panel/Scroll/Lines/CountRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"Heading"
 text = "How many opponents?"
 
-[node name="Count" type="HBoxContainer" parent="Root/Panel/Scroll/Lines"]
+[node name="Count" type="HBoxContainer" parent="Root/Panel/Scroll/Lines/CountRow"]
 unique_name_in_owner = true
 layout_mode = 2
 
