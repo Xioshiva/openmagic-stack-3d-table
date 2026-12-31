@@ -5,6 +5,9 @@ extends Node3D
 @export var hud_scene: PackedScene = preload("res://view/hud.tscn")
 @export var start_scene: PackedScene = preload("res://view/start_screen.tscn")
 
+## How far two who share a side of the table on the start screen sit from its middle.
+const BESIDE := 0.46
+
 ## Where settings are kept. Tests change it.
 var settings_file := "user://settings.cfg"
 ## Off for tests, which must not touch the player's settings.
@@ -198,10 +201,14 @@ func show_start() -> void:
 
 
 ## Whoever the player is sits where the camera looks, with those who will play at the sides.
-## The side of the camera stays empty: a chair there would hide the table.
+## The side of the camera stays empty: a chair there would hide the table. So with four players, two sit next
+## to each other.
 func _show_choice() -> void:
 	var sitting := start.sitting_now()
-	seat_people(sitting.slice(0, 3), [PI, -PI / 2, PI / 2], false)
+	seat_people(sitting, [PI, -PI / 2, PI / 2, PI], false)
+	if sitting.size() == 4 and sitting[0] != sitting[3]:
+		person(sitting[0]).translate_object_local(Vector3(BESIDE, 0, 0))
+		person(sitting[3]).translate_object_local(Vector3(-BESIDE, 0, 0))
 	var me: TableCharacter = _cast.get(sitting[0])
 	if me and _chosen != sitting[0]:
 		me.feel("happy", 1.4)
@@ -395,7 +402,7 @@ func _put_away() -> void:
 	view = null
 	hud = null
 	for one: TableCharacter in _cast.values():
-		one.feel("", 0)
+		one.go_free()
 
 
 func _process(delta: float) -> void:

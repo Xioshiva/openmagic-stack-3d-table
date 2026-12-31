@@ -22,6 +22,11 @@ var temper := {"pace": 1.0, "lively": 1.0, "tilt": 0.12, "eyes": 0.55, "snap": 1
 
 ## How many cards this one holds.
 var holding := 0
+## Whether it is this one's turn to think, and whether no game is going on.
+var busy := false
+var alone := true
+## What it does while it has nothing to do.
+var idle := Idle.new()
 ## From 0 to 1, how far one of the held cards is pulled up, for a better look at it. See `consider`.
 var lifted := 0.0
 ## Which one that is.
@@ -34,6 +39,8 @@ var _gesture := 0.0
 var _head: Node3D
 var _pupils: Array[Node3D] = []
 var _arm: Node3D
+var _other_arm: Node3D
+var _grip := 0.0
 
 
 ## Shows a feeling for a while: one of FEELINGS.
@@ -52,6 +59,14 @@ func consider(which: int, seconds := 1.2) -> void:
 	if lifted <= 0:
 		lifted_card = which
 		_lift_until = _time + seconds
+
+
+## The game is over, or left.
+func go_free() -> void:
+	feel("", 0)
+	holding = 0
+	busy = false
+	alone = true
 
 
 ## Where the name belongs, in the world.
@@ -88,6 +103,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	strength = move_toward(strength, 1.0 if _time < _feel_until else 0.0, delta * 4)
 	_gesture = move_toward(_gesture, 0.0, delta * 1.15)
+	idle.step(delta, temper, holding > 0, busy, _gesture <= 0 and lifted <= 0 and _time > _feel_until, alone)
 	lifted = move_toward(lifted, 1.0 if _time < _lift_until and holding > 0 else 0.0, delta * 3)
 	animate(delta)
 
@@ -99,13 +115,25 @@ func animate(delta: float) -> void:
 	var time: float = _time * temper.pace
 	var there := _head.get_parent_node_3d().to_local(looking_at) - _head.position
 	gaze.follow(Vector2(atan2(there.x, there.z), atan2(there.y, Vector2(there.x, there.z).length())), atan2(wide / 2, there.length()), temper, delta)
-	_head.rotation = Vector3(-gaze.head.y + (0.35 * strength if feeling == "sad" else 0.0), gaze.head.x, gaze.tilt)
+	_head.rotation = Vector3(-gaze.head.y + idle.nod + (0.35 * strength if feeling == "sad" else 0.0), gaze.head.x + idle.shake * 2, gaze.tilt + idle.tilt)
 	for pupil in _pupils:
 		pupil.rotation = Vector3(-gaze.eyes.y, gaze.eyes.x, 0) * 1.7
-		pupil.scale.y = lerpf(1.0, 0.08, gaze.closed)
+		pupil.scale.y = lerpf(1.0, 0.08, maxf(gaze.closed, idle.lids))
 	var jump := absf(sin(time * 9)) * 0.03 if feeling in ["happy", "surprised"] else -0.03 if feeling == "sad" else 0.0
 	_head.position.y = 0.95 + sin(time * 1.8) * 0.004 + jump * strength
-	_arm.position = Vector3(-0.2, 0.62 + 0.1 * sin(_gesture * PI), 0.2 + 0.22 * sin(_gesture * PI))
+	# The hands hang around the body. The right one goes to the table, and the left one holds the cards.
+	_grip = move_toward(_grip, 1.0 if holding > 0 else 0.0, delta * 2)
+	var played := sin(_gesture * PI)
+	_arm.position = _round(idle.right).lerp(Vector3(-0.2, 0.72, 0.42), played)
+	_other_arm.position = _round(idle.left).lerp(Vector3(0.06, 0.66, 0.22), smoothstep(0, 1, _grip))
+
+
+## A pawn is not as wide as others, and its hands float next to it.
+static func _round(hand: Idle.Hand) -> Vector3:
+	var at := hand.at + hand.by
+	var flat := Vector2(at.x, at.z)
+	flat = flat.normalized() * maxf(flat.length(), 0.17)
+	return Vector3(flat.x, at.y, flat.y)
 
 
 ## A pawn in this colour on a stool.
@@ -135,7 +163,7 @@ static func pawn(color: Color) -> TableCharacter:
 		brow.scale = Vector3(1.1, 0.28, 0.4)
 		brow.rotation = Vector3(-0.4, 0, side * 0.1)
 	out._arm = out._part(_ball(0.045), dark, Vector3(-0.2, 0.62, 0.2))
-	out._part(_ball(0.045), dark, Vector3(0.06, 0.66, 0.22))
+	out._other_arm = out._part(_ball(0.045), dark, Vector3(0.06, 0.66, 0.22))
 	return out
 
 

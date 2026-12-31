@@ -60,7 +60,8 @@ on the floor under them and they look along +Z. What a model has of this is used
 - bones called `head`, `neck`, `chest`, `spine`, `tail_1` and so on, to look around, breathe and lean
 - `shoulder_L`, `upper_arm_L`, `lower_arm_L` and `hand_L`: this hand holds the cards so that the eyes can read them
 - `index1_L` to `index3_L`, and the same for `middle`, `ring`, `little` and `thumb`: these fingers close around the cards
-- `shoulder_R`, `upper_arm_R`, `lower_arm_R` and `hand_R`: this hand reaches for the table when a card is played
+- `shoulder_R`, `upper_arm_R`, `lower_arm_R` and `hand_R`: this hand reaches for the table when a card is played. If it
+  has fingers too, they close and drum on the table
 - loose parts that swing after the head: `ear_L`, `ear_R`, `hat_1`, `hat_2`, `hood`, `flower`, `scarf_1`, `frill_L`, `frill_R`,
   `sleeve_L`, `sleeve_R` and `sash_1`
 - face shapes called `blink`, `happy`, `sad`, `angry`, `surprised` and `relaxed`, `lookLeft`, `lookRight`, `lookUp` and
@@ -72,6 +73,11 @@ If a belly or a robe goes through the table, `"back": 0.05` moves a character th
 
 `"hold": {"at": [0, -0.03, 0.05], "turn": [0, 0, 0], "cards": [0, 0, 0]}` corrects how a character holds its cards: `at` moves the hand
 to the left, up and forward in metres, `turn` turns it in degrees, and `cards` moves the cards in it.
+
+Whoever holds no cards rests: the hands lie in the lap, on the belly, folded or on the edge of the table. The program measures
+the body for that. Now and then they do something of their own. `"rest": {"lap": 2, "crossed": 0, "groom": 3}` says how much
+more often than usual, or never. The poses are `lap`, `folded`, `crossed` and `table`, and the habits `stretch`, `groom`, `scratch`,
+`chin`, `drum`, `doze`, `ruffle` and `wave`.
 
 `"paint": {"Coat": "#d9702a"}` gives the material with this name in the model another colour.
 

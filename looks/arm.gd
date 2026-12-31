@@ -7,14 +7,17 @@ extends RefCounted
 const FINGERS: Array[String] = ["index", "middle", "ring", "little"]
 
 var skeleton: Skeleton3D
+var side := ""
 var bones: Array[int] = []
 var fingers: Array[Array] = []  # three bones each, from the index finger down
 var thumb: Array[int] = []
 ## How long the arm is, up to the wrist.
 var length := 0.0
 ## The resting hand, in the space of its bone: X is where the fingers point, Y goes to the thumb, and Z comes
-## out of the palm.
+## out of the palm. For the right hand this is a mirror image.
 var palm := Basis.IDENTITY
+## How far a wing or a paw reaches from the wrist, or 0 for a hand with fingers, in the skeleton's measure.
+var reach := 0.0
 ## Where cards are held in it, in the same space.
 var grip := Vector3.ZERO
 
@@ -23,6 +26,7 @@ var grip := Vector3.ZERO
 static func find(of: Skeleton3D, side: String) -> Arm:
 	var out := Arm.new()
 	out.skeleton = of
+	out.side = side
 	for bone: String in ["shoulder", "upper_arm", "lower_arm", "hand"]:
 		out.bones.append(of.find_bone(bone + side))
 	if -1 in out.bones:
@@ -51,6 +55,8 @@ func _read_hand() -> void:
 		# A wing or a paw. It holds the cards at its end.
 		var way: Vector3 = to_hand.basis * (hand.origin - skeleton.get_bone_global_rest(bones[2]).origin)
 		palm = _frame(way, to_hand.basis * Vector3.UP)
+		if side == "_R":
+			palm.z = -palm.z
 		grip = way * 0.4
 		return
 	var knuckles := Vector3.ZERO
@@ -64,6 +70,33 @@ func _read_hand() -> void:
 		palm.z = -palm.z
 	var long := tips.distance_to(knuckles)
 	grip = knuckles + palm.x * long * 0.35 + palm.y * long * 0.25 + palm.z * long * 0.5
+
+
+## A wing or a paw has no fingers that say where it points, but its shape does. `points` are in the space of its bone.
+func read_shape(points: PackedVector3Array) -> void:
+	if fingers.size() >= 2 or points.size() < 8:
+		return
+	var middle := Vector3.ZERO
+	for p in points:
+		middle += p / points.size()
+	var along := middle.normalized()
+	# It is flat across the direction in which it is thinnest.
+	var thin := INF
+	var out := palm.z
+	var first := _frame(along, palm.y)
+	for i in 18:
+		var way := first.y.rotated(along, i * PI / 18)
+		var wide := 0.0
+		for p in points:
+			wide += absf((p - middle).dot(way))
+		if wide < thin:
+			thin = wide
+			out = way
+	if out.dot(palm.z) < 0:
+		out = -out
+	palm = Basis(along, out.cross(along) * signf(palm.determinant()), out)
+	for p in points:
+		reach = maxf(reach, p.dot(along))
 
 
 ## Three directions: along the first, near the second, and across both.
@@ -113,17 +146,39 @@ func _set_turn(bone: int, parent: Basis, turned: Basis) -> void:
 	skeleton.set_bone_pose_rotation(bone, (parent.orthonormalized().inverse() * turned).get_rotation_quaternion())
 
 
-## Puts the fingers around cards, or lets go of them with a `weight` of 0.
-func close(weight: float) -> void:
+## Forgets how the arm was moved.
+func rest() -> void:
+	for i: int in bones.slice(1):
+		skeleton.reset_bone_pose(i)
+
+
+## How the hand is turned if the fingers point `along` and the palm looks `out`. Both are in the same space as
+## the result.
+func turned_to(along: Vector3, out: Vector3) -> Basis:
+	along = along.normalized()
+	out = (out - along * out.dot(along)).normalized()
+	return Basis(along, out.cross(along) * signf(palm.determinant()), out) * palm.inverse()
+
+
+## Puts the fingers around cards by how much `weight` says. Without cards, `curl` closes them from flat to a fist,
+## and `drum` lifts one after the other, at this `time`.
+func close(weight: float, curl := 0.3, drum := 0.0, time := 0.0) -> void:
 	for i in fingers.size():
 		var down := i / maxf(fingers.size() - 1, 1)  # 0 for the index finger, 1 for the last
-		_point(fingers[i], [Vector3(1, 0.3 - 0.55 * down, 0.1), Vector3(1, 0.2 - 0.35 * down, 0.12 + 0.3 * down), Vector3(1, 0.1, 0.2 + 0.7 * down)], weight)
+		var up := 0.9 * drum * maxf(0, sin(time * 17 + i * 1.3))
+		var free: Array[Vector3] = [_bent(curl * 0.9 - up, 0.12 - 0.24 * down), _bent(curl * 2.1 - up * 0.6, 0.08 - 0.16 * down), _bent(curl * 3.0 - up * 0.4, 0)]
+		_point(fingers[i], free, [Vector3(1, 0.3 - 0.55 * down, 0.1), Vector3(1, 0.2 - 0.35 * down, 0.12 + 0.3 * down), Vector3(1, 0.1, 0.2 + 0.7 * down)], weight)
 	if thumb:
-		_point(thumb, [Vector3(0.35, 0.6, 0.7), Vector3(0.7, 0.65, 0.3), Vector3(0.85, 0.45, -0.05)], weight)
+		_point(thumb, [Vector3(0.6, 0.75, 0.2), Vector3(0.85, 0.5, 0.2 + 0.2 * curl), Vector3(1, 0.3 - 0.3 * curl, 0.15 + 0.5 * curl)],
+			[Vector3(0.35, 0.6, 0.7), Vector3(0.7, 0.65, 0.3), Vector3(0.85, 0.45, -0.05)], weight)
 
 
-## Points the parts of a finger in these directions of the palm.
-func _point(finger: Array, ways: Array, weight: float) -> void:
+static func _bent(angle: float, aside: float) -> Vector3:
+	return Vector3(cos(angle), aside, sin(angle))
+
+
+## Points the parts of a finger in directions of the palm: from the first ones, `free`, to `ways`.
+func _point(finger: Array, free: Array, ways: Array, weight: float) -> void:
 	var parent := skeleton.get_bone_global_pose(bones[3]).basis.orthonormalized()
 	var hand := parent * palm
 	var along := Vector3.UP
@@ -132,7 +187,7 @@ func _point(finger: Array, ways: Array, weight: float) -> void:
 		if i < 2:
 			along = skeleton.get_bone_rest(finger[i + 1]).origin.normalized()
 		var now := parent * Basis(rest)
-		var turned := Basis(Quaternion((now * along).normalized(), (hand * (ways[i] as Vector3)).normalized())) * now
-		turned = now.slerp(turned, weight).orthonormalized()
+		var way := (free[i] as Vector3).normalized().slerp((ways[i] as Vector3).normalized(), weight)
+		var turned := (Basis(Quaternion((now * along).normalized(), (hand * way).normalized())) * now).orthonormalized()
 		_set_turn(finger[i], parent, turned)
 		parent = turned
