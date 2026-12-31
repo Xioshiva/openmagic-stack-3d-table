@@ -54,7 +54,7 @@ to a height of about 0.1, so leave that room free. Feet and chairs belong furthe
 `fire`, which plays over and over. `cast_W`, `cast_U`, `cast_B`, `cast_R` and `cast_G` are for spells of one colour, and
 `pluck` and `pad`, both at middle C, are what the music is made of.
 
-**Characters** are glTF files (`.glb`, also `.vrm`), with their seat, already sitting. The origin is
+**Characters** are glTF files (`.glb`, also `.vrm`), with their seat, already sitting (or see `pose` and `seat` below). The origin is
 on the floor under them and they look along +Z. What a model has of this is used:
 
 - bones called `head`, `neck`, `chest`, `spine`, `tail_1` and so on, to look around, breathe and lean
@@ -66,7 +66,20 @@ on the floor under them and they look along +Z. What a model has of this is used
   `sleeve_L`, `sleeve_R` and `sash_1`
 - face shapes called `blink`, `happy`, `sad`, `angry`, `surprised` and `relaxed`, `lookLeft`, `lookRight`, `lookUp` and
   `lookDown` for the eyes, and `aa`, `oh` and `ee` for the mouth
+- a bone called `jaw`, with `tongue_1` to `tongue_3`, `lip_corner_L`, `lip_corner_R` and `nose`, if the mouth has no shapes
 - a mesh with `CardFan` in its name, in the hand `hand_L`: the real hand of cards takes its place
+
+The names that Godot gives the bones of a human (`Head`, `LeftHand`, `RightIndexProximal`) work as well, and so do the shapes
+`look_L`, `look_R`, `look_up` and `look_down`.
+
+A model that does not sit yet needs a `"pose"`: a file such as `{"Hips": [0, 0, 0, 1, 0, 0.5, 0]}`, with the turn (a quaternion x, y,
+z, w) and the place (x, y, z) of each bone. `"seat"` is a chair of its own, also a glTF file, `"up": 0.1` lifts the character by so many
+metres to fit it, and `"without": ["Card*"]` leaves out the meshes with these names.
+
+`"fur": [{"material": "Coat", "length": 0.02, "map": "coat.png"}]` lets hair grow on what has this material. `length` is in metres, and
+the picture says where it is long (white) and where there is none (black). If the mesh has second texture coordinates, they say
+where the hair is combed to. Fur is a lot of work for the graphics card: it is drawn in a few layers, fewer for medium graphics
+and far away, and not at all for low graphics.
 
 If a belly or a robe goes through the table, `"back": 0.05` moves a character that many metres away from it, and
 `"tucked": {"robe_f1_L": 50}` always turns a bone by so many degrees, so that what hangs from it goes back.

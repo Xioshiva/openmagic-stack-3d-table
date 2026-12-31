@@ -408,9 +408,11 @@ func _put_away() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	if start:
-		# A slow look around while choosing. The panel covers the left side.
-		var turn := sin(_time * 0.12) * 0.3
-		rig.go(Vector3(-0.55, 0.72, 0).rotated(Vector3.UP, turn), turn, 0.33, 3.3)
+		# A slow look around while choosing. The panel covers the left side. A window that is not very wide shows less
+		# at the sides, so the camera sees a wider angle and turns less, and nobody at the table is cut off.
+		var narrow := 1 - smoothstep(CameraRig.WIDE, 2.3, get_viewport().get_visible_rect().size.aspect())
+		var turn := sin(_time * 0.12) * lerpf(0.3, 0.15, narrow)
+		rig.go(Vector3(-0.55, 0.72, 0).rotated(Vector3.UP, turn), turn, 0.33, 3.3, false, CameraRig.FOV + 5.5 * narrow)
 
 
 # ---- Settings ----

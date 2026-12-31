@@ -3,14 +3,32 @@ extends TableCharacter
 ## A character from a glTF file (.glb or .vrm) that sits in its resting pose. It looks around,
 ## blinks, breathes, leans, reaches for the table and shows feelings, as far as the model has what
 ## that needs:
-## - bones called head, neck, chest, spine, and tail_1, tail_2...
+## - bones called head, neck, chest, spine, and tail_1, tail_2..., or as Godot calls the bones of a human,
+##   such as Head and LeftLowerArm
 ## - an arm of shoulder_R, upper_arm_R, lower_arm_R and hand_R, which reaches for the table
 ## - the same with _L, which holds the cards, with fingers of three bones each: thumb1_L, index1_L...
 ## - loose parts that swing after the head: ear_L, ear_R, hat_1, hat_2, hood, flower, scarf_1,
 ##   frill_L, frill_R, sleeve_L, sleeve_R, sash_1
 ## - face shapes called blink, happy, sad, angry, surprised and relaxed, lookLeft, lookRight, lookUp
 ##   and lookDown for the eyes, and aa, oh and ee for the mouth
+## - a bone called jaw, which opens the mouth if there are no shapes for it, and lip_corner_L and lip_corner_R
 ## - a mesh with CardFan in its name, whose place the real hand of cards takes
+
+## What Godot calls the bones of a human, without Left and Right, and what they are called here.
+const HUMAN := {
+	"Hips": "hips", "Spine": "spine", "Chest": "chest", "Neck": "neck", "Head": "head", "Jaw": "jaw",
+	"Shoulder": "shoulder", "UpperArm": "upper_arm", "LowerArm": "lower_arm", "Hand": "hand",
+	"UpperLeg": "upper_leg", "LowerLeg": "lower_leg", "Foot": "foot", "Toes": "toes",
+	"ThumbMetacarpal": "thumb1", "ThumbProximal": "thumb2", "ThumbDistal": "thumb3",
+	"IndexProximal": "index1", "IndexIntermediate": "index2", "IndexDistal": "index3",
+	"MiddleProximal": "middle1", "MiddleIntermediate": "middle2", "MiddleDistal": "middle3",
+	"RingProximal": "ring1", "RingIntermediate": "ring2", "RingDistal": "ring3",
+	"LittleProximal": "little1", "LittleIntermediate": "little2", "LittleDistal": "little3",
+}
+## Other names of face shapes.
+const SHAPES := {"look_L": "lookLeft", "look_R": "lookRight", "look_up": "lookUp", "look_down": "lookDown"}
+## How far the jaw opens, in radians.
+const JAW := 0.38
 
 ## Bones whose skin hands can lie on.
 const BODY: Array[String] = ["hips", "spine", "chest", "neck", "leg", "robe", "tunic", "cloak", "mantle", "sash", "scarf"]
@@ -44,6 +62,9 @@ var _top := 1.35
 var _eyes: Eyes
 var _to_head := Transform3D.IDENTITY  # from the space of the face to that of the head's bone
 var _talk := 0.0
+var _speaks := false  # there are shapes for the mouth
+var _open := 0.0
+var _smile := 0.0
 var _measured := false
 var _lean := 0.0
 # How the loose parts swing: to the side and forward.
@@ -51,14 +72,46 @@ var _swing := Vector2.ZERO
 var _swing_speed := Vector2.ZERO
 
 
-## `back` is how much further from the table this one sits, for a big belly or a wide robe.
-static func from_model(model: Node3D, back := 0.0, holds := {}) -> SkeletonCharacter:
+## `back` is how much further from the table this one sits, for a big belly or a wide robe. `pose` is how it sits, if
+## the model does not: for the name of a bone its turn and its place, as the seven numbers x, y, z, w, x, y and z.
+static func from_model(model: Node3D, back := 0.0, holds := {}, pose := {}) -> SkeletonCharacter:
 	var out := SkeletonCharacter.new()
 	out.hold = holds
 	out.add_child(model)
 	model.position.z -= back
+	out._sit(model, pose)
 	out._read(model)
 	return out
+
+
+## Takes this pose for the resting one, and calls bones and shapes what the rest of this script calls them.
+func _sit(model: Node3D, pose: Dictionary) -> void:
+	for body: Skeleton3D in model.find_children("*", "Skeleton3D", true, false):
+		for bone: String in pose:
+			var number := body.find_bone(bone)
+			var v: Array = pose[bone]
+			if number >= 0:
+				var turn := Quaternion(v[0], v[1], v[2], v[3]).normalized()
+				body.set_bone_rest(number, Transform3D(Basis(turn), Vector3(v[4], v[5], v[6])))
+				body.reset_bone_pose(number)
+		for i in body.get_bone_count():
+			body.set_bone_name(i, _short_name(body.get_bone_name(i)))
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.skin.get_bind_count() if mesh.skin else 0:
+			if mesh.skin.get_bind_name(i):
+				mesh.skin.set_bind_name(i, _short_name(mesh.skin.get_bind_name(i)))
+		for i in mesh.get_blend_shape_count():
+			var called := String(mesh.mesh.get_blend_shape_name(i))
+			if called in SHAPES and mesh.mesh is ArrayMesh:
+				(mesh.mesh as ArrayMesh).set_blend_shape_name(i, SHAPES[called])
+
+
+## "LeftHand" is hand_L here.
+static func _short_name(bone: String) -> String:
+	for side: String in ["Left", "Right"]:
+		if bone.begins_with(side) and HUMAN.has(bone.trim_prefix(side)):
+			return "%s_%s" % [HUMAN[bone.trim_prefix(side)], side[0]]
+	return HUMAN.get(bone, bone)
 
 
 func _read(model: Node3D) -> void:
@@ -86,6 +139,7 @@ func _read(model: Node3D) -> void:
 		mesh.extra_cull_margin = 0.1
 		# Not in what shiny things reflect, because it moves. See Look._reflections.
 		mesh.layers = 2
+	_speaks = _faces.any(func(face: Array) -> bool: return face[1].has("aa"))
 	for face in _faces:
 		if face[0].skin and _rest.has("head") and not _eyes:
 			_to_head = (_rest.head as Transform3D).affine_inverse() * _moved(face[0].skin, "head")
@@ -303,9 +357,47 @@ func _animate_body(delta: float) -> void:
 	for bone: String in LOOSE:
 		_bend(bone, Vector3.BACK, _swing.x * LOOSE[bone])
 		_bend(bone, Vector3.RIGHT, _swing.y * LOOSE[bone])
+	if not _speaks:
+		_animate_mouth(delta)
 	# Now and then an ear moves by itself.
 	for side: String in ["ear_L", "ear_R"]:
 		_bend(side, Vector3.RIGHT, 0.2 * pow(maxf(0, sin(time * 0.9 + (1.0 if side == "ear_L" else 0.0))), 24))
+
+
+## A mouth of bones: it talks, yawns, laughs and gasps.
+func _animate_mouth(delta: float) -> void:
+	var open := maxf(idle.mouth * (1 - strength), smoothstep(0, 0.2, _talk) * (0.35 + 0.3 * sin(_time * 19) + 0.2 * sin(_time * 7.3)))
+	var smile := idle.smile * (1 - strength)
+	match feeling:
+		"happy":
+			open = maxf(open, (0.42 + 0.14 * sin(_time * 13)) * strength)
+			smile = strength
+		"surprised":
+			open = maxf(open, 0.6 * strength)
+		"angry":
+			open = maxf(open, (0.16 + 0.1 * sin(_time * 21)) * strength)
+			smile = -0.7 * strength
+		"sad":
+			smile = -strength
+	_open = lerpf(_open, maxf(open, 0), 1 - exp(-22 * delta))
+	_smile = lerpf(_smile, smile, 1 - exp(-9 * delta))
+	_bend("jaw", Vector3.RIGHT, _open * JAW)
+	for i in range(1, 4):
+		_bend("tongue_%d" % i, Vector3.RIGHT, -_open * JAW * 0.22)
+	for side: String in ["L", "R"]:
+		_shift("lip_corner_" + side, Vector3(0.004 if side == "L" else -0.004, 0.009, -0.003) * _smile)
+	# Noses are never quite still.
+	var sniff := pow(maxf(0, sin(_time * temper.pace * 0.7)), 12) * sin(_time * 24)
+	_shift("nose", Vector3(0, 0.0022 * sniff * temper.lively, 0))
+
+
+## Moves a bone away from its resting place, in the direction of the whole skeleton.
+func _shift(bone: String, by: Vector3) -> void:
+	if not _rest.has(bone):
+		return
+	var number := skeleton.find_bone(bone)
+	var up := (_rest[skeleton.get_bone_name(skeleton.get_bone_parent(number))] as Transform3D).basis
+	skeleton.set_bone_pose_position(number, skeleton.get_bone_rest(number).origin + up.inverse() * by)
 
 
 ## Turns a bone away from its resting place, around an axis of the whole skeleton.

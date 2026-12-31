@@ -65,8 +65,7 @@ func _read_hand() -> void:
 		knuckles += place.call(finger[0]) / fingers.size()
 		tips += place.call(finger[2]) / fingers.size()
 	palm = _frame(knuckles, place.call(fingers[0][0]) - place.call(fingers[-1][0]))
-	# Fingers close to the side of the palm.
-	if (tips - knuckles).dot(palm.z) < 0:
+	if side == "_R":
 		palm.z = -palm.z
 	var long := tips.distance_to(knuckles)
 	grip = knuckles + palm.x * long * 0.35 + palm.y * long * 0.25 + palm.z * long * 0.5
