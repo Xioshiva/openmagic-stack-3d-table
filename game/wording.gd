@@ -24,8 +24,12 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 			var way: int = 0 if choice[0] == "cast" else choice[1].way
 			for c: Dictionary in view.casting:
 				if c.object == id and c.way == way:
+					var words := game.with_names(option.text)
+					# The side that is cast, which is not always the one that lies there.
+					if c.get("name") and c.get("face_down") == null and c.name not in words:
+						words = "Cast %s" % c.name
 					var by: String = " with %s" % c.by if c.by else ""
-					return "%s%s: %s" % [game.with_names(option.text), by if by not in option.text else "", c.price]
+					return "%s%s: %s" % [words, by if by not in option.text else "", c.price]
 		"pass":
 			if view.stack:
 				return "Let %s resolve" % view.stack[-1].name

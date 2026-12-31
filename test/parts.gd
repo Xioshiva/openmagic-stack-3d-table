@@ -158,6 +158,11 @@ func _test_names() -> void:
 			_check(free.encloses(place), "a name at %s leaves the screen" % at)
 			_check(not taken.any(func(one: Rect2) -> bool: return one.intersects(place)), "a name at %s covers something" % at)
 			taken.append(place.grow(4))
+	# A large picture at the right starts below the names there.
+	var names: Array[Rect2] = [Rect2(1440, 130, 150, 66), Rect2(1440, 60, 150, 66), Rect2(700, 60, 150, 66)]
+	_check(Hud.top_below(names, 1327, 410, 740) == 198, "a large picture covers a name")
+	_check(Hud.top_below(names, 1327, 610, 740) == 64, "a large picture covers the question")
+	_check(Hud.top_below([], 1327, 410, 740) == 64, "a large picture leaves its place without a reason")
 
 
 func _test_hand() -> void:
@@ -234,6 +239,10 @@ func _test_choices() -> void:
 	var asks := _game("precombat_main", 0, {"choose": {"source": 9, "topic": "player"}}, [{"player": 1}, {"player": 2}])
 	asks.state.view.battlefield = [siege]
 	_check("Who protects Siege" in Wording.question(asks), "does not ask who protects a battle")
+	var offers := _game("combat_damage", 0, {"may_cast": {"objects": [9], "free": true}}, [{"cast": 9}, "no"])
+	offers.state.decision.options[0].text = "Cast Siege"
+	offers.state.view.casting = [{"object": 9, "way": 0, "side": 1, "name": "Other Side", "by": "", "price": "{0}"}]
+	_check(Wording.button(offers, offers.state.decision.options[0]).begins_with("Cast Other Side: "), "the button names the wrong side of a card")
 	_check(Wording.about(_permanent(1, 0, "creature"), ["Ann"], 0).is_empty(), "says something about a plain card")
 	_check("Phased out" in " ".join(Wording.about(_permanent(1, 0, "creature").merged({"phased_out": true}), ["Ann"], 0)), "does not say what is phased out")
 

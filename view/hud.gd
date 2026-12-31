@@ -254,6 +254,20 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 			continue
 		plate.position = free_place(Rect2(at, plate.size), taken, free)
 		taken.append(Rect2(plate.position, plate.size).grow(4))
+	for one: Control in [_showcase, _preview_box] if _preview_right else [_showcase]:
+		one.position.y = top_below(taken.slice(2), one.position.x, one.size.y, _prompt.position.y - 8)
+
+
+## Where a large picture at the right starts, so that it leaves the names above it free. `left` is where it
+## begins, `end` where the question does. If there is no room for both, the picture stays at the top.
+static func top_below(names: Array[Rect2], left: float, height: float, end: float) -> float:
+	const TOP := 64.0
+	var top := TOP
+	names.sort_custom(func(a: Rect2, b: Rect2) -> bool: return a.position.y < b.position.y)
+	for one in names:
+		if one.end.x > left and one.position.y < top + height and one.end.y > top:
+			top = one.end.y + 2
+	return top if top + height <= end else TOP
 
 
 ## The nearest place for `wanted` that covers nothing in `taken` and lies within `free`.
