@@ -133,6 +133,11 @@ static func band_of(view: Dictionary, id: int) -> Array:
 	return []
 
 
+## The two piles of cards of which one is chosen now, by their numbers, or nothing.
+static func piles_of(decision: Dictionary) -> Array:
+	return details_of(decision).get("piles", []) if kind_of(decision) == "choose_pile" else []
+
+
 func is_bot(at: int) -> bool:
 	return setup.seats[at].get("bot") != null
 

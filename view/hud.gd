@@ -30,6 +30,8 @@ const PHASES := [
 ]
 ## From this many choices on, there is a box to search in.
 const MANY := 12
+## A list shows no more than these at once. Whoever names a card can choose from thousands.
+const LISTED := 60
 ## How big the pictures beside the table are.
 const PREVIEW := Vector2(286, 400)
 const SHOWCASE := Vector2(257, 360)
@@ -55,6 +57,8 @@ var _nudge: Tween
 var _over := false
 var _summary: Summary
 var _menu: PanelContainer
+## The state of the game that the ways in the menu belong to.
+var _menu_of := -1
 var _tray: CardList
 ## What the tray shows for the current question: title, cards, and which can be chosen.
 var _tray_shows: Array = []
@@ -113,7 +117,8 @@ func offer_stops(game: TableGame) -> void:
 			_menu.always_asks(on))
 
 
-func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Array) -> void:
+## `piles` are two lists of cards while the player has to choose one of them, see TableView.
+func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Array, piles := []) -> void:
 	var view: Dictionary = game.state.view
 	_names = game.state.names
 	_fight = game
@@ -138,7 +143,12 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 		get_tree().create_timer(1.8).timeout.connect(func() -> void:
 			if is_inside_tree() and not is_instance_valid(_summary):
 				show_summary(game))
-	if loose:
+	if piles:
+		var now := [Wording.question(game), TableGame.piles_of(game.state.decision)]
+		if now != _tray_shows:
+			show_piles(now[0], piles, plain)
+			_tray_shows = now
+	elif loose:
 		var usable := {}
 		if mine:
 			for o: Dictionary in game.state.decision.options:
@@ -154,6 +164,9 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 
 
 func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> void:
+	# The ways of another question would be taken for ways of this one.
+	if _menu and _menu is not GameMenu and _menu_of != game.state.revision:
+		close_menu()
 	for b in _buttons.get_children():
 		b.queue_free()
 	_main = null
@@ -416,7 +429,7 @@ func _refresh_preview() -> void:
 		lines.append(now.name if now.name else "A face-down card")
 		var strength := Wording.strength(_shown_card)
 		lines.append(Wording.type_line(now, _shown_card.token) + ("   " + strength if strength else ""))
-		lines.append_array(Wording.about(_shown_card, _names, _me, Wording.mates(_fight, _shown_card.get("id", -1)) if _fight else []))
+		lines.append_array(Wording.about(_shown_card, _names, _me, Wording.mates(_fight, _shown_card.get("id", -1)) if _fight else [], Wording.partner(_fight, _shown_card) if _fight else ""))
 		if _shown_card.text:
 			lines.append(Wording.rules(_shown_card.text))
 	for kind: String in _shown_card.counters:
@@ -438,22 +451,21 @@ func _panel() -> PanelContainer:
 ## Asks which of several ways the player means.
 func open_menu(game: TableGame, options: Array) -> void:
 	close_menu()
+	_menu_of = game.state.revision
 	_menu = _panel()
 	var column := VBoxContainer.new()
 	var list := VBoxContainer.new()
-	var labels := options.map(func(o: Dictionary) -> String: return Wording.button(game, o))
 	if options.size() > MANY:
 		var search := LineEdit.new()
 		search.placeholder_text = "Search"
-		search.text_changed.connect(func(text: String) -> void:
-			for i in list.get_child_count():
-				list.get_child(i).visible = text == "" or text.to_lower() in String(labels[i]).to_lower())
+		search.text_changed.connect(func(text: String) -> void: _list(game, list, matching(options, text)))
+		search.text_submitted.connect(func(text: String) -> void:
+			var found := matching(options, text)
+			if found and (found.size() == 1 or String(found[0].text).to_lower() == text.strip_edges().to_lower()):
+				chosen.emit(found[0]))
 		column.add_child(search)
 		search.grab_focus.call_deferred()
-	for i in options.size():
-		var b := Style.button(labels[i], func() -> void: chosen.emit(options[i]))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		list.add_child(b)
+	_list(game, list, options)
 	if options.size() > MANY:
 		var scroll := ScrollContainer.new()
 		scroll.custom_minimum_size = Vector2(320, 420)
@@ -470,6 +482,38 @@ func open_menu(game: TableGame, options: Array) -> void:
 	if _menu:
 		var at := _root.get_local_mouse_position() + Vector2(12, -_menu.size.y / 2)
 		_menu.position = at.clamp(Vector2(8, 8), (_root.size - _menu.size - Vector2(8, 8)).max(Vector2(8, 8)))
+
+
+## The options with these words in them, first those that begin with them.
+static func matching(options: Array, words: String) -> Array:
+	words = words.strip_edges().to_lower()
+	if words == "":
+		return options
+	var begin := []
+	var other := []
+	for o: Dictionary in options:
+		var at := String(o.text).to_lower().find(words)
+		if at == 0:
+			begin.append(o)
+		elif at > 0:
+			other.append(o)
+	# The whole name comes before longer ones.
+	begin.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a.text).length() < String(b.text).length())
+	return begin + other
+
+
+func _list(game: TableGame, list: VBoxContainer, options: Array) -> void:
+	for old in list.get_children():
+		list.remove_child(old)
+		old.queue_free()
+	for o: Dictionary in options.slice(0, LISTED):
+		var b := Style.button(Wording.button(game, o), func() -> void: chosen.emit(o))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		list.add_child(b)
+	if options.size() > LISTED:
+		list.add_child(Style.label("%d more. Search for them above." % (options.size() - LISTED), 14))
+	elif options.is_empty():
+		list.add_child(Style.label("Nothing has these words in it.", 14))
 
 
 ## Without a mouse, the arrows go through what just opened.
@@ -507,16 +551,29 @@ func show_cards(title: String, cards: Array, usable: Dictionary, stays := false)
 	_close_tray()
 	if cards.is_empty():
 		return
-	_tray = CARD_LIST.instantiate()
-	_tray.close_wanted.connect(_hide_tray)
-	_tray.pointed_at.connect(func(card: Dictionary) -> void: preview(card))
+	_open_tray()
 	_tray.picked.connect(func(id: int) -> void:
 		if not stays:
 			_close_tray()
 		card_picked.emit(id))
-	_root.add_child(_tray)
 	_tray.show_cards(title, cards, usable, faces, stays, _root.size.x)
 	Polish.appear(_tray)
+
+
+## Two piles of which one is chosen, by a click on any card in it. `options` are for the first and the second.
+func show_piles(title: String, piles: Array, options: Array) -> void:
+	_close_tray()
+	_open_tray()
+	_tray.picked.connect(func(number: int) -> void: chosen.emit(options[number]))
+	_tray.show_piles(title, piles, faces, _root.size.x)
+	Polish.appear(_tray)
+
+
+func _open_tray() -> void:
+	_tray = CARD_LIST.instantiate()
+	_tray.close_wanted.connect(_hide_tray)
+	_tray.pointed_at.connect(func(card: Dictionary) -> void: preview(card))
+	_root.add_child(_tray)
 
 
 ## Out of the way, until there is another question.

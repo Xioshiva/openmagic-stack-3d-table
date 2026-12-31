@@ -40,7 +40,14 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 	add_theme_stylebox_override("panel", Style.frame(Style.drawing("plate", colors), Vector2(20, 20), Vector2(12, 7), 7))
 	_lost = p.lost
 	(%Life as Label).text = "out" if p.lost else str(int(p.life))
-	(%Cards as Label).text = "hand %d   library %d" % [p.hand_size, p.library_size]
+	var cards := "hand %d   library %d" % [p.hand_size, p.library_size]
+	if p.get("attractions_left"):
+		cards += "   Attractions %d" % p.attractions_left
+	var stickers: Array = p.get("stickers", [])
+	if stickers:
+		cards += "   stickers %d" % stickers.size()
+	(%Cards as Label).text = cards
+	tooltip_text = "Stickers that are left:\n" + "\n".join(PackedStringArray(stickers.map(Wording.sticker_offer))) if stickers else ""
 	var facts := PackedStringArray()
 	if p.poison:
 		facts.append("poison %d" % p.poison)

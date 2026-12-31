@@ -134,13 +134,15 @@ func battlefield(view: Dictionary) -> Dictionary:
 	return out
 
 
-## Those that attack as a band lie side by side.
+## Those that attack as a band lie side by side, and so do two that are paired.
 static func _bring_together(row: Array, view: Dictionary) -> Array:
 	var out := []
 	for group: Array in row:
 		if group in out:
 			continue
 		var band := TableGame.band_of(view, group[0].id)
+		if band.is_empty() and group[0].get("paired_with") != null:
+			band = [group[0].id, group[0].paired_with]
 		out.append_array(row.filter(func(other: Array) -> bool: return other[0].id in band) if band else [group])
 	return out
 
@@ -158,7 +160,8 @@ func _add_to_row(row: Array, card: Dictionary, hosts: Dictionary, fighting: Dict
 static func _alike(a: Dictionary, b: Dictionary) -> bool:
 	return a.now.name == b.now.name and a.now.name != "" and a.tapped == b.tapped and a.sick == b.sick and a.damage == b.damage \
 		and a.counters == b.counters and a.now.power == b.now.power and a.now.toughness == b.now.toughness and a.token == b.token \
-		and a.has("phased_out") == b.has("phased_out")
+		and a.has("phased_out") == b.has("phased_out") and a.get("paired_with") == null and b.get("paired_with") == null \
+		and a.get("lights", []) == b.get("lights", []) and a.get("stickers", []) == b.get("stickers", [])
 
 
 ## Lays piles side by side along a player's edge of the table, near the middle or near the player.

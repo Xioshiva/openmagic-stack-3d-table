@@ -51,8 +51,14 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 					return "Take nothing"
 				"companion":
 					return "No companion"
+				"conspiracy":
+					return "No more" if view.players[game.whose()].command else "No conspiracy"
+				"choose_sticker":
+					return "No sticker"
 				"assist":
 					return "Pay alone"
+				"change_roll":
+					return "Leave the dice"
 		"band":
 			var with := TableGame.band_of(view, choice[1].with)
 			return "%s with %s" % [_name(game, choice[1].creature), " and ".join((with if with else [choice[1].with]).map(func(id: int) -> String: return _name(game, id)))]
@@ -63,6 +69,12 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 		"yes":
 			if details.get("cost") is String:
 				return "Pay %s" % details.cost
+		"word":
+			if kind == "choose_pile":
+				var number: int = 0 if "first" in choice[1] else 1
+				return "%s (%s)" % [pile_title(number), counted(TableGame.piles_of(game.state.decision)[number].size())]
+		"sticker":
+			return sticker_offer(choice[1])
 	return title(game.with_names(option.text))
 
 
@@ -88,10 +100,10 @@ static func new_turn(game: TableGame, player: int) -> String:
 	return "You play %s's turn" % game.state.names[player] if by == game.seat else ""
 
 
-## Whether this ends a fight without having taken part in it, or leaves the companion at home. That should
-## not happen by accident.
+## Whether this ends a fight without having taken part in it, or leaves the companion or a conspiracy at home.
+## That should not happen by accident.
 static func gives_up(game: TableGame, option: Dictionary) -> bool:
-	if TableGame.kind_of(game.state.decision) == "companion":
+	if TableGame.kind_of(game.state.decision) in ["companion", "conspiracy"]:
 		return TableGame.choice_of(option) == "done"
 	return TableGame.choice_of(option) == "done" and TableGame.kind_of(game.state.decision) in ["declare_attackers", "declare_blockers"] \
 		and fighters(game.state.view, game.whose()) == 0
@@ -130,6 +142,9 @@ static func _question(game: TableGame, me: int) -> String:
 			var card := game.permanent(TableGame.details_of(decision).get("source", -1))
 			if card and "battle" in card.now.types and card.get("protector") == null:
 				return "Who protects %s? Everyone else can attack it." % card.now.name
+		"choose_pile":
+			# The engine names all the cards, but they are on the screen.
+			return game.with_names(decision.question).get_slice(": ", 0).trim_suffix("?") + "?"
 	return Signs.text(game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me]))
 
 
@@ -151,12 +166,68 @@ static func mates(game: TableGame, id: int) -> Array:
 	return TableGame.band_of(game.state.view, id).filter(func(other: int) -> bool: return other != id).map(func(other: int) -> String: return _name(game, other))
 
 
-## What is special about a permanent now, beyond its own words. `me` is the seat that reads it, and `band`
-## holds the names of those it attacks with.
-static func about(card: Dictionary, names: Array, me: int, band := []) -> PackedStringArray:
+## What a player rolled. The planar die has no numbers.
+static func roll(about: Dictionary) -> String:
+	if about.get("planar"):
+		return "rolls the planar die"
+	return ("rolls %d to visit" if about.get("visit") else "rolls %d") % about.result
+
+
+## How a coin fell. Some are only about heads and tails.
+static func flip(about: Dictionary) -> String:
+	if about.get("uncalled"):
+		return "heads" if about.won else "tails"
+	return "wins the flip" if about.won else "loses the flip"
+
+
+static func pile_title(number: int) -> String:
+	return ["First pile", "Second pile"][number]
+
+
+static func counted(cards: int) -> String:
+	return "1 card" if cards == 1 else "%d cards" % cards
+
+
+## The name of the creature that this one is paired with, or "".
+static func partner(game: TableGame, card: Dictionary) -> String:
+	var other: Variant = card.get("paired_with")
+	return _name(game, other) if other != null else ""
+
+
+## "2, 4 or 6", the numbers that are lit up on an Attraction.
+static func lights(card: Dictionary, last := " or ") -> String:
+	var all := PackedStringArray((card.get("lights", []) as Array).map(func(n: int) -> String: return str(n)))
+	return all[0] if all.size() == 1 else ", ".join(all.slice(0, -1)) + last + all[-1] if all else ""
+
+
+## What a sticker is, without what it costs.
+static func sticker_words(sticker: Dictionary) -> String:
+	match sticker.kind:
+		"name":
+			return "the word “%s”" % sticker.text
+		"art":
+			return "picture %d of %s" % [sticker.number + 1, sticker.sheet]
+	return sticker.text
+
+
+## The same with its price.
+static func sticker_offer(sticker: Dictionary) -> String:
+	var price := " (1 ticket)" if sticker.cost == 1 else " (%d tickets)" % sticker.cost if sticker.cost else ""
+	return title(sticker_words(sticker)) + price
+
+
+## What is special about a permanent now, beyond its own words. `me` is the seat that reads it, `band` holds
+## the names of those it attacks with, and `partner_name` that of the creature it is paired with.
+static func about(card: Dictionary, names: Array, me: int, band := [], partner_name := "") -> PackedStringArray:
 	var out := PackedStringArray()
 	if band:
 		out.append("In a band with %s: whoever blocks one of them blocks them all." % " and ".join(band))
+	if partner_name:
+		out.append("Paired with %s, for as long as both stay with the same player." % partner_name)
+	if card.get("lights"):
+		out.append("Visited when the die shows %s." % lights(card))
+	if card.get("stickers"):
+		out.append("Stickers: %s" % ", ".join(PackedStringArray((card.stickers as Array).map(sticker_words))))
 	if card.has("phased_out"):
 		out.append("Phased out: for now it is as if it were not there.")
 	var protector: Variant = card.get("protector")

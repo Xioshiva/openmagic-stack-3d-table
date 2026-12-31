@@ -1,0 +1,2 @@
+# Godot writes its files with these line ends on every system, so git should too.
+* text=auto eol=lf

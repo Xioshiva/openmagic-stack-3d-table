@@ -26,6 +26,7 @@ var _back: StandardMaterial3D
 var cards := {}  # id: Card3D
 var _hands: Array[Array] = []  # the cards that others hold, by seat
 var _libraries: Array[Card3D] = []
+var _attraction_decks := {}  # seat: Card3D, only for players who have one
 var _lives: Array[LifeToken] = []
 var _pile_counts := {}
 var _arrows := Arrow3D.new()
@@ -202,7 +203,7 @@ func refresh(events: Array) -> void:
 	_draw_arrows()
 	_show_turn()
 	_story.tell(events)
-	hud.show_game(game, _plain, _by_player, _loose_cards())
+	hud.show_game(game, _plain, _by_player, _loose_cards(), _piles())
 
 
 ## The places on the cloth, and whose turn it is.
@@ -212,7 +213,7 @@ func _show_turn() -> void:
 		colors.append(color_of(seat))
 		_lives[seat].active = seat == game.state.view.active
 	var piles: Array[String] = ["library", "graveyard", "exile"]
-	if game.setup.get("format") == "commander" or game.state.view.players.any(func(p: Dictionary) -> bool: return p.get("companion") != null):
+	if game.setup.get("format") == "commander" or game.state.view.players.any(func(p: Dictionary) -> bool: return _command(p) or p.get("attractions_left")):
 		piles.append("command")
 	_places.show_for(_layout, colors, piles, game.state.view.active)
 
@@ -321,8 +322,10 @@ func _forget_place(card: Card3D) -> void:
 
 
 func _put_pile(wanted: Dictionary, pile: Array, seat: int, which: String) -> void:
+	# The Attraction deck belongs to the command zone. It lies under everything else there.
+	var below: float = game.state.view.players[seat].get("attractions_left", 0) * THICK if which == "command" else 0.0
 	for i in pile.size():
-		_put(wanted, pile[i], _layout.pile(seat, which, i), false)
+		_put(wanted, pile[i], _layout.pile(seat, which, below + i), false)
 		cards[pile[i].id].set_meta("pile", true)
 
 
@@ -374,9 +377,13 @@ func as_card(item: Dictionary) -> Dictionary:
 
 func _place_hidden_cards() -> void:
 	for p: Dictionary in game.state.view.players:
-		_libraries[p.id].visible = p.library_size > 0
-		_libraries[p.id]._body.scale.y = maxf(1, p.library_size * THICK)
-		_libraries[p.id].goal = _layout.pile(p.id, "library", p.library_size * THICK - 1, true)
+		_stack_up(_libraries[p.id], p.id, "library", p.library_size)
+		if p.get("attractions_left") and not _attraction_decks.has(p.id):
+			_attraction_decks[p.id] = _new_card(-2000 - p.id)
+			_attraction_decks[p.id].dress(null, _back)
+			_attraction_decks[p.id].jump_to(_layout.pile(p.id, "command", 0, true))
+		if _attraction_decks.has(p.id):
+			_stack_up(_attraction_decks[p.id], p.id, "command", p.get("attractions_left", 0))
 		if p.id == game.seat:
 			continue
 		var held: Array = _hands[p.id]
@@ -390,6 +397,13 @@ func _place_hidden_cards() -> void:
 			_launch(card, p.id, held.size() - 1)
 		while held.size() > hidden:
 			held.pop_back().queue_free()
+
+
+## One card that is as thick as a whole deck, face down.
+func _stack_up(deck: Card3D, seat: int, which: String, count: int) -> void:
+	deck.visible = count > 0
+	deck._body.scale.y = maxf(1, count * THICK)
+	deck.goal = _layout.pile(seat, which, count * THICK - 1, true)
 
 
 func _glow_of(card: Dictionary) -> String:
@@ -416,6 +430,10 @@ func _draw_arrows() -> void:
 			_arrows.add(_point_of({"object": a.attacker}), _point_of({"object": band[0]}), Color("ffd76b"))
 		for b: int in a.blockers:
 			_arrows.add(_point_of({"object": b}), _point_of({"object": a.attacker}), Color("2f8fe0"))
+	for c: Dictionary in view.battlefield:
+		# Both know of each other, and one link is enough.
+		if c.get("paired_with") != null and c.id < c.paired_with:
+			_arrows.link(_point_of({"object": c.id}), _point_of({"object": c.paired_with}), Color("ff9fd0"))
 	var items: Array = view.stack.duplicate()
 	if view.announcing != null:
 		items.append(view.announcing.merged({"id": view.announcing.source}))
@@ -543,9 +561,10 @@ func _band_or_one(id: int) -> Array:
 	return band if band else [id]
 
 
-## Whose library this is, or -1 for any other card.
+## Whose library or Attraction deck this is, or -1 for any other card.
 func seat_of_library(card: Card3D) -> int:
-	return _libraries.find(card)
+	var seat: Variant = _attraction_decks.find_key(card)
+	return seat if seat != null else _libraries.find(card)
 
 
 ## Cards that can be chosen but do not lie on the table, for example while searching a library.
@@ -562,6 +581,11 @@ func _loose_cards() -> Array:
 				if _by_object.has(c.id):
 					out.append(c)
 	return out
+
+
+## The cards of both piles while one of them has to be chosen, with null for a card that we may not see.
+func _piles() -> Array:
+	return TableGame.piles_of(game.state.decision).map(func(ids: Array) -> Array: return ids.map(find)) if game.my_turn_to_choose() else []
 
 
 func find(id: Variant) -> Variant:

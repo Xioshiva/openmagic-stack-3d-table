@@ -293,6 +293,10 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	for kind: String in card.counters:
 		if kind not in ["loyalty", "defense"]:
 			notes.append("%d × %s" % [card.counters[kind], kind])
+	if card.get("lights"):
+		notes.append("Visit on\n" + Wording.lights(card, ", "))
+	if card.get("stickers"):
+		notes.append("1 sticker" if card.stickers.size() == 1 else "%d stickers" % card.stickers.size())
 	if Wording.has_summoning_sickness(card):
 		notes.append("Summoning\nsickness")
 		if not _zzz:
