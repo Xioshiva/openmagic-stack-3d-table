@@ -15,6 +15,7 @@ var remember := true
 ## A file that is there while the program runs. If it is there at the start, the last run did not end by itself.
 var running_file := "user://running"
 var _was_cut_off := false
+var _marked := false
 ## Whether games begin with an Opening. Tests, which do not `remember`, have no time for it.
 enum {NEVER, USUALLY, ALWAYS}
 var openings := USUALLY
@@ -57,6 +58,8 @@ func _ready() -> void:
 	add_child(Polish.new())
 	add_child(_curtain)
 	_curtain.close("Setting the table…")
+	if "--check" in OS.get_cmdline_user_args():
+		remember = false
 	_read_settings()
 	_mark_running()
 	_sounds.set_volumes(_settings)
@@ -86,7 +89,6 @@ func _ready() -> void:
 ## Lets bots play one quick game and ends the program: `CardTable -- --check`. A finished build
 ## has no other way to show that everything is in it.
 func _check_itself() -> void:
-	remember = false
 	_settings.delay = 0.0
 	start.wish.merge({"watch": true, "opponents": 1, "format": "sixty_card", "theirs": StartScreen.SURPRISE, "deck": ""}, true)
 	start._fill()
@@ -467,10 +469,11 @@ func _mark_running() -> void:
 	var file := FileAccess.open(running_file, FileAccess.WRITE)
 	if file:
 		file.store_string("The table is running, or it did not close properly.")
+		_marked = true
 
 
 func _exit_tree() -> void:
-	if remember:
+	if _marked:
 		DirAccess.remove_absolute(running_file)
 
 
