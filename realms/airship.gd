@@ -58,7 +58,7 @@ func _init() -> void:
 	light.omni_range = 0.5
 	light.light_energy = 0.35
 	light.position = Vector3(0, 0.04, 0.02)
-	Quality.only(light, Quality.FROM_MEDIUM)
+	Quality.only(light, "light")
 	add_child(light)
 
 

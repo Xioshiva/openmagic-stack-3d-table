@@ -327,12 +327,39 @@ func _test_interface() -> void:
 
 	var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()
 	root.add_child(menu)
-	menu.open({"stops": "useful", "auto_pay": true, "face_me": false, "delay": 0.5, "sound": 0.5, "room": 0.5, "music": 0.5, "effects": true, "quality": "high", "calm": true, "full": false}, false)
+	menu.open({"stops": "useful", "auto_pay": true, "face_me": false, "delay": 0.5, "sound": 0.5, "room": 0.5, "music": 0.5, "effects": true, "quality": "high", "graphics": {}, "full": false}, false)
+	_test_graphics(menu._list)
 	menu.always_asks(true)
 	_check(menu._list.stops.disabled, "with full control there is nothing to choose about when to ask")
 	menu.always_asks(false)
 	_check(not menu._list.stops.disabled, "without it there is")
 	menu.free()
+
+
+## A level sets all parts, and whoever changes a part has graphics of their own.
+func _test_graphics(list: OptionList) -> void:
+	_check(list.parts.keys() == Quality.PRESETS.low.keys() and Quality.STEPS.keys() == Quality.PRESETS.low.keys(), "every part of the graphics can be set")
+	var before := 0
+	for i in Quality.LEVELS.size():
+		list.level.item_selected.emit(i)
+		var steps: Dictionary = Quality.PRESETS[Quality.LEVELS[i]]
+		var all := 0
+		for part: String in steps:
+			_check((list.parts[part] as OptionButton).selected == steps[part], "%s graphics show the %s" % [Quality.LEVELS[i], part])
+			all += steps[part]
+		_check(all > before, "%s graphics do more" % Quality.LEVELS[i])
+		before = all
+	list.level.item_selected.emit(0)
+	(list.parts.fur as OptionButton).item_selected.emit(1)
+	_check(list.values.quality == Quality.OWN and list.level.selected == Quality.LEVELS.size(), "a part that is changed makes graphics of one's own")
+	var wanted: Dictionary = Quality.PRESETS.low.duplicate()
+	wanted.fur = 1
+	_check(Quality.steps(list.values.quality, list.values.graphics) == wanted, "and leaves the other parts alone")
+	_check(Quality.steps(Quality.OWN, {"size": 77, "fur": -3, "light": "much"}).values().max() <= 3 and Quality.steps("none") == Quality.PRESETS.low, "settings that make no sense do no harm")
+	for window: Vector2 in [Vector2(1280, 720), Vector2(3440, 1440), Vector2(3840, 2160)]:
+		for step in Quality.DOTS.size():
+			var part := Quality.scale_for(window, step)
+			_check(part <= 1.0 and window.x * window.y * part * part <= Quality.DOTS[step] * 1.01, "no window makes the picture larger than was chosen")
 
 
 func _test_sickness() -> void:
@@ -513,7 +540,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "auto_pay": true, "delay": 0.5, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "fine": true, "quality": "high", "face_me": false, "calm": true, "full": false}
+const OPTIONS := {"stops": "useful", "auto_pay": true, "delay": 0.5, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.
@@ -757,10 +784,10 @@ func _test_arms() -> void:
 func _test_bodies() -> void:
 	for pair: Array in [["LeftHand", "hand_L"], ["RightIndexProximal", "index1_R"], ["Head", "head"], ["ear_L", "ear_L"], ["LeftOver", "LeftOver"]]:
 		_check(SkeletonCharacter._short_name(pair[0]) == pair[1], "%s is called %s" % pair)
-	for level: String in Quality.LEVELS:
-		_check(Fur.how_many(level, false) <= 8, "fur has few layers with %s graphics" % level)
-		_check(Fur.how_many(level, true) <= Fur.how_many(level, false), "and not more of them far away")
-	_check(Fur.how_many("low", false) == 0, "low graphics have no fur")
+	for step in Quality.STEPS.fur.size():
+		_check(Fur.how_many(step, false) <= 8, "fur has few layers at step %d" % step)
+		_check(Fur.how_many(step, true) <= Fur.how_many(step, false), "and not more of them far away")
+	_check(Fur.how_many(Quality.PRESETS.low.fur, false) == 0, "low graphics have no fur")
 
 
 # ---- How a game begins ----

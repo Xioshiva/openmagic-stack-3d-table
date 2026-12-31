@@ -104,7 +104,7 @@ func _build() -> void:
 		one.set_instance_shader_parameter("level", level)
 		one.sorting_offset = level
 		if i % 2:
-			Quality.only(one, Quality.FROM_MEDIUM)
+			Quality.only(one, "scenery")
 	_sun = Look._shader("
 shader_type spatial;
 render_mode unshaded;
@@ -159,7 +159,7 @@ void fragment() {
 	how.emission_box_extents = Vector3(0.3, 0.17, 0.3)
 	stars.amount = 46
 	stars.position = Vector3(0, 0.24, 0)
-	Quality.only(stars, Quality.FROM_MEDIUM)
+	Quality.only(stars, "scenery")
 	add_child(stars)
 
 

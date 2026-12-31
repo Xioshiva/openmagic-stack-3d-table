@@ -1,69 +1,118 @@
 class_name Quality
 extends RefCounted
-## How fine the picture is, from weak to strong computers.
+## How much work the graphics card gets: a level for weak, middle and strong computers, or the player's own choice
+## for each part of the picture.
 
 const LEVELS: Array[String] = ["low", "medium", "high"]
-## Things that belong to these groups are only there from that level on.
-const FROM_MEDIUM := "from_medium"
-const FROM_HIGH := "from_high"
-## With "low", the 3D picture has at most this many rows. The words on the screen stay sharp.
-const LOW_ROWS := 800.0
+## The level of whoever chose the parts themselves.
+const OWN := "own"
+## The parts, and what their steps are called, from the lightest on.
+const STEPS := {
+	"size": ["1600 x 900", "1920 x 1080", "2560 x 1440", "As large as the window"],
+	"smooth": ["Quick", "Good", "Best"],
+	"fur": ["None", "Thin", "Thick"],
+	"shadows": ["None", "Simple", "Soft"],
+	"light": ["Simple", "More lamps, and glow", "Everything"],
+	"scenery": ["Less", "All of it"],
+	"limit": ["30", "60", "120", "As many as possible"],
+}
+## The step of each part, by level.
+const PRESETS := {
+	"low": {"size": 0, "smooth": 0, "fur": 0, "shadows": 1, "light": 0, "scenery": 0, "limit": 1},
+	"medium": {"size": 1, "smooth": 1, "fur": 1, "shadows": 1, "light": 1, "scenery": 1, "limit": 1},
+	"high": {"size": 2, "smooth": 1, "fur": 2, "shadows": 2, "light": 2, "scenery": 1, "limit": 1},
+}
+## So many dots of the 3D picture are drawn, whatever the size of the window. It is then stretched to fill the
+## window. Words and buttons always stay sharp.
+const DOTS: Array[float] = [1600 * 900.0, 1920 * 1080.0, 2560 * 1440.0, INF]
+const SHADOW_SIZES: Array[int] = [0, 1024, 4096]
+## Pictures a second. A card game needs no more than 60, and the graphics card stays cool.
+const LIMITS: Array[int] = [30, 60, 120, 0]
 
-static var level := "high"
+const _GROUP := "quality"
+
+## The steps that are used now, see PRESETS.
+static var now: Dictionary = PRESETS.low
 
 
-## Sets everything for one of LEVELS. `light` gets a copy of the look's environment.
-static func use(wanted: String, environment: Environment, light: WorldEnvironment, viewport: Viewport) -> void:
-	level = wanted if wanted in LEVELS else "high"
-	var medium := level != "low"
-	var high := level == "high"
+## The steps of a level, or the player's own.
+static func steps(level: String, own := {}) -> Dictionary:
+	if level != OWN:
+		return PRESETS.get(level, PRESETS.low)
+	var out: Dictionary = PRESETS.low.duplicate()
+	for part: String in out:
+		if own.get(part) is int:
+			out[part] = clampi(own[part], 0, STEPS[part].size() - 1)
+	return out
 
-	environment.ssao_enabled = medium
-	environment.ssil_enabled = high
-	environment.glow_enabled = medium
+
+## Sets everything as `wanted` says. `environment` is a copy of the look's.
+static func use(wanted: Dictionary, environment: Environment, light: WorldEnvironment, viewport: Viewport) -> void:
+	now = wanted
+	# Every one of these goes over the whole picture again.
+	environment.ssao_enabled = now.light >= 1
+	environment.ssil_enabled = now.light >= 2
+	environment.glow_enabled = now.light >= 1
 	light.environment = environment
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if high else RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 2, 50, 300)
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if now.light >= 2 else RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 2, 50, 300)
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50, 300)
 
 	# Far walls get a little soft, as in a photograph, so that the table stands out.
 	var lens := CameraAttributesPractical.new()
-	lens.dof_blur_far_enabled = high
+	lens.dof_blur_far_enabled = now.light >= 2
 	lens.dof_blur_far_distance = 4.0
 	lens.dof_blur_far_transition = 2.5
 	lens.dof_blur_amount = 0.05
 	light.camera_attributes = lens
 
-	viewport.msaa_3d = Viewport.MSAA_4X if high else Viewport.MSAA_2X if medium else Viewport.MSAA_DISABLED
+	viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][now.smooth]
 	# This one also smooths thin, very bright edges, which the first cannot.
-	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if medium else Viewport.SCREEN_SPACE_AA_FXAA
+	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if now.smooth >= 1 else Viewport.SCREEN_SPACE_AA_FXAA
 	viewport.use_debanding = true
 	# From how many pixels on a simpler shape may differ from the full one.
-	viewport.mesh_lod_threshold = 1.0 if high else 1.5 if medium else 4.0
+	viewport.mesh_lod_threshold = [4.0, 1.5, 1.0][now.smooth]
 	# One lamp casts shadows, so it may have a big part of the atlas.
-	viewport.positional_shadow_atlas_size = 4096 if high else 2048
+	viewport.positional_shadow_atlas_size = SHADOW_SIZES[now.shadows]
 	viewport.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1
 	RenderingServer.positional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if high else RenderingServer.SHADOW_QUALITY_SOFT_LOW if medium else RenderingServer.SHADOW_QUALITY_HARD)
+		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][now.shadows])
 	if not viewport.has_meta("fits"):
 		viewport.set_meta("fits", true)
 		viewport.size_changed.connect(_fit.bind(viewport))
 	_fit(viewport)
-	for name in [FROM_MEDIUM, FROM_HIGH]:
-		for node in viewport.get_tree().get_nodes_in_group(name):
-			_show(node, name)
+	Engine.max_fps = LIMITS[now.limit]
+	for node in viewport.get_tree().get_nodes_in_group(_GROUP):
+		_show(node)
 
 
-## Shows this only from a level on, now and after every change.
-static func only(node: Node, from: String) -> void:
-	node.add_to_group(from)
-	_show(node, from)
+## Shows this only from a step of a part on, now and after every change: `Quality.only(lamp, "light", 1)`.
+static func only(node: Node, part: String, from := 1) -> void:
+	node.set_meta(_GROUP, [part, from])
+	node.add_to_group(_GROUP)
+	_show(node)
 
 
-static func _show(node: Node, from: String) -> void:
-	node.set("visible", level == "high" or (level == "medium" and from == FROM_MEDIUM))
+## Lets this lamp throw shadows, if there are any.
+static func shades(lamp: Light3D) -> void:
+	only(lamp, "shadows", 1)
+
+
+static func _show(node: Node) -> void:
+	var needs: Array = node.get_meta(_GROUP)
+	var there: bool = now[needs[0]] >= needs[1]
+	if needs[0] == "shadows":
+		(node as Light3D).shadow_enabled = there
+	else:
+		node.set("visible", there)
+
+
+## How much smaller than the window the 3D picture is drawn.
+static func scale_for(window: Vector2, step: int) -> float:
+	return clampf(sqrt(DOTS[step] / maxf(window.x * window.y, 1.0)), 0.25, 1.0)
 
 
 static func _fit(viewport: Viewport) -> void:
-	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if level == "low" else Viewport.SCALING_3D_MODE_BILINEAR
-	var rows: float = viewport.get_window().size.y if viewport is Window else viewport.get_visible_rect().size.y
-	viewport.scaling_3d_scale = clampf(LOW_ROWS / maxf(rows, 1), 0.4, 1.0) if level == "low" else 1.0
+	var size: Vector2 = viewport.get_window().size if viewport is Window else viewport.get_visible_rect().size
+	var part := scale_for(size, now.size)
+	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if part < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale = part

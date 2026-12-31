@@ -117,11 +117,11 @@ func room() -> Node3D:
 			lamp.add_child(script)
 			lamp.add_child(Effects.embers())
 		if l.get("extra", false):
-			Quality.only(lamp, Quality.FROM_MEDIUM)
+			Quality.only(lamp, "light")
 		out.add_child(lamp)
 	if _about.has("dust"):
 		var air := Effects.dust(Color(_about.dust))
-		Quality.only(air, Quality.FROM_MEDIUM)
+		Quality.only(air, "scenery")
 		out.add_child(air)
 	out.add_child(_reflections(_space(model)))
 	out.add_child(_soft_edges())

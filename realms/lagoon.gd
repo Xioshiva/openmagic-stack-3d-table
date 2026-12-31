@@ -85,12 +85,12 @@ func _build() -> void:
 		_glow(_stream(one[0], WIDE - 0.05, one[1], 0.62, 0.0085), falls)
 		var mist := _mist()
 		mist.position = Vector3(sin(one[0]), -0.6, cos(one[0])) * Vector3(0.46, 0.5, 0.46)
-		Quality.only(mist, Quality.FROM_MEDIUM)
+		Quality.only(mist, "scenery")
 		add_child(mist)
 	var bow := QuadMesh.new()
 	bow.size = Vector2(0.62, 0.31)
 	bow.center_offset.y = 0.155
-	Quality.only(_glow(bow, Look._shader(RAINBOW), Vector3(0, -0.03, 0.27)), Quality.FROM_MEDIUM)
+	Quality.only(_glow(bow, Look._shader(RAINBOW), Vector3(0, -0.03, 0.27)), "scenery")
 	for i in 26:
 		var angle := i * TAU / 26 + 0.1 * sin(i * 3.0)
 		# Open where the water leaves
@@ -226,7 +226,7 @@ func _tree() -> void:
 	var falling := Effects._particles(how, Effects._paint(Color(1.0, 0.62, 0.8, 0.95), 0.9, false), 22, 5.0, 0.0095)
 	falling.position.y = 0.17
 	falling.preprocess = 5
-	Quality.only(falling, Quality.FROM_MEDIUM)
+	Quality.only(falling, "scenery")
 	root.add_child(falling)
 
 

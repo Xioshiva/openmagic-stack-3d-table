@@ -154,6 +154,7 @@ var _ship := Airship.new()
 var _islets: Array[Islet] = [Islet.lighthouse(), Islet.castle()]
 var _belt: Array[ShaderMaterial] = []
 var _curtain: ShaderMaterial
+var _cards: MultiMeshInstance3D
 var _flare := Color.BLACK
 var _time := 0.0
 var _size := 1.0
@@ -167,7 +168,7 @@ func _init() -> void:
 	_belt.assign([Look._shader(CARD), Look._shader(SPECK)])
 	var card := QuadMesh.new()
 	card.size = Vector2(0.1, 0.14) * 0.62
-	_fly(card, _belt[0], CARDS, 3)
+	_cards = _fly(card, _belt[0], CARDS, 3)
 	var speck := QuadMesh.new()
 	speck.size = Vector2.ONE * 0.034
 	_fly(speck, _belt[1], DUST, 4)
@@ -193,11 +194,11 @@ func _shine(mesh: Mesh, paint: Material, at: Vector3) -> void:
 	var out := Look._shape(self, mesh, paint, at)
 	out.layers = 2
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	Quality.only(out, Quality.FROM_MEDIUM)
+	Quality.only(out, "scenery")
 
 
 ## Many of one thing in the ring. The shader moves them, each by its own four numbers.
-func _fly(mesh: Mesh, paint: ShaderMaterial, many: int, number: int) -> void:
+func _fly(mesh: Mesh, paint: ShaderMaterial, many: int, number: int) -> MultiMeshInstance3D:
 	var chance := RandomNumberGenerator.new()
 	chance.seed = number
 	var all := MultiMesh.new()
@@ -215,6 +216,7 @@ func _fly(mesh: Mesh, paint: ShaderMaterial, many: int, number: int) -> void:
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	out.layers = 2
 	add_child(out)
+	return out
 
 
 static func _constellations() -> ArrayMesh:
@@ -248,6 +250,11 @@ static func _sheet(tool: SurfaceTool, at: Vector3, x: Vector3, y: Vector3, color
 ## The picture on the back of the cards that fly.
 func show_back(picture: Texture2D) -> void:
 	_belt[0].set_shader_parameter("back", picture)
+
+
+## Whether cards fly in the ring. They do while nobody plays: in a game, only cards that count are to be seen.
+func show_cards(on: bool) -> void:
+	_cards.visible = on
 
 
 ## How far everything has come out from the middle, from 0 to 1. Opening uses it.

@@ -107,7 +107,7 @@ func _build() -> void:
 		one.set_instance_shader_parameter("own", i + 50.0)
 		_splinters.append(one)
 		if i > 3:
-			Quality.only(one, Quality.FROM_MEDIUM)
+			Quality.only(one, "scenery")
 	_mushrooms()
 	_light = _lamp(Color("a78bff"), Vector3(0, 0.22, 0), 0.85, 0.7)
 	_beam = Look._shader(BEAM, {"noise": smoke()})
@@ -116,7 +116,7 @@ func _build() -> void:
 	sheet.center_offset.y = 0.425
 	var beam := _glow(sheet, _beam)
 	beam.extra_cull_margin = 0.5
-	Quality.only(beam, Quality.FROM_MEDIUM)
+	Quality.only(beam, "scenery")
 
 
 ## Mushrooms as large as trees, which light up what is below them.
