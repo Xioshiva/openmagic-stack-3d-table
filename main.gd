@@ -45,11 +45,31 @@ func _ready() -> void:
 	looks.append(Look.new())
 	if not ClassDB.class_exists("RulesEngine"):
 		_notice("The rules engine is missing. Build it with\ncargo build --release --manifest-path table3d/engine/Cargo.toml\nand start again. See table3d/README.md.")
+		if "--check" in OS.get_cmdline_user_args():
+			print("check: failed. The rules engine is missing.")
+			get_tree().quit(1)
 		return
 	engine = ClassDB.instantiate("RulesEngine")
 	var wanted := looks.map(func(l: Look) -> String: return l.name).find(_wish.get("look", ""))
 	await build_room(looks[maxi(wanted, 0)])
 	show_start()
+	if "--check" in OS.get_cmdline_user_args():
+		_check_itself()
+
+
+## Lets bots play one quick game and ends the program: `CardTable -- --check`. A finished build
+## has no other way to show that everything is in it.
+func _check_itself() -> void:
+	remember = false
+	_settings.delay = 0.0
+	start.wish.merge({"watch": true, "opponents": 1, "format": "sixty_card", "theirs": StartScreen.SURPRISE, "deck": ""}, true)
+	start._fill()
+	start._begin()
+	while game and not game.is_over() and not game.problem:
+		await get_tree().process_frame
+	var fine := game != null and game.is_over()
+	print("check: ", "ok, %d turns" % game.state.view.turn if fine else "failed. " + (game.problem if game else start._problem.text))
+	get_tree().quit(0 if fine else 1)
 
 
 # ---- The room ----
