@@ -4,6 +4,8 @@ extends Node3D
 const SETTINGS := "user://settings.cfg"
 const RECORDS := "user://records"
 
+## Off for tests, which must not touch the player's settings.
+var remember := true
 var looks: Array[Look] = []
 var look: Look
 var engine: RefCounted
@@ -218,7 +220,7 @@ func _process(delta: float) -> void:
 
 func _read_settings() -> void:
 	var file := ConfigFile.new()
-	if file.load(SETTINGS) != OK:
+	if not remember or file.load(SETTINGS) != OK:
 		return
 	for key: String in _settings:
 		_settings[key] = file.get_value("play", key, _settings[key])
@@ -228,6 +230,8 @@ func _read_settings() -> void:
 
 
 func _write_settings() -> void:
+	if not remember:
+		return
 	var file := ConfigFile.new()
 	for key: String in _settings:
 		file.set_value("play", key, _settings[key])

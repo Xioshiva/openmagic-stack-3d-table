@@ -25,6 +25,7 @@ func _run() -> void:
 	root.size = Vector2i(1600, 900)
 	seed(5)
 	_main = (load("res://main.tscn") as PackedScene).instantiate()
+	_main.remember = false
 	root.add_child(_main)
 	while not _main.start:
 		await process_frame
