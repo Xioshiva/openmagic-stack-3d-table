@@ -80,8 +80,9 @@ all of them.
 
 ## Whose recordings they are
 
-All of them are from [Freesound](https://freesound.org) and in the public domain
-([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), so you can use these sounds for anything. Thank you all the same:
+All of them are from [Freesound](https://freesound.org), and whoever recorded them gave them to the public domain
+([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)): they may be changed and passed on, also inside a program
+under the GPL, and nobody has to be named. The page of each one was read on 2026-12-31 and says so. Thank you all the same:
 
 | Recording | By |
 |---|---|
@@ -111,11 +112,11 @@ All of them are from [Freesound](https://freesound.org) and in the public domain
 | [swoosh](https://freesound.org/s/263595/) | PorkMuncher |
 | [Index Card Flips (handle business paper mvmt) 02](https://freesound.org/s/319154/) | cmorris035 |
 | [crystal bell](https://freesound.org/s/326368/) | iospyrakis |
-| [tear paper](https://freesound.org/s/343098/) | edsward |
+| [tear paper](https://freesound.org/s/343098/) | edschaefer |
 | [Swoosh Sound 1](https://freesound.org/s/347546/) | Masgame |
 | [mix deck](https://freesound.org/s/350879/) | nettimato |
 | [sfx_water_drops](https://freesound.org/s/387904/) | bajko |
 | [thump- cloth](https://freesound.org/s/389999/) | morganveilleux |
 | [dog_growling_mono_4824](https://freesound.org/s/401820/) | Mystikuum |
-| [Paper Crumble](https://freesound.org/s/405320/) | tberger2168 |
+| [Paper Crumble](https://freesound.org/s/405320/) | tbsounddesigns |
 | [Match Strike, 4x](https://freesound.org/s/415155/) | Kinoton |
