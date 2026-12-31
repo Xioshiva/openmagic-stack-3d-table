@@ -54,16 +54,53 @@ func room() -> Node3D:
 	out.add_child(model)
 	for l: Dictionary in _about.get("lights", []):
 		var at: Array = l.at
-		var lamp := _lamp(Vector3(at[0], at[1], at[2]), Color(l.get("color", "#ffffff")), l.get("energy", 1.0), l.get("range", 4.0), l.get("shadow", false))
+		var lamp := _lamp(Vector3(at[0], at[1], at[2]), Color(l.get("color", "#ffffff")), l.get("energy", 1.0), l.get("range", 4.0), l.get("shadow", false), l.get("spot", 0.0))
 		if l.get("flicker", false):
 			var script := Flicker.new()
 			lamp.add_child(script)
+			lamp.add_child(Effects.embers())
 		out.add_child(lamp)
+	if _about.has("dust"):
+		out.add_child(Effects.dust(Color(_about.dust)))
 	return out
 
 
-func environment() -> Environment:
-	var out := super()
+func fires() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for l: Dictionary in _about.get("lights", []):
+		if l.get("flicker", false):
+			out.append(Vector3(l.at[0], l.at[1], l.at[2]))
+	return out
+
+
+func sounds() -> Dictionary:
+	var out := {}
+	var files: Dictionary = _about.get("sounds", {})
+	for name: String in files:
+		var path := folder.path_join(files[name])
+		var stream: AudioStream
+		match path.get_extension().to_lower():
+			"ogg":
+				stream = AudioStreamOggVorbis.load_from_file(path)
+			"mp3":
+				stream = AudioStreamMP3.load_from_file(path)
+			"wav":
+				stream = AudioStreamWAV.load_from_file(path)
+		if not stream:
+			push_warning("Could not read %s" % path)
+			continue
+		if name == "fire":
+			if stream is AudioStreamWAV:
+				stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+			else:
+				stream.set("loop", true)
+		out[name] = stream
+	return out
+
+
+func environment(fine := true) -> Environment:
+	var out := super(fine)
 	var about: Dictionary = _about.get("environment", {})
 	out.background_color = Color(about.get("background", out.background_color.to_html()))
 	out.ambient_light_color = Color(about.get("ambient", out.ambient_light_color.to_html()))

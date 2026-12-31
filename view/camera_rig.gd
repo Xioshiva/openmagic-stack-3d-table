@@ -13,6 +13,8 @@ var _target := Vector3(0, Look.TABLE_HEIGHT, 0)
 var _turn := 0.0
 var _height := 0.8
 var _distance := 2.0
+var _shaken := 0.0
+var _time := 0.0
 # Where the camera glides to.
 var _to := {"target": _target, "turn": 0.0, "height": 0.8, "distance": 2.0, "fov": FOV}
 
@@ -53,6 +55,11 @@ func go_to_seat(turn: float) -> void:
 	go(Vector3(sin(turn), 0, cos(turn)) * 0.75 + Vector3(0, 0.78, 0), turn + PI, 0.24, 1.75)
 
 
+## Shakes the view for a moment, from 0 to 1.
+func shake(how: float) -> void:
+	_shaken = minf(1, _shaken + how)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
@@ -88,6 +95,8 @@ func _process(delta: float) -> void:
 	_height = lerpf(_height, _to.height, weight)
 	_distance = lerpf(_distance, _to.distance, weight)
 	camera.fov = lerpf(camera.fov, _to.fov, weight)
+	_shaken = move_toward(_shaken, 0, delta * 1.7)
+	_time += delta
 	_place()
 
 
@@ -97,4 +106,6 @@ static func _held(key: Key) -> float:
 
 func _place() -> void:
 	var around := Basis(Vector3.UP, _turn) * Basis(Vector3.RIGHT, -_height)
-	camera.transform = Transform3D(around, _target + around * Vector3(0, 0, _distance))
+	var by := _shaken * _shaken
+	var turned := around * Basis.from_euler(Vector3(sin(_time * 41), sin(_time * 53), sin(_time * 37)) * Vector3(0.006, 0.005, 0.01) * by)
+	camera.transform = Transform3D(turned, _target + around * Vector3(0, 0, _distance))

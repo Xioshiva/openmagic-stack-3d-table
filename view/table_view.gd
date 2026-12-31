@@ -13,6 +13,7 @@ var look: Look
 var hud: Hud
 var rig: CameraRig
 var faces: CardFaces
+var sounds: Sounds
 ## The characters by seat.
 var people: Array[TableCharacter] = []
 ## Characters who sit beside the table and only look.
@@ -27,6 +28,13 @@ var _lives: Array[Label3D] = []
 var _pile_counts := {}
 var _arrows := Arrow3D.new()
 var _came_from := {}  # id: [zone, seat], for cards that are new on the table
+var _was := {}  # id before this change: Card3D
+var _effects := Effects.new()
+## The cards that take off in this change, so that they leave one after the other.
+var _starts := 0
+## Life totals on the table, which wait for a blow to hit.
+var _shown_life: Array = []
+var _over := false
 
 var _by_object := {}
 var _by_player := {}
@@ -41,12 +49,13 @@ var _dragging := false
 var _look_time := 0.0
 
 
-func _init(with_game: TableGame, with_look: Look, with_rig: CameraRig, with_hud: Hud, with_faces: CardFaces, sitting: Array[TableCharacter]) -> void:
+func _init(with_game: TableGame, with_look: Look, with_rig: CameraRig, with_hud: Hud, with_faces: CardFaces, with_sounds: Sounds, sitting: Array[TableCharacter]) -> void:
 	game = with_game
 	look = with_look
 	rig = with_rig
 	hud = with_hud
 	faces = with_faces
+	sounds = with_sounds
 	people = sitting
 
 
@@ -57,6 +66,8 @@ func _ready() -> void:
 	_back.roughness = 0.5
 	_back.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	add_child(_arrows)
+	add_child(_effects)
+	set_strong(game.settings.get("effects", true))
 	for seat in game.setup.seats.size():
 		people[seat].global_transform = _layout.chair(seat)
 		_hands.append([])
@@ -69,7 +80,13 @@ func _ready() -> void:
 	hud.chosen.connect(_use)
 	hud.card_picked.connect(_pick)
 	hud.pile_wanted.connect(_show_pile)
+	sounds.play("shuffle", _layout.pile(game.seat, "library").origin)
 	refresh([])
+
+
+## Whether blows, sparks and a shaking view show what happens, or only numbers.
+func set_strong(on: bool) -> void:
+	_effects.strong = on
 
 
 ## A round token with the life total, which faces our side of the table.
@@ -109,7 +126,22 @@ func _new_card(id: int) -> Card3D:
 	var card := Card3D.new()
 	card.id = id
 	add_child(card)
+	card.landed.connect(_on_landed.bind(card))
 	return card
+
+
+func _on_landed(card: Card3D) -> void:
+	if not card.lies():
+		return
+	sounds.play("place", card.global_position)
+	if card.data and "creature" in card.data.now.types and _cards.get(card.id) == card and not card.has_meta("pile"):
+		_effects.puff(card.goal.origin, card.goal.basis.x.length() * Card3D.WIDTH * 0.6)
+
+
+## Lets a card fly to its goal, a moment after the ones before it.
+func _launch(card: Card3D) -> void:
+	card.fly(minf(_starts * 0.07, 0.8))
+	_starts += 1
 
 
 # ---- Drawing the game ----
@@ -119,6 +151,8 @@ func _on_changed(events: Array) -> void:
 
 
 func refresh(events: Array) -> void:
+	_starts = 0
+	_was.clear()
 	_follow(events)
 	_sort_options()
 	_place_cards()
@@ -138,7 +172,8 @@ func _follow(events: Array) -> void:
 			var card: Card3D = _cards[about.old]
 			_cards.erase(about.old)
 			card.id = about.new
-			card.lift = 0.1
+			card.set_meta("takes_off", true)
+			_was[about.old] = card
 			_cards[about.new] = card
 		else:
 			_came_from[about.new] = [about.from, about.owner]
@@ -182,7 +217,7 @@ func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefie
 		card = _new_card(data.id)
 		_cards[data.id] = card
 		card.jump_to(_start_of(data))
-		card.lift = 0.12
+		card.set_meta("takes_off", true)
 	wanted[data.id] = true
 	_forget_place(card)
 	card.quick = false
@@ -191,10 +226,13 @@ func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefie
 	var printed: Dictionary = faces.definition.call(data.card)
 	card.write(data, on_battlefield, "%s/%s" % [printed.get("power"), printed.get("toughness")], count)
 	card.shine(_glow_of(data))
+	if card.has_meta("takes_off"):
+		card.remove_meta("takes_off")
+		_launch(card)
 
 
 func _forget_place(card: Card3D) -> void:
-	for place: String in ["hand", "stack"]:
+	for place: String in ["hand", "stack", "pile"]:
 		if card.has_meta(place):
 			card.remove_meta(place)
 
@@ -202,12 +240,15 @@ func _forget_place(card: Card3D) -> void:
 func _put_pile(wanted: Dictionary, cards: Array, seat: int, which: String) -> void:
 	for i in cards.size():
 		_put(wanted, cards[i], _layout.pile(seat, which, i), false)
+		_cards[cards[i].id].set_meta("pile", true)
 
 
 ## Where a card that is new to us comes from.
 func _start_of(data: Dictionary) -> Transform3D:
 	var owner: int = data.get("owner", data.now.controller)
 	var from: Array = _came_from.get(data.id, ["", owner])
+	if not _came_from.has(data.id) and game.state.view.hand.has(data):
+		from[0] = "library"  # the opening hand
 	match from[0]:
 		"library":
 			return _layout.pile(from[1], "library", 24, true)
@@ -224,10 +265,16 @@ func _send_away(card: Card3D) -> void:
 	card.shine("none")
 	card.collision_layer = 0
 	card.quick = false
+	card.raised = 0
 	_forget_place(card)
 	var owner: int = card.data.get("owner", game.seat)
-	card.goal = _layout.pile(owner, "library", 24, true) if not card.data.get("token", false) else card.goal.scaled_local(Vector3.ONE * 0.05)
-	get_tree().create_timer(0.5).timeout.connect(card.queue_free)
+	if card.data.get("token", false):
+		# Not before a blow that it may still strike.
+		create_tween().tween_callback(func() -> void: card.goal = card.goal.scaled_local(Vector3.ONE * 0.05)).set_delay(0.4)
+	else:
+		card.goal = _layout.pile(owner, "library", 24, true)
+		_launch(card)
+	create_tween().tween_callback(card.queue_free).set_delay(1.1)
 
 
 ## What is on the stack, in the shape of a card.
@@ -258,7 +305,7 @@ func _place_hidden_cards() -> void:
 		_libraries[p.id].visible = p.library_size > 0
 		_libraries[p.id]._body.scale.y = maxf(1, p.library_size * THICK)
 		_libraries[p.id].goal = _layout.pile(p.id, "library", p.library_size * THICK - 1, true)
-		_lives[p.id].text = "✕" if p.lost else str(p.life)
+		_shown_life.resize(maxi(_shown_life.size(), p.id + 1))
 		if p.id == game.seat:
 			continue
 		var held: Array = _hands[p.id]
@@ -266,8 +313,9 @@ func _place_hidden_cards() -> void:
 			var card := _new_card(-1)
 			card.collision_layer = 0
 			card.dress(null, _back)
-			card.jump_to(_layout.pile(p.id, "library", 24, true))
+			card.jump_to(_layout.pile(p.id, "library", p.library_size * THICK, true))
 			held.append(card)
+			_launch(card)
 		while held.size() > p.hand_size:
 			held.pop_back().queue_free()
 
@@ -311,29 +359,135 @@ func _life_point(seat: int) -> Vector3:
 
 # ---- The characters ----
 
-## Lets the characters react to what happens.
+## Shows, sounds and plays what happens. The state is drawn already; this only tells the story.
 func _play_along(events: Array) -> void:
+	var blows := 0
+	var later := {}  # seat: when the last blow hits it
 	for e: Dictionary in events:
 		var about: Dictionary = e.event
 		match about.type:
+			"turn_began":
+				if about.player == game.seat and not game.is_bot(game.seat):
+					hud.announce("Your turn")
+					sounds.play("turn")
 			"spell_cast", "land_played", "ability_activated":
 				people[about.player].reach()
+				if about.type != "land_played":
+					sounds.play("cast", _life_point(about.player))
+			"attackers_declared":
+				if about.attackers:
+					sounds.play("slide", Vector3(0, Look.TABLE_HEIGHT, 0), 4, 0.8)
+			"tapped", "untapped":
+				if _cards.has(about.object):
+					_cards[about.object].bump()
+					sounds.play("tap", _cards[about.object].global_position)
+			"drew":
+				sounds.play("slide", _layout.pile(about.player, "library").origin)
+			"shuffled":
+				sounds.play("shuffle", _layout.pile(about.player, "library").origin)
+			"destroyed", "sacrificed", "countered":
+				var card := _card_of(about.get("object", about.get("item")))
+				if card:
+					_later(0.3 if blows else 0.0, _show_end.bind(card.global_position, _color_of(card.data)))
 			"damage":
-				if _cards.has(about.to.get("object")):
-					_cards[about.to.object].bump()
+				var wait := _strike(about, blows)
+				blows += 1
 				if about.to.has("player"):
+					later[about.to.player] = wait
 					people[about.to.player].feel("surprised" if about.amount >= 5 else "angry", 2.2)
 					var by: Variant = find(about.source)
 					if by != null and by.now.controller != about.to.player:
 						people[by.now.controller].feel("happy", 2.2)
 			"life_gained":
 				people[about.player].feel("relaxed", 2.0)
+				sounds.play("heal", _life_point(about.player))
+				_effects.number("+%d" % about.amount, Color("9df0a8"), _life_point(about.player))
+				_effects.sparks(_life_point(about.player), Color("7fe59a"), 14, 0.4)
+	for p: Dictionary in game.state.view.players:
+		if later.has(p.id):
+			_later(later[p.id], _show_life.bind(p.id))
+		else:
+			_show_life(p.id)
 	var result: Variant = game.state.view.result
-	if result != null:
-		var winner: int = result.won if result is Dictionary else -1
-		for seat in people.size():
-			people[seat].feel("happy" if seat == winner else "sad", 1000)
-		finished.emit()
+	if result != null and not _over:
+		_over = true
+		_end(result.won if result is Dictionary else -1)
+
+
+## Does it a moment later, unless this view is gone by then.
+func _later(seconds: float, what: Callable) -> void:
+	if seconds <= 0:
+		what.call()
+	else:
+		create_tween().tween_callback(what).set_delay(seconds)
+
+
+## The card with this number, also if it had it only before this change.
+func _card_of(id: int) -> Card3D:
+	return _was[id] if _was.has(id) else _cards.get(id)
+
+
+## Damage: a creature that fights strikes, everything else hits from where it is. Returns when it hits.
+func _strike(about: Dictionary, before: int) -> float:
+	var target := _card_of(about.to.object) if about.to.has("object") else null
+	if not target and not about.to.has("player"):
+		return 0.0
+	var at := target.global_position if target else _life_point(about.to.player)
+	var by := _card_of(about.source)
+	var wait := minf(before * 0.09, 0.6)
+	if by and about.combat and _effects.strong and not by.is_queued_for_deletion():
+		wait = by.strike(at, wait)
+	_later(wait, _hit.bind(at, about.amount, target, about.to.has("player")))
+	return wait
+
+
+func _hit(at: Vector3, amount: int, target: Card3D, is_player: bool) -> void:
+	var heavy := is_player and amount >= 5
+	sounds.play("big_hit" if heavy else "hit", at, 0.0 if is_player else -5.0)
+	_effects.number("-%d" % amount, Color("ff7a5c"), at, 1.35 if heavy else 1.0)
+	_effects.sparks(at, Color("ff9a4d"), mini(10 + amount * 4, 44), 0.5 + minf(amount, 10) * 0.05)
+	if is_instance_valid(target):
+		target.bump()
+	if is_player and _effects.strong:
+		rig.shake(minf(0.12 + amount * 0.06, 0.75))
+
+
+func _show_end(at: Vector3, color: Color) -> void:
+	sounds.play("destroy", at)
+	_effects.sparks(at, color, 26, 0.45, 0.014)
+
+
+func _show_life(seat: int) -> void:
+	var p: Dictionary = game.state.view.players[seat]
+	var text := "✕" if p.lost else str(p.life)
+	if text == _shown_life[seat]:
+		return
+	var label := _lives[seat]
+	label.text = text
+	if _shown_life[seat] != null:
+		label.scale = Vector3.ONE * 1.7
+		create_tween().tween_property(label, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_shown_life[seat] = text
+
+
+static func _color_of(card: Dictionary) -> Color:
+	const COLORS := {"W": "fff1c9", "U": "5fb4ff", "B": "a78bd0", "R": "ff7a45", "G": "7fd46b"}
+	var colors: Array = card.now.colors if card else []
+	return Color(COLORS.get(colors[0], "d8c9ae")) if colors else Color("d8c9ae")
+
+
+func _end(winner: int) -> void:
+	for seat in people.size():
+		people[seat].feel("happy" if seat == winner else "sad", 1000)
+	if winner >= 0:
+		var color: Color = look.characters()[_who(winner)].color
+		for i in 5:
+			_later(0.3 + i * 0.35, func() -> void:
+				var at := people[winner].global_position.lerp(Vector3.ZERO, 0.3) + Vector3(randf_range(-0.4, 0.4), 1.0 + randf() * 0.4, randf_range(-0.2, 0.2))
+				_effects.sparks(at, [color, Color("ffd76b"), Color("fff4d0")][i % 3], 46, 0.95, 0.018))
+	if not game.is_bot(game.seat):
+		sounds.play("win" if winner == game.seat else "lose")
+	finished.emit()
 
 
 func _watch(delta: float) -> void:
@@ -370,6 +524,7 @@ func _process(delta: float) -> void:
 		elif card.has_meta("stack"):
 			var at: Array = card.get_meta("stack")
 			card.goal = _layout.stack(camera, at[0], at[1])
+		card.raised = 0.012 if card == _hovered and card.lies() and not card.has_meta("pile") else 0.0
 	for seat in _hands.size():
 		var fan := people[seat].held_cards()
 		for i in _hands[seat].size():

@@ -4,6 +4,9 @@ extends Node3D
 
 const SIDE := 0.026
 
+## A die knocked on something: where, and how hard, from 0 to 1.
+signal knocked(at: Vector3, how: float)
+
 var camera: Camera3D
 var _held: RigidBody3D
 var _aim := Vector3.ZERO
@@ -76,6 +79,11 @@ func _die(color: Color, at: Vector3) -> void:
 	body.continuous_cd = true
 	body.position = at
 	body.rotation = Vector3(randf(), randf(), randf()) * TAU
+	body.contact_monitor = true
+	body.max_contacts_reported = 2
+	body.body_entered.connect(func(_other: Node) -> void:
+		if body.linear_velocity.length() > 0.25:
+			knocked.emit(body.global_position, minf(body.linear_velocity.length() / 3, 1)))
 	add_child(body)
 
 

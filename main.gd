@@ -15,12 +15,13 @@ var view: TableView
 var hud: Hud
 var start: StartScreen
 
-var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55}
+var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "effects": true, "fine": true}
 var _wish := {}
 var _light := WorldEnvironment.new()
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
 var _dice: Dice
+var _sounds := Sounds.new()
 var _faces: CardFaces
 var _book: CardBook
 var _pictures: Pictures
@@ -30,7 +31,9 @@ var _time := 0.0
 func _ready() -> void:
 	add_child(_light)
 	add_child(rig)
+	add_child(_sounds)
 	_read_settings()
+	_sounds.set_volumes(_settings)
 	looks = FolderLook.find_all()
 	looks.append(Look.new())
 	if not ClassDB.class_exists("RulesEngine"):
@@ -53,7 +56,9 @@ func build_room(with_look: Look) -> void:
 	_cast.clear()
 	look = with_look
 	_wish.look = look.name
-	_light.environment = look.environment()
+	_set_quality()
+	_sounds.use(look.sounds())
+	_sounds.burn(look.fires())
 	_world = Node3D.new()
 	add_child(_world)
 	_world.add_child(look.room())
@@ -63,6 +68,7 @@ func build_room(with_look: Look) -> void:
 		await get_tree().process_frame
 	_dice = Dice.new()
 	_dice.camera = rig.camera
+	_dice.knocked.connect(func(at: Vector3, how: float) -> void: _sounds.play("dice", at, linear_to_db(how)))
 	_world.add_child(_dice)
 	words.queue_free()
 
@@ -161,13 +167,13 @@ func play(wish: Dictionary) -> void:
 	for at in sitting:
 		hud.colors.append(look.characters()[at].color)
 	add_child(hud)
-	view = TableView.new(game, look, rig, hud, _faces, people)
+	view = TableView.new(game, look, rig, hud, _faces, _sounds, people)
 	view.watchers = watchers
 	hud.player_picked.connect(view.pick_player)
 	hud.attack_all.connect(game.attack_with_all)
 	hud.take_back.connect(game.take_back)
 	hud.skip_to.connect(game.skip_to)
-	hud.settings_changed.connect(_write_settings)
+	hud.settings_changed.connect(_use_settings)
 	hud.save_wanted.connect(save_record)
 	hud.leave_wanted.connect(leave)
 	add_child(view)
@@ -227,6 +233,21 @@ func _read_settings() -> void:
 	if file.has_section("start"):
 		for key in file.get_section_keys("start"):
 			_wish[key] = file.get_value("start", key)
+
+
+func _set_quality() -> void:
+	_light.environment = look.environment(_settings.fine)
+	get_viewport().msaa_3d = Viewport.MSAA_4X if _settings.fine else Viewport.MSAA_DISABLED
+
+
+## After the player changed something in the options.
+func _use_settings() -> void:
+	_sounds.set_volumes(_settings)
+	if _light.environment.ssil_enabled != _settings.fine:
+		_set_quality()
+	if view:
+		view.set_strong(_settings.effects)
+	_write_settings()
 
 
 func _write_settings() -> void:

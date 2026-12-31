@@ -1,6 +1,9 @@
 class_name Card3D
 extends Area3D
-## One card on the table. It glides to `goal`, wherever it is told to lie.
+## One card on the table. It glides to `goal`, wherever it is told to lie, or flies there in a bow.
+
+## It came down at the end of a flight.
+signal landed
 
 const WIDTH := 0.1
 const HEIGHT := 0.14
@@ -15,6 +18,8 @@ static var _rim: ArrayMesh
 static var _rims := {}
 static var _edge_material: StandardMaterial3D
 static var _badge_font: SystemFont
+static var _plate: StandardMaterial3D
+static var _shade_paint: ShaderMaterial
 
 var id := -1
 ## What the engine says about it. Empty for a card that nobody may see.
@@ -23,15 +28,30 @@ var data := {}
 var goal := Transform3D.IDENTITY
 ## Glides quicker, for cards in the hand that follow the camera.
 var quick := false
-## How high it flies on the way, set when it changes places.
-var lift := 0.0
+## Held a little over the table, for the card under the mouse.
+var raised := 0.0
 var glow := "none"
 
 var _body: MeshInstance3D
 var _glow: MeshInstance3D
 var _badge: Label3D
 var _notes: Label3D
+var _badge_plate: MeshInstance3D
+var _notes_plate: MeshInstance3D
+var _shade: MeshInstance3D
 var _bump := 0.0
+var _raise := 0.0
+## Where it is, without what shakes it for a moment.
+var _place := Transform3D.IDENTITY
+## The flight: from 0 to 1, where it began, how long it takes and how high it goes.
+var _flight := 1.0
+var _from := Transform3D.IDENTITY
+var _seconds := 0.4
+var _bow := 0.1
+var _wait := 0.0
+## The blow: from 0 to 1, and how far it goes.
+var _blow := 1.0
+var _blow_by := Vector3.ZERO
 
 
 func _init() -> void:
@@ -44,6 +64,10 @@ func _init() -> void:
 		_badge_font.font_names = PackedStringArray(["Georgia", "DejaVu Serif", "serif"])
 		_badge_font.font_weight = 700
 		_badge_font.generate_mipmaps = true
+		_plate = StandardMaterial3D.new()
+		_plate.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_plate.albedo_color = Color("1a1520")
+		_shade_paint = _soft_shade()
 	collision_layer = 2
 	collision_mask = 0
 	monitoring = false
@@ -62,8 +86,20 @@ func _init() -> void:
 	box.size = Vector3(WIDTH, 0.003, HEIGHT)
 	shape.shape = box
 	add_child(shape)
-	_badge = _label(Vector3(WIDTH / 2 - 0.016, THICKNESS + 0.0012, HEIGHT / 2 - 0.008), 66)
-	_notes = _label(Vector3(0, THICKNESS + 0.0012, -0.012), 40)
+	_badge = _label(Vector3(WIDTH / 2 - 0.016, THICKNESS + 0.0016, HEIGHT / 2 - 0.008), 58)
+	_notes = _label(Vector3(0, THICKNESS + 0.0016, -0.012), 34)
+	_badge_plate = _plate_under(_badge)
+	_notes_plate = _plate_under(_notes)
+	# Its shadow on the cloth. Real shadows are too coarse for something this thin.
+	_shade = MeshInstance3D.new()
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(WIDTH, HEIGHT) * 1.4
+	_shade.mesh = quad
+	_shade.material_override = _shade_paint
+	_shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shade.top_level = true
+	_shade.hide()
+	add_child(_shade)
 
 
 func _label(at: Vector3, font_size: int) -> Label3D:
@@ -73,7 +109,7 @@ func _label(at: Vector3, font_size: int) -> Label3D:
 	label.pixel_size = 0.0004
 	label.font = _badge_font
 	label.font_size = font_size
-	label.outline_size = 22
+	label.outline_size = 0
 	label.outline_modulate = Color("15121a")
 	label.render_priority = 2
 	label.outline_render_priority = 1
@@ -82,6 +118,60 @@ func _label(at: Vector3, font_size: int) -> Label3D:
 	label.double_sided = false
 	add_child(label)
 	return label
+
+
+## A dark plate behind words, which makes them readable on every picture.
+func _plate_under(label: Label3D) -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	out.material_override = _plate
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	out.hide()
+	label.add_child(out)
+	return out
+
+
+func _fit_plate(plate: MeshInstance3D, label: Label3D) -> void:
+	plate.visible = label.text != ""
+	if plate.visible:
+		var size := label.get_aabb().size
+		plate.mesh = _pill(Vector2(size.x + 0.009, size.y * 0.8 + 0.002))
+		plate.position = Vector3(0, 0, -THICKNESS - 0.0003)
+		plate.rotation.x = PI / 2
+
+
+static var _pills := {}
+
+static func _pill(size: Vector2) -> ArrayMesh:
+	size = size.snappedf(0.001)
+	if not _pills.has(size):
+		_pills[size] = _rounded(size.x, size.y, minf(size.y / 2 - 0.0005, 0.006), false)
+	return _pills[size]
+
+
+## A dark patch in the shape of a card, with soft edges.
+static func _soft_shade() -> ShaderMaterial:
+	const SIZE := Vector2i(56, 78)
+	var image := Image.create_empty(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
+	for y in SIZE.y:
+		for x in SIZE.x:
+			var from_middle := (Vector2(x + 0.5, y + 0.5) - Vector2(SIZE) / 2).abs() / Vector2(SIZE) * 1.4 * Vector2(WIDTH, HEIGHT)
+			var outside := (from_middle - Vector2(WIDTH, HEIGHT) / 2 + Vector2.ONE * 0.012).max(Vector2.ZERO).length()
+			image.set_pixel(x, y, Color(0, 0, 0, pow(1 - smoothstep(0.0, 0.03, outside), 1.4)))
+	var shader := Shader.new()
+	shader.code = "
+		shader_type spatial;
+		render_mode unshaded, shadows_disabled, depth_draw_never;
+		uniform sampler2D shape;
+		instance uniform float strength = 0.6;
+		void fragment() {
+			ALBEDO = vec3(0.01, 0.005, 0.015);
+			ALPHA = texture(shape, UV).a * strength;
+		}"
+	var out := ShaderMaterial.new()
+	out.shader = shader
+	out.set_shader_parameter("shape", ImageTexture.create_from_image(image))
+	out.render_priority = -1
+	return out
 
 
 ## Shows this front, or only the back if there is none.
@@ -96,6 +186,8 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	data = card
 	_badge.text = ""
 	_notes.text = ""
+	_badge_plate.hide()
+	_notes_plate.hide()
 	if card.is_empty() or not on_battlefield or count == 0:
 		return
 	var strength := Wording.strength(card)
@@ -111,8 +203,10 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 		if kind != "loyalty":
 			notes.append("%d × %s" % [card.counters[kind], kind])
 	if card.sick and "creature" in card.now.types and "haste" not in card.now.keywords:
-		notes.append("z z z")
+		notes.append("new")
 	_notes.text = "\n".join(notes)
+	_fit_plate(_badge_plate, _badge)
+	_fit_plate(_notes_plate, _notes)
 
 
 func shine(how: String) -> void:
@@ -140,23 +234,104 @@ func bump() -> void:
 ## Goes there at once.
 func jump_to(place: Transform3D) -> void:
 	goal = place
+	_place = place
+	_flight = 1.0
 	global_transform = place
+	_cast_shade()
+
+
+## Flies to its goal in a bow and comes down with a little weight, instead of only gliding there.
+func fly(wait := 0.0) -> void:
+	var far := _place.origin.distance_to(goal.origin)
+	_from = _place
+	_flight = 0.0
+	_wait = wait
+	_seconds = clampf(0.2 + far * 0.24, 0.24, 0.5)
+	_bow = clampf(far * 0.16, 0.02, 0.13)
+
+
+func is_flying() -> bool:
+	return _flight < 1
+
+
+## Lies on the table or on a pile, not in a hand.
+func lies() -> bool:
+	return absf(goal.basis.y.normalized().y) > 0.95
+
+
+## Strikes at something and comes back. A flight waits for it. Returns the time until it hits.
+func strike(at: Vector3, wait := 0.0) -> float:
+	_blow = -wait / BLOW
+	var far := at - _place.origin
+	_blow_by = far.limit_length(clampf(far.length() * 0.6, 0.04, 0.42)) + Vector3(0, 0.03, 0)
+	if is_flying():
+		_wait = maxf(_wait, wait + BLOW * 0.8)
+	return wait + BLOW * HIT
+
+
+## How long a blow takes, and which part of it is over when it hits.
+const BLOW := 0.55
+const HIT := 0.4
+
+
+## How far the blow has gone: back a little, forward quickly, and home again.
+static func _reach(t: float) -> float:
+	if t <= 0 or t >= 1:
+		return 0.0
+	if t < 0.24:
+		return -0.14 * sin(t / 0.24 * PI / 2)
+	if t < HIT:
+		return lerpf(-0.14, 1.0, pow((t - 0.24) / (HIT - 0.24), 2))
+	return pow(1 - (t - HIT) / (1 - HIT), 2.2)
 
 
 func _process(delta: float) -> void:
-	var weight := 1 - exp(-(22.0 if quick else 9.0) * delta)
-	lift = lerpf(lift, 0.0, 1 - exp(-5 * delta))
-	_bump = move_toward(_bump, 0, delta * 3)
-	var place := goal
-	place.origin.y += lift + sin(_bump * PI) * 0.03
-	if global_transform.is_equal_approx(place):
+	if not _move(delta):
 		return
-	global_transform = global_transform.interpolate_with(place, weight)
+	global_transform = _place.translated(Vector3(0, sin(_bump * PI) * 0.03 + _raise, 0) + _blow_by * _reach(_blow))
+	_cast_shade()
 	if (_badge.text or _notes.text) and global_basis.y.normalized().y > 0.95:
 		# Numbers stay readable from our seat, however the card lies.
 		var upright := Basis(Vector3.RIGHT, -PI / 2).scaled(Vector3.ONE * global_basis.x.length())
 		_badge.global_basis = upright
 		_notes.global_basis = upright
+
+
+## Moves the card on. Returns whether anything changed.
+func _move(delta: float) -> bool:
+	var was_still := _bump == 0 and _blow >= 1 and _raise == raised
+	_bump = move_toward(_bump, 0, delta * 3)
+	_blow = move_toward(_blow, 1, delta / BLOW)
+	_raise = lerpf(_raise, raised, 1 - exp(-16 * delta)) if absf(_raise - raised) > 0.0002 else raised
+	if _wait > 0:
+		_wait -= delta
+		return not was_still
+	if _flight < 1:
+		_flight = minf(1, _flight + delta / _seconds)
+		_place = _from.interpolate_with(goal, smoothstep(0, 1, _flight))
+		# The highest point comes late, so that it falls faster than it rose.
+		_place.origin.y += _bow * sin(PI * pow(_flight, 1.4))
+		if _flight >= 1:
+			_place = goal
+			landed.emit()
+		return true
+	if _place.is_equal_approx(goal):
+		return not was_still
+	_place = _place.interpolate_with(goal, 1 - exp(-(22.0 if quick else 13.0) * delta))
+	return true
+
+
+## The higher the card, the wider and weaker its shadow.
+func _cast_shade() -> void:
+	var up := global_position.y - Look.TABLE_HEIGHT
+	var over := Vector2(global_position.x, global_position.z).abs()
+	_shade.visible = visible and up < 0.35 and up > 0 and maxf(over.x, over.y) < Look.HALF - 0.04 and absf(global_basis.y.normalized().y) > 0.6
+	if not _shade.visible:
+		return
+	var size := global_basis.x.length()
+	var flat := Vector3(global_basis.z.x, 0, global_basis.z.z).normalized()
+	_shade.global_transform = Transform3D(Basis(Vector3.UP.cross(flat), Vector3.UP, flat).scaled(Vector3.ONE * size * (1 + up * 1.6)), Vector3(global_position.x + up * 0.12, Look.TABLE_HEIGHT + 0.0006, global_position.z + up * 0.12))
+	_shade.set_instance_shader_parameter("strength", 0.62 * exp(-up * 9))
 
 
 ## A flat card with round corners. Surfaces: front, back and edge, or only a front.

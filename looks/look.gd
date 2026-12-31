@@ -39,26 +39,43 @@ func room() -> Node3D:
 	floor_plate.position.y = -0.01
 	floor_plate.material_override = _wood(Color("6b4a33"), 3)
 	out.add_child(floor_plate)
-	out.add_child(_lamp(Vector3(0, 2.4, 0.1), Color("ffd9a8"), 3.2, 5, true))
+	out.add_child(_lamp(Vector3(0, 2.4, 0.1), Color("ffd9a8"), 5.0, 4.5, true, 42))
+	out.add_child(_lamp(Vector3(0, 2.4, 0.1), Color("ffd9a8"), 1.2, 5))
 	out.add_child(_lamp(Vector3(-2.2, 1.6, 1.8), Color("8fb4ff"), 1.2, 6))
 	out.add_child(_lamp(Vector3(2.2, 1.6, -1.8), Color("ff9d6b"), 1.2, 6))
+	out.add_child(Effects.dust(Color("ffd9a8")))
 	return out
 
 
-func environment() -> Environment:
+## Sounds that replace those of SoundMaker: {name: AudioStream}.
+func sounds() -> Dictionary:
+	return {}
+
+
+## Where a fire crackles.
+func fires() -> Array[Vector3]:
+	return []
+
+
+## The light that is everywhere, and what the camera makes of it. `fine` is for strong graphics cards.
+func environment(fine := true) -> Environment:
 	var out := Environment.new()
 	out.background_mode = Environment.BG_COLOR
 	out.background_color = Color("1b1520")
 	out.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	out.ambient_light_color = Color("a89cb8")
-	out.ambient_light_energy = 0.45
+	out.ambient_light_energy = 0.35
 	out.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	out.ssao_enabled = true
+	out.ssao_enabled = fine
 	out.ssao_radius = 0.25
 	out.ssao_intensity = 1.6
 	out.glow_enabled = true
 	out.glow_intensity = 0.5
 	out.glow_bloom = 0.02
+	# Light that bounces off what is on the screen.
+	out.ssil_enabled = fine
+	out.ssil_radius = 1.2
+	out.ssil_intensity = 0.9
 	return out
 
 
@@ -147,12 +164,23 @@ static func _box(parent: Node3D, material: Material, size: Vector3, at: Vector3)
 	parent.add_child(box)
 
 
-static func _lamp(at: Vector3, color: Color, energy: float, reach: float, shadow := false) -> OmniLight3D:
-	var lamp := OmniLight3D.new()
+## A lamp that shines everywhere, or only down, in a cone of so many degrees.
+static func _lamp(at: Vector3, color: Color, energy: float, reach: float, shadow := false, cone := 0.0) -> Light3D:
+	var lamp: Light3D
+	if cone > 0:
+		var spot := SpotLight3D.new()
+		spot.rotation.x = -PI / 2
+		spot.spot_range = reach
+		spot.spot_angle = cone
+		spot.spot_angle_attenuation = 0.8
+		lamp = spot
+	else:
+		var omni := OmniLight3D.new()
+		omni.omni_range = reach
+		lamp = omni
 	lamp.position = at
 	lamp.light_color = color
 	lamp.light_energy = energy
-	lamp.omni_range = reach
 	lamp.shadow_enabled = shadow
 	lamp.shadow_blur = 1.5
 	lamp.light_size = 0.06 if shadow else 0.0

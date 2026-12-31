@@ -15,11 +15,14 @@ called `.gdignore` into it, so that the Godot editor does not import the same fi
   "cloth": "cloth.png",
   "wood": "wood.png",
   "card_back": "back.png",
+  "sounds": {"hit": "thump.ogg", "fire": "fireplace.ogg"},
+  "dust": "#ffd9a8",
   "characters": [
     {"id": "otter", "name": "Otter", "file": "otter.glb", "color": "#4fae9a"}
   ],
   "lights": [
-    {"at": [0, 2.3, 0], "color": "#ffc280", "energy": 3, "range": 5, "shadow": true, "flicker": false}
+    {"at": [0, 2.3, 0], "color": "#ffc280", "energy": 4, "range": 4.5, "spot": 42, "shadow": true},
+    {"at": [-1.9, 0.4, -1.8], "color": "#ff8030", "energy": 2, "range": 3, "flicker": true}
   ],
   "environment": {"background": "#14101c", "ambient": "#a090c8", "ambient_energy": 0.4, "exposure": 1, "glow": 0.5}
 }
@@ -27,6 +30,14 @@ called `.gdignore` into it, so that the Godot editor does not import the same fi
 
 Everything but `name` can be left out. Sizes are in metres. The middle of the table is at 0, 0, the top of the
 cloth is 0.5 high and 2 × 2 wide, and the player sits at +Z.
+
+**Lights** shine everywhere, or with `spot` straight down in a cone of so many degrees, like a lamp over the table.
+A light with `flicker` is a fire: it also crackles and gives off embers, so put it where the flames are.
+`dust` is the colour of the specks that float in the light.
+
+**Sounds**: the program makes its own, and a file (`.ogg`, `.mp3` or `.wav`) can take the place of each:
+`slide`, `place`, `tap`, `shuffle`, `cast`, `hit`, `big_hit`, `heal`, `destroy`, `dice`, `click`, `turn`, `win`, `lose` and
+`fire`, which plays over and over.
 
 **Characters** are glTF files (`.glb`, also `.vrm`), with their seat, already sitting. The origin is
 on the floor under them and they look along +Z. What a model has of this is used:

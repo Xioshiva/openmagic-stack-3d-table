@@ -463,15 +463,15 @@ func _open_options() -> void:
 	pay.button_pressed = game_settings.auto_pay
 	pay.toggled.connect(func(on: bool) -> void: _set_option("auto_pay", on))
 	column.add_child(pay)
-	column.add_child(Style.label("Pace", 14, Style.MINT))
-	var pace := HSlider.new()
-	pace.min_value = 0
-	pace.max_value = 1.5
-	pace.step = 0.05
-	pace.value = 1.5 - game_settings.delay
-	pace.custom_minimum_size.x = 220
-	pace.value_changed.connect(func(v: float) -> void: _set_option("delay", 1.5 - v))
-	column.add_child(pace)
+	_add_slider(column, "Pace", 1.5, 1.5 - game_settings.delay, func(v: float) -> void: _set_option("delay", 1.5 - v))
+	_add_slider(column, "Sounds of the game", 1.0, game_settings.sound, func(v: float) -> void: _set_option("sound", v))
+	_add_slider(column, "Sounds of the room", 1.0, game_settings.room, func(v: float) -> void: _set_option("room", v))
+	for one: Array in [["effects", "Blows, sparks and a shaking view"], ["fine", "Fine graphics, for a strong computer"]]:
+		var box := CheckBox.new()
+		box.text = one[1]
+		box.button_pressed = game_settings[one[0]]
+		box.toggled.connect(func(on: bool) -> void: _set_option(one[0], on))
+		column.add_child(box)
 	column.add_child(Style.label("Right mouse button: turn the view. Wheel: closer.\nMiddle button or W A S D: move.\n1: my seat, 2: from above, 3 to 5: the others.\nSpace: the main button.", 13, Style.CREAM))
 	column.add_child(Style.button("Save a record of this game", func() -> void: save_wanted.emit()))
 	column.add_child(Style.button("Leave the game", func() -> void: leave_wanted.emit()))
@@ -481,9 +481,39 @@ func _open_options() -> void:
 	_menu.position.y = 60
 
 
+func _add_slider(column: Control, title: String, most: float, value: float, changed: Callable) -> void:
+	column.add_child(Style.label(title, 14, Style.MINT))
+	var slider := HSlider.new()
+	slider.max_value = most
+	slider.step = 0.05
+	slider.value = value
+	slider.custom_minimum_size.x = 220
+	slider.value_changed.connect(changed)
+	column.add_child(slider)
+
+
 func _set_option(key: String, value: Variant) -> void:
 	game_settings[key] = value
 	settings_changed.emit()
+
+
+## Big words over the table that fade by themselves.
+func announce(text: String) -> void:
+	var words := Style.label(text, 54, Style.GOLD, true)
+	words.add_theme_constant_override("outline_size", 14)
+	words.add_theme_color_override("font_outline_color", Color(Style.NIGHT, 0.85))
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(words)
+	words.reset_size()
+	words.pivot_offset = words.size / 2
+	words.position = Vector2((_root.size.x - words.size.x) / 2, _root.size.y * 0.3)
+	words.modulate.a = 0
+	words.scale = Vector2.ONE * 0.85
+	var move := create_tween().set_parallel()
+	move.tween_property(words, "modulate:a", 1.0, 0.18)
+	move.tween_property(words, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	move.tween_property(words, "modulate:a", 0.0, 0.4).set_delay(0.95)
+	move.chain().tween_callback(words.queue_free)
 
 
 ## A short message in the middle of the screen.
