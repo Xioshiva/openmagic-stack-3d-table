@@ -43,6 +43,9 @@ In `environment`, `white` says how bright something must be to look white: a low
 `glow`. Those named in `flames` move like fire. The program also uses the sheen of cloth and fur and the varnish
 (`KHR_materials_sheen`, `KHR_materials_clearcoat`) as far as Godot can, and cuts out hair cleanly.
 
+The **table** is built by the program: `cloth` and `wood` are its materials, and the bronze goes with both. The things
+at its corners are scripts, see `corner_piece.gd`.
+
 **Sounds**: the program makes its own, and a file (`.ogg`, `.mp3` or `.wav`) can take the place of each:
 `slide`, `place`, `tap`, `shuffle`, `cast`, `hit`, `big_hit`, `heal`, `destroy`, `dice`, `click`, `turn`, `win`, `lose` and
 `fire`, which plays over and over. `cast_W`, `cast_U`, `cast_B`, `cast_R` and `cast_G` are for spells of one colour, and
