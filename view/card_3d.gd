@@ -13,12 +13,15 @@ const GLOW := {
 	"none": Color(0, 0, 0, 0), "usable": Color("ffd76b"), "attack": Color("ff5b3d"), "block": Color("5bb8ff"), "hover": Color("fff4d0"),
 }
 
+## How far the glow reaches beyond the card.
+const HALO := 0.02
+
 static var _mesh: ArrayMesh
-static var _rim: ArrayMesh
-static var _rims := {}
-static var _edge_material: StandardMaterial3D
+static var _halo_mesh: PlaneMesh
+static var _halo_paint: ShaderMaterial
+static var _edge_paint: ShaderMaterial
 static var _badge_font: SystemFont
-static var _plate: StandardMaterial3D
+static var _plate_paint: ShaderMaterial
 static var _shade_paint: ShaderMaterial
 
 var id := -1
@@ -57,26 +60,26 @@ var _blow_by := Vector3.ZERO
 func _init() -> void:
 	if not _mesh:
 		_mesh = _rounded(WIDTH, HEIGHT, 0.005, true)
-		_rim = _rounded(WIDTH + 0.007, HEIGHT + 0.007, 0.008, false)
-		_edge_material = StandardMaterial3D.new()
-		_edge_material.albedo_color = Color("a89f8f")
+		_halo_mesh = PlaneMesh.new()
+		_halo_mesh.size = Vector2(WIDTH, HEIGHT) + Vector2.ONE * HALO * 2
+		_halo_paint = _paint_of(HALO_CODE)
+		_edge_paint = _paint_of(EDGE_CODE)
 		_badge_font = SystemFont.new()
 		_badge_font.font_names = PackedStringArray(["Georgia", "DejaVu Serif", "serif"])
 		_badge_font.font_weight = 700
 		_badge_font.generate_mipmaps = true
-		_plate = StandardMaterial3D.new()
-		_plate.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_plate.albedo_color = Color("1a1520")
+		_plate_paint = _paint_of(PLATE_CODE)
 		_shade_paint = _soft_shade()
 	collision_layer = 2
 	collision_mask = 0
 	monitoring = false
 	_body = MeshInstance3D.new()
 	_body.mesh = _mesh
-	_body.set_surface_override_material(2, _edge_material)
+	_body.set_surface_override_material(2, _edge_paint)
 	add_child(_body)
 	_glow = MeshInstance3D.new()
-	_glow.mesh = _rim
+	_glow.mesh = _halo_mesh
+	_glow.material_override = _halo_paint
 	_glow.position.y = -0.0004
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_glow.hide()
@@ -86,8 +89,8 @@ func _init() -> void:
 	box.size = Vector3(WIDTH, 0.003, HEIGHT)
 	shape.shape = box
 	add_child(shape)
-	_badge = _label(Vector3(WIDTH / 2 - 0.016, THICKNESS + 0.0016, HEIGHT / 2 - 0.008), 58)
-	_notes = _label(Vector3(0, THICKNESS + 0.0016, -0.012), 34)
+	_badge = _label(Vector3(WIDTH / 2 - 0.016, THICKNESS + 0.0016, HEIGHT / 2 - 0.008), 56)
+	_notes = _label(Vector3(0, THICKNESS + 0.0016, -0.012), 40)
 	_badge_plate = _plate_under(_badge)
 	_notes_plate = _plate_under(_notes)
 	# Its shadow on the cloth. Real shadows are too coarse for something this thin.
@@ -120,32 +123,114 @@ func _label(at: Vector3, font_size: int) -> Label3D:
 	return label
 
 
-## A dark plate behind words, which makes them readable on every picture.
+## A dark plate with a light border behind words, which makes them readable on every picture.
 func _plate_under(label: Label3D) -> MeshInstance3D:
 	var out := MeshInstance3D.new()
-	out.material_override = _plate
+	var quad := PlaneMesh.new()
+	out.mesh = quad
+	out.material_override = _plate_paint
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	out.position = Vector3(0, 0, -0.0008)
+	out.rotation.x = PI / 2
 	out.hide()
 	label.add_child(out)
 	return out
 
 
+## Makes the plate as big as the words. They are measured with their font, because the label itself
+## only knows its size in the next picture.
 func _fit_plate(plate: MeshInstance3D, label: Label3D) -> void:
 	plate.visible = label.text != ""
 	if plate.visible:
-		var size := label.get_aabb().size
-		plate.mesh = _pill(Vector2(size.x + 0.009, size.y * 0.8 + 0.002))
-		plate.position = Vector3(0, 0, -THICKNESS - 0.0003)
-		plate.rotation.x = PI / 2
+		var words := _badge_font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size) * label.pixel_size
+		var size := Vector2(maxf(words.x + 0.01, words.y * 0.9), words.y * 0.86)
+		(plate.mesh as PlaneMesh).size = size
+		plate.set_instance_shader_parameter("size", size)
+		plate.set_instance_shader_parameter("border", label.modulate)
 
 
-static var _pills := {}
+## Turns the words towards our seat, however the card lies, and keeps their plates inside its corner.
+func _turn_words() -> void:
+	if not (_badge.text or _notes.text) or global_basis.y.normalized().y < 0.95:
+		return
+	var upright := Basis(Vector3.RIGHT, -PI / 2).scaled(Vector3.ONE * global_basis.x.length())
+	_badge.global_basis = upright
+	_notes.global_basis = upright
+	if _badge.text:
+		var half := (_badge_plate.mesh as PlaneMesh).size / 2
+		var along := (_badge.basis.x * half.x).abs() + (_badge.basis.y * half.y).abs()
+		_badge.position.x = WIDTH / 2 - along.x + 0.002
+		_badge.position.z = HEIGHT / 2 - along.z + 0.002
 
-static func _pill(size: Vector2) -> ArrayMesh:
-	size = size.snappedf(0.001)
-	if not _pills.has(size):
-		_pills[size] = _rounded(size.x, size.y, minf(size.y / 2 - 0.0005, 0.006), false)
-	return _pills[size]
+
+static func _paint_of(code: String) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = code
+	var out := ShaderMaterial.new()
+	out.shader = shader
+	return out
+
+
+## A line around the card and light that fades away from it. It breathes slowly.
+const HALO_CODE := "
+shader_type spatial;
+render_mode unshaded, shadows_disabled, depth_draw_never;
+instance uniform vec4 color : source_color = vec4(1.0);
+instance uniform float pace = 2.2;
+varying vec2 at;
+void vertex() { at = VERTEX.xz; }
+void fragment() {
+	vec2 beyond = abs(at) - vec2(0.05, 0.07) + 0.006;
+	float far = length(max(beyond, 0.0)) + min(max(beyond.x, beyond.y), 0.0) - 0.006;
+	float soft = max(fwidth(far), 0.0002);
+	float line = smoothstep(0.0022 + soft, 0.0022 - soft, far);
+	float light = pow(clamp(1.0 - far / 0.02, 0.0, 1.0), 2.4);
+	float breath = 0.82 + 0.18 * sin(TIME * pace + dot(NODE_POSITION_WORLD.xz, vec2(3.0)));
+	ALBEDO = color.rgb * mix(1.15, 1.7, line) * breath;
+	ALPHA = clamp(max(line, light * 0.75 * breath), 0.0, 1.0) * color.a;
+}"
+
+## Paper, in as many layers as there are cards on the pile.
+const EDGE_CODE := "
+shader_type spatial;
+uniform vec4 paper : source_color = vec4(0.72, 0.68, 0.6, 1.0);
+varying float up;
+varying vec2 along;
+float chance(float n) { return fract(sin(n * 91.7) * 4375.5); }
+void vertex() {
+	up = VERTEX.y * length(MODEL_MATRIX[1].xyz) / length(MODEL_MATRIX[0].xyz);
+	along = VERTEX.xz;
+}
+void fragment() {
+	float layer = up / 0.0009;
+	float blur = clamp(fwidth(layer) * 1.4, 0.0, 1.0);
+	float gap = smoothstep(0.25, 0.0, abs(fract(layer) - 0.5) * -1.0 + 0.5);
+	float tone = mix(0.82 + 0.3 * chance(floor(layer)), 0.97, blur);
+	// Some cards stick out a little further than others. This can still be seen from far away.
+	tone *= 0.8 + 0.34 * chance(floor(layer / 5.0) + 3.0) * smoothstep(1.2, 0.4, fwidth(layer) / 5.0);
+	ALBEDO = paper.rgb * tone * mix(1.0 - 0.55 * gap, 0.86, blur);
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.2;
+}"
+
+## Dark enamel with a thin border in the colour of the words.
+const PLATE_CODE := "
+shader_type spatial;
+render_mode unshaded, shadows_disabled;
+instance uniform vec2 size = vec2(0.03, 0.015);
+instance uniform vec4 border : source_color = vec4(1.0);
+varying vec2 at;
+void vertex() { at = VERTEX.xz; }
+void fragment() {
+	float round = min(min(size.x, size.y) * 0.5, 0.0055);
+	vec2 beyond = abs(at) - size * 0.5 + round;
+	float far = length(max(beyond, 0.0)) + min(max(beyond.x, beyond.y), 0.0) - round;
+	float soft = max(fwidth(far), 0.00005);
+	float line = smoothstep(soft, -soft, abs(far + 0.0011) - 0.00045);
+	vec3 inside = mix(vec3(0.02, 0.014, 0.03), vec3(0.055, 0.04, 0.075), clamp(0.5 - at.y / size.y, 0.0, 1.0));
+	ALBEDO = mix(inside, border.rgb * 0.6, line * 0.75 * clamp(1.6 - soft * 1400.0, 0.0, 1.0));
+	ALPHA = smoothstep(soft, -soft, far);
+}"
 
 
 ## A dark patch in the shape of a card, with soft edges.
@@ -207,6 +292,7 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	_notes.text = "\n".join(notes)
 	_fit_plate(_badge_plate, _badge)
 	_fit_plate(_notes_plate, _notes)
+	_turn_words()
 
 
 func shine(how: String) -> void:
@@ -215,15 +301,8 @@ func shine(how: String) -> void:
 	glow = how
 	_glow.visible = how != "none"
 	if how != "none":
-		if not _rims.has(how):
-			var paint := StandardMaterial3D.new()
-			paint.albedo_color = GLOW[how]
-			paint.emission_enabled = true
-			paint.emission = GLOW[how]
-			paint.emission_energy_multiplier = 1.6
-			paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			_rims[how] = paint
-		_glow.material_override = _rims[how]
+		_glow.set_instance_shader_parameter("color", GLOW[how])
+		_glow.set_instance_shader_parameter("pace", 5.0 if how in ["attack", "block"] else 2.2)
 
 
 ## A small hop, when something happens to it.
@@ -290,11 +369,7 @@ func _process(delta: float) -> void:
 		return
 	global_transform = _place.translated(Vector3(0, sin(_bump * PI) * 0.03 + _raise, 0) + _blow_by * _reach(_blow))
 	_cast_shade()
-	if (_badge.text or _notes.text) and global_basis.y.normalized().y > 0.95:
-		# Numbers stay readable from our seat, however the card lies.
-		var upright := Basis(Vector3.RIGHT, -PI / 2).scaled(Vector3.ONE * global_basis.x.length())
-		_badge.global_basis = upright
-		_notes.global_basis = upright
+	_turn_words()
 
 
 ## Moves the card on. Returns whether anything changed.

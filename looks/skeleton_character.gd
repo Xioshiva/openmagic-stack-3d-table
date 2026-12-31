@@ -1,21 +1,45 @@
 class_name SkeletonCharacter
 extends TableCharacter
 ## A character from a glTF file (.glb or .vrm) that sits in its resting pose. It looks around,
-## blinks, breathes and shows feelings, as far as the model has what that needs:
-## - bones called head, neck, chest, upper_arm_R, and tail_1, tail_2...
-## - face shapes called blink, happy, sad, angry, surprised and relaxed
+## blinks, breathes, leans, reaches for the table and shows feelings, as far as the model has what
+## that needs:
+## - bones called head, neck, chest, spine, and tail_1, tail_2...
+## - an arm of shoulder_R, upper_arm_R, lower_arm_R and hand_R, which reaches for the table
+## - loose parts that swing after the head: ear_L, ear_R, hat_1, hat_2, hood, flower, scarf_1,
+##   frill_L, frill_R, sleeve_L, sleeve_R, sash_1
+## - face shapes called blink, happy, sad, angry, surprised and relaxed, lookLeft, lookRight, lookUp
+##   and lookDown for the eyes, and aa, oh and ee for the mouth
 ## - a mesh with CardFan in its name, whose place the real hand of cards takes
+
+## Loose parts, and how far they swing.
+const LOOSE := {
+	"ear_L": 0.7, "ear_R": 0.7, "hat_1": 0.45, "hat_2": 0.8, "hood": 0.3, "flower": 0.6, "scarf_1": 0.35,
+	"frill_L": 0.3, "frill_R": 0.3, "sleeve_L": 0.4, "sleeve_R": 0.4, "sash_1": 0.3,
+}
 
 var skeleton: Skeleton3D
 
 var _faces: Array[Array] = []  # [mesh, {shape name: number}]
 var _rest := {}  # bone name: its resting place in the skeleton
+var _bends := {}  # bone name: how it turns in this picture, on top of its resting place
 var _forward := Vector3.BACK
-var _look := Vector2.ZERO
-var _next_blink := 2.0
-var _blink := 0.0
+var _outward := Transform3D.IDENTITY  # from the skeleton's space to this node's
 var _held := Transform3D(Basis.IDENTITY, Vector3(0, 0.7, 0.3))
 var _top := 1.35
+
+var _look := Vector2.ZERO
+var _eyes := Vector2.ZERO
+var _glance := Vector2.ZERO
+var _next_glance := 1.0
+var _tilt := 0.0
+var _tilt_to := 0.0
+var _next_blink := 2.0
+var _blink := 0.0
+var _talk := 0.0
+var _lean := 0.0
+# How the loose parts swing: to the side and forward.
+var _swing := Vector2.ZERO
+var _swing_speed := Vector2.ZERO
 
 
 static func from_model(model: Node3D) -> SkeletonCharacter:
@@ -32,6 +56,7 @@ func _read(model: Node3D) -> void:
 	skeleton = found[0]
 	for i in skeleton.get_bone_count():
 		_rest[skeleton.get_bone_name(i)] = skeleton.get_bone_global_rest(i)
+	_outward = _from_skeleton()
 	var fan: MeshInstance3D
 	var body: MeshInstance3D
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -44,18 +69,20 @@ func _read(model: Node3D) -> void:
 			shapes[String(mesh.mesh.get_blend_shape_name(i))] = i
 		if shapes:
 			_faces.append([mesh, shapes])
-		# Skinned meshes move away from where the engine expects them.
-		mesh.extra_cull_margin = 1.0
+		# Moving parts leave the space that the engine expects. More than needed would make it seem
+		# closer to the camera than it is, and draw it finer.
+		mesh.extra_cull_margin = 0.1
+		# Not in what shiny things reflect, because it moves. See Look._reflections.
+		mesh.layers = 2
 	if body and _rest.has("head"):
 		_forward = (_moved(body.skin, "head").basis * Vector3.BACK).normalized()
 	if _rest.has("head"):
-		_top = (_from_skeleton() * (_rest.head as Transform3D)).origin.y + 0.5
+		_top = (_outward * (_rest.head as Transform3D)).origin.y + 0.5
 	if fan and fan.skin and _rest.has("hand_L"):
 		_held = _place_of(fan)
 		fan.hide()
 
 
-## From the skeleton's space to this node's.
 func _from_skeleton() -> Transform3D:
 	var out := Transform3D.IDENTITY
 	var node: Node3D = skeleton
@@ -77,7 +104,7 @@ func _moved(skin: Skin, bone: String) -> Transform3D:
 ## Finds out how the modelled fan of cards is held, from its shape.
 func _place_of(fan: MeshInstance3D) -> Transform3D:
 	var box := fan.mesh.get_aabb()
-	var move := _from_skeleton() * _moved(fan.skin, "hand_L")
+	var move := _outward * _moved(fan.skin, "hand_L")
 	var axes: Array[Vector3] = []
 	for i in 3:
 		axes.append((move.basis * Vector3.ZERO.move_toward(_axis(i), 1)).normalized())
@@ -100,35 +127,132 @@ func top() -> Vector3:
 	return global_transform * Vector3(0, _top, 0)
 
 
+## The cards move with the hand that holds them.
 func held_cards() -> Transform3D:
-	return global_transform * _held
+	if not _rest.has("hand_L"):
+		return global_transform * _held
+	var hand := skeleton.get_bone_global_pose(skeleton.find_bone("hand_L"))
+	var moved := _outward * hand * (_rest.hand_L as Transform3D).affine_inverse() * _outward.affine_inverse()
+	return global_transform * moved * _held
+
+
+## Playing a card also takes a word or two.
+func reach() -> void:
+	super()
+	_talk = 0.9
 
 
 func animate(delta: float) -> void:
 	if not skeleton:
 		return
+	_bends.clear()
+	_animate_body(delta)
+	_apply_bends()
 	_animate_head(delta)
-	_animate_body()
+	_animate_arm()
 	_animate_face(delta)
 
+
+# ---- Body ----
+
+func _animate_body(delta: float) -> void:
+	var time: float = _time * temper.pace
+	var lively: float = temper.lively
+	# Breathing, and slowly shifting the weight
+	var breath := sin(time * 1.6)
+	_bend("chest", Vector3.RIGHT, breath * -0.012)
+	for side: String in ["shoulder_L", "shoulder_R"]:
+		_bend(side, Vector3.BACK, breath * (0.012 if side == "shoulder_L" else -0.012))
+	_bend("spine", Vector3.BACK, 0.018 * lively * (sin(time * 0.37) + 0.5 * sin(time * 0.83 + 2)))
+	_bend("spine", Vector3.UP, 0.025 * lively * sin(time * 0.29 + 1))
+
+	# Forward to the table when a card is played, and back again. Feelings change how one sits.
+	var lean := 0.44 * sin(_gesture * PI)
+	match feeling:
+		"sad":
+			lean += 0.15 * strength
+		"surprised":
+			lean -= 0.12 * strength
+		"angry":
+			lean += (0.07 + 0.02 * sin(time * 14)) * strength
+		"happy":
+			lean += 0.03 * sin(time * 7) * strength
+		"relaxed":
+			lean -= 0.04 * strength
+	_lean = lerpf(_lean, lean, 1 - exp(-13 * delta))
+	_bend("spine", Vector3.RIGHT, _lean * 0.6)
+	_bend("chest", Vector3.RIGHT, _lean * 0.6)
+	_bend("chest", Vector3.UP, _look.x * 0.12)
+
+	for i in range(1, 6):
+		var wag := 0.1 + (0.12 if feeling in ["happy", "angry"] else 0.0) * strength
+		_bend("tail_%d" % i, Vector3.UP, sin(time * 1.3 - i * 0.7) * wag * lively)
+	for bone: String in LOOSE:
+		_bend(bone, Vector3.BACK, _swing.x * LOOSE[bone])
+		_bend(bone, Vector3.RIGHT, _swing.y * LOOSE[bone])
+	# Now and then an ear moves by itself.
+	for side: String in ["ear_L", "ear_R"]:
+		_bend(side, Vector3.RIGHT, 0.2 * pow(maxf(0, sin(time * 0.9 + (1.0 if side == "ear_L" else 0.0))), 24))
+
+
+## Turns a bone away from its resting place, around an axis of the whole skeleton.
+func _bend(bone: String, axis: Vector3, angle: float) -> void:
+	if not _rest.has(bone):
+		return
+	var up := (_rest[skeleton.get_bone_name(skeleton.get_bone_parent(skeleton.find_bone(bone)))] as Transform3D).basis.orthonormalized()
+	_bends[bone] = Quaternion((up.inverse() * axis).normalized(), angle) * (_bends.get(bone, Quaternion.IDENTITY) as Quaternion)
+
+
+func _apply_bends() -> void:
+	for bone: String in _bends:
+		var number := skeleton.find_bone(bone)
+		skeleton.set_bone_pose_rotation(number, _bends[bone] * skeleton.get_bone_rest(number).basis.get_rotation_quaternion())
+
+
+# ---- Head ----
 
 func _animate_head(delta: float) -> void:
 	if not _rest.has("head"):
 		return
-	var head: Transform3D = _rest.head
-	var there := skeleton.global_transform.affine_inverse() * looking_at - head.origin
-	var goal := _angles(there)
+	var time: float = _time * temper.pace
+	var head := skeleton.get_bone_global_pose(skeleton.find_bone("head"))
+	var goal := _angles(skeleton.global_transform.affine_inverse() * looking_at - head.origin)
 	goal = Vector2(clampf(goal.x, -1.05, 1.05), clampf(goal.y, -0.45, 0.45))
-	goal += Vector2(sin(_time * 0.7), sin(_time * 1.1)) * 0.03
+	goal += Vector2(sin(time * 0.7), sin(time * 1.1)) * 0.03 * temper.lively
+	var wanted := goal
 	if feeling == "sad":
 		goal.y -= 0.3 * strength
 	elif feeling == "happy":
-		goal.y += 0.12 * sin(_time * 8) * strength
-	_look = _look.lerp(goal, 1 - exp(-4 * delta))
+		goal.y += 0.12 * sin(time * 8) * strength
+	elif feeling == "angry":
+		goal.x += 0.05 * sin(time * 17) * strength
+	# The head follows the eyes, which are quicker, and swings what hangs on it.
+	var before := _look
+	_look = _look.lerp(goal, 1 - exp(-3.4 * temper.pace * delta))
+	_animate_loose((_look - before) / maxf(delta, 0.001), delta)
+	_next_glance -= delta
+	if _next_glance < 0:
+		_next_glance = randf_range(0.5, 2.8)
+		_glance = Vector2(randf_range(-0.16, 0.16), randf_range(-0.08, 0.08)) if randf() < 0.7 else Vector2.ZERO
+		if randf() < 0.3:
+			_tilt_to = randf_range(-1, 1) * temper.tilt
+	var eyes := Vector2(clampf((wanted.x - _look.x) * 1.6 + _glance.x, -1, 1), clampf((wanted.y - _look.y) * 1.6 + _glance.y, -1, 1))
+	if eyes.distance_to(_eyes) > 0.55 and _blink <= 0 and randf() < 0.05:
+		_blink = 1.0
+	_eyes = _eyes.lerp(eyes, 1 - exp(-22 * delta))
+	_tilt = lerpf(_tilt, _tilt_to + (0.1 * sin(time * 5) * strength if feeling == "happy" else 0.0), 1 - exp(-3 * delta))
 	var from := _angles(_forward)
 	if _rest.has("neck"):
-		_turn("neck", from, from.lerp(_look, 0.35))
-	_turn("head", from, _look)
+		_turn("neck", from, from.lerp(_look, 0.35), _tilt * 0.3)
+	_turn("head", from, _look, _tilt)
+
+
+## A spring: what hangs on the head stays behind and swings back.
+func _animate_loose(speed: Vector2, delta: float) -> void:
+	var step := minf(delta, 0.03)
+	var pull := Vector2(-speed.x, speed.y).limit_length(4) * 0.16
+	_swing_speed += ((pull - _swing) * 90 - _swing_speed * 7) * step
+	_swing = (_swing + _swing_speed * step).limit_length(0.6)
 
 
 ## Left and right, up and down.
@@ -136,49 +260,94 @@ func _angles(direction: Vector3) -> Vector2:
 	return Vector2(atan2(direction.x, direction.z), atan2(direction.y, Vector2(direction.x, direction.z).length()))
 
 
-## Turns a bone from looking in one direction to another, both in the skeleton's space.
-func _turn(bone: String, from: Vector2, to: Vector2) -> void:
+## Turns a bone from looking in one direction to another, both in the skeleton's space, and tilts it.
+func _turn(bone: String, from: Vector2, to: Vector2, tilt := 0.0) -> void:
 	var rest: Transform3D = _rest[bone]
-	var look := func(a: Vector2) -> Basis: return Basis(Vector3.UP, a.x) * Basis(Vector3.RIGHT, -a.y)
-	var turned: Basis = look.call(to) * (look.call(from) as Basis).inverse() * rest.basis
+	var turned := _looking(to) * Basis(Vector3.BACK, tilt) * _looking(from).inverse() * rest.basis
 	var number := skeleton.find_bone(bone)
 	var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(number)).basis
 	skeleton.set_bone_pose_rotation(number, (parent.orthonormalized().inverse() * turned.orthonormalized()).get_rotation_quaternion())
 
 
-func _animate_body() -> void:
-	_swing("chest", Vector3.RIGHT, sin(_time * 1.6) * 0.012)
-	for i in range(1, 6):
-		_swing("tail_%d" % i, Vector3.UP, sin(_time * 1.3 - i * 0.7) * 0.1)
-	for side: String in ["ear_L", "ear_R"]:
-		_swing(side, Vector3.RIGHT, 0.2 * pow(maxf(0, sin(_time * 0.9 + (1 if side == "ear_L" else 0))), 24))
-	_swing("upper_arm_R", Vector3.RIGHT, -0.75 * sin(_gesture * PI))
-	if strength > 0 and feeling in ["happy", "angry"]:
-		_swing("upper_arm_R", Vector3.RIGHT, -0.35 * strength * absf(sin(_time * 7)))
+static func _looking(a: Vector2) -> Basis:
+	return Basis(Vector3.UP, a.x) * Basis(Vector3.RIGHT, -a.y)
 
 
-## Turns a bone away from its resting place, around an axis of the whole skeleton.
-func _swing(bone: String, axis: Vector3, angle: float) -> void:
-	if not _rest.has(bone):
+# ---- The free hand ----
+
+## Where the hand goes, in this node's space, and how much it wants to be there.
+func _animate_arm() -> void:
+	if not (_rest.has("shoulder_R") and _rest.has("upper_arm_R") and _rest.has("lower_arm_R") and _rest.has("hand_R")):
 		return
-	var number := skeleton.find_bone(bone)
-	var up := (_rest[skeleton.get_bone_name(skeleton.get_bone_parent(number))] as Transform3D).basis.orthonormalized()
-	var local := (up.inverse() * axis).normalized()
-	skeleton.set_bone_pose_rotation(number, Quaternion(local, angle) * skeleton.get_bone_rest(number).basis.get_rotation_quaternion())
+	var time: float = _time * temper.pace
+	var goal := Vector3.ZERO
+	var weight := 0.0
+	if _gesture > 0:
+		# Up, forward to the table and back. The gesture runs from 1 to 0.
+		var t := 1 - _gesture
+		goal = Vector3(-0.08, Look.TABLE_HEIGHT + 0.08 + 0.2 * sin(minf(t * 2, 1) * PI), 0.42)
+		weight = smoothstep(0, 0.3, t) * smoothstep(1, 0.6, t)
+	elif feeling == "angry":
+		goal = Vector3(-0.2, Look.TABLE_HEIGHT + 0.05 + 0.13 * absf(sin(time * 6.5)), 0.3)
+		weight = strength * minf(1, temper.lively) * 0.85
+	elif feeling == "happy":
+		goal = Vector3(-0.3, 0.95 + 0.05 * sin(time * 8), 0.26)
+		weight = strength * minf(1, temper.lively) * 0.8
+	if weight < 0.01:
+		return
 
+	var bones: Array[int] = []
+	for bone: String in ["shoulder_R", "upper_arm_R", "lower_arm_R", "hand_R"]:
+		bones.append(skeleton.find_bone(bone))
+	var shoulder := skeleton.get_bone_global_pose(bones[0])
+	var upper := skeleton.get_bone_global_pose(bones[1])
+	var lower := skeleton.get_bone_global_pose(bones[2])
+	var hand := skeleton.get_bone_global_pose(bones[3])
+	goal = hand.origin.lerp(_outward.affine_inverse() * goal, weight)
+	# Two sides of a triangle are known, so the elbow follows. It stays on the side where it is.
+	var a := upper.origin.distance_to(lower.origin)
+	var b := lower.origin.distance_to(hand.origin)
+	var way := goal - upper.origin
+	var far := clampf(way.length(), absf(a - b) + 0.001, (a + b) * 0.995)
+	way = way.normalized()
+	goal = upper.origin + way * far
+	var aside := lower.origin - upper.origin
+	aside = (aside - way * aside.dot(way)).normalized()
+	var along := (a * a - b * b + far * far) / (2 * far)
+	var elbow := upper.origin + way * along + aside * sqrt(maxf(0, a * a - along * along))
+
+	var first := Quaternion((lower.origin - upper.origin).normalized(), (elbow - upper.origin).normalized())
+	var new_upper := Basis(first) * upper.basis.orthonormalized()
+	var old_way := first * (hand.origin - lower.origin)
+	var second := Quaternion(old_way.normalized(), (goal - elbow).normalized())
+	var new_lower := Basis(second * first) * lower.basis.orthonormalized()
+	skeleton.set_bone_pose_rotation(bones[1], (shoulder.basis.orthonormalized().inverse() * new_upper).get_rotation_quaternion())
+	skeleton.set_bone_pose_rotation(bones[2], (new_upper.inverse() * new_lower).get_rotation_quaternion())
+	# The hand itself keeps its direction.
+	skeleton.set_bone_pose_rotation(bones[3], (new_lower.inverse() * hand.basis.orthonormalized()).get_rotation_quaternion())
+
+
+# ---- Face ----
 
 func _animate_face(delta: float) -> void:
 	_next_blink -= delta
 	if _next_blink < 0:
-		_next_blink = randf_range(1.8, 5.5)
+		# Sometimes twice in a row.
+		_next_blink = 0.28 if randf() < 0.15 else randf_range(1.8, 5.5) / temper.pace
 		_blink = 1.0
 	_blink = move_toward(_blink, 0, delta * 6)
+	_talk = move_toward(_talk, 0, delta)
+	var speaks := smoothstep(0, 0.2, _talk) * (0.5 + 0.5 * sin(_time * 19)) * 0.7
+	var values := {
+		"lookLeft": maxf(0, _eyes.x), "lookRight": maxf(0, -_eyes.x), "lookUp": maxf(0, _eyes.y), "lookDown": maxf(0, -_eyes.y),
+		"aa": speaks * maxf(0, sin(_time * 5.3)), "oh": speaks * maxf(0, -sin(_time * 5.3)), "ee": speaks * 0.4 * maxf(0, sin(_time * 8.1)),
+	}
+	for what in FEELINGS:
+		values[what] = strength if what == feeling else 0.0
+	values.blink = 0.0 if feeling in ["happy", "relaxed"] and strength > 0.5 else sin(_blink * PI)
 	for face in _faces:
 		var mesh: MeshInstance3D = face[0]
 		var shapes: Dictionary = face[1]
-		for what in FEELINGS:
+		for what: String in values:
 			if shapes.has(what):
-				mesh.set_blend_shape_value(shapes[what], strength if what == feeling else 0.0)
-		if shapes.has("blink"):
-			var closed := feeling in ["happy", "relaxed"] and strength > 0.5
-			mesh.set_blend_shape_value(shapes.blink, 0.0 if closed else sin(_blink * PI))
+				mesh.set_blend_shape_value(shapes[what], values[what])

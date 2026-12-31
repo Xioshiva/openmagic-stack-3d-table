@@ -43,12 +43,21 @@ func character(index: int) -> TableCharacter:
 	if all.is_empty():
 		return super(index)
 	var model := _model(all[index].file)
-	return SkeletonCharacter.from_model(model) if model else TableCharacter.pawn(Color(all[index].get("color", "#d9a85f")))
+	var out: TableCharacter = SkeletonCharacter.from_model(model) if model else TableCharacter.pawn(Color(all[index].get("color", "#d9a85f")))
+	out.temper.merge(all[index].get("temper", {}), true)
+	return out
 
 
 func room() -> Node3D:
-	var model := _model(_about.room) if _about.has("room") else null
-	if not model:
+	# One file or several
+	var files: Array = _about.room if _about.get("room") is Array else [_about.room] if _about.has("room") else []
+	var model := Node3D.new()
+	for file: String in files:
+		var part := _model(file)
+		if part:
+			model.add_child(part)
+	if not model.get_child_count():
+		model.free()
 		return super()
 	var out := Node3D.new()
 	out.add_child(model)
@@ -59,9 +68,29 @@ func room() -> Node3D:
 			var script := Flicker.new()
 			lamp.add_child(script)
 			lamp.add_child(Effects.embers())
+		if l.get("extra", false):
+			Quality.only(lamp, Quality.FROM_MEDIUM)
 		out.add_child(lamp)
 	if _about.has("dust"):
-		out.add_child(Effects.dust(Color(_about.dust)))
+		var air := Effects.dust(Color(_about.dust))
+		Quality.only(air, Quality.FROM_MEDIUM)
+		out.add_child(air)
+	out.add_child(_reflections(_space(model)))
+	out.add_child(_soft_edges())
+	return out
+
+
+## The space that a model fills.
+static func _space(model: Node3D) -> AABB:
+	var out := AABB()
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var place := Transform3D.IDENTITY
+		var node: Node3D = mesh
+		while node:
+			place = node.transform * place
+			node = node.get_parent_node_3d()
+		var box := place * mesh.get_aabb()
+		out = out.merge(box) if out.size else box
 	return out
 
 
@@ -107,32 +136,32 @@ func environment(fine := true) -> Environment:
 	out.ambient_light_energy = about.get("ambient_energy", out.ambient_light_energy)
 	out.tonemap_exposure = about.get("exposure", 1.0)
 	out.glow_intensity = about.get("glow", out.glow_intensity)
+	out.tonemap_agx_white = about.get("white", out.tonemap_agx_white)
+	out.adjustment_saturation = about.get("saturation", out.adjustment_saturation)
+	out.adjustment_contrast = about.get("contrast", 1.0)
 	return out
 
 
 func cloth_material() -> Material:
-	return _painted("cloth", 1.0) if _about.has("cloth") else super()
+	return _cloth(_picture("cloth"), Color.WHITE) if _about.has("cloth") else super()
 
 
 func frame_material() -> Material:
 	if not _about.has("wood"):
 		return super()
-	var out := _painted("wood", 0.5)
-	out.uv1_triplanar = true
+	var out := StandardMaterial3D.new()
+	out.albedo_texture = _picture("wood")
+	out.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	out.uv1_scale = Vector3.ONE * 1.6
+	out.roughness = 0.45
+	out.clearcoat_enabled = true
+	out.clearcoat = 0.35
+	out.clearcoat_roughness = 0.3
 	return out
 
 
 func card_back() -> Texture2D:
 	return _picture("card_back") if _about.has("card_back") else super()
-
-
-func _painted(key: String, roughness: float) -> StandardMaterial3D:
-	var out := StandardMaterial3D.new()
-	out.albedo_texture = _picture(key)
-	out.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	out.roughness = roughness
-	return out
 
 
 func _picture(key: String) -> Texture2D:
@@ -144,14 +173,7 @@ func _picture(key: String) -> Texture2D:
 
 
 func _model(file: String) -> Node3D:
-	var document := GLTFDocument.new()
-	var state := GLTFState.new()
-	# Pictures stay as they are, because the runtime cannot compress them quickly.
-	state.handle_binary_image = GLTFState.HANDLE_BINARY_EMBED_AS_UNCOMPRESSED
-	if document.append_from_file(folder.path_join(file), state) != OK:
-		push_warning("Could not read %s" % file)
-		return null
-	return document.generate_scene(state)
+	return ModelLoader.read(folder.path_join(file), _about.get("flames", []), _about.get("materials", {}))
 
 
 ## Makes the light it hangs on move like a fire.

@@ -13,6 +13,8 @@ var looking_at := Vector3.ZERO
 var feeling := ""
 ## From 0 to 1, how much of the feeling shows.
 var strength := 0.0
+## What makes this one different: how fast it moves, how much, and how far it tilts its head.
+var temper := {"pace": 1.0, "lively": 1.0, "tilt": 0.12}
 
 var _time := randf() * 10.0
 var _feel_until := 0.0
@@ -60,7 +62,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	strength = move_toward(strength, 1.0 if _time < _feel_until else 0.0, delta * 4)
-	_gesture = move_toward(_gesture, 0.0, delta * 1.6)
+	_gesture = move_toward(_gesture, 0.0, delta * 1.15)
 	animate(delta)
 
 
@@ -68,31 +70,40 @@ func _process(delta: float) -> void:
 func animate(delta: float) -> void:
 	if not _head:
 		return
+	var time: float = _time * temper.pace
 	var there := _head.get_parent_node_3d().to_local(looking_at) - _head.position
 	var turn := Vector3(clampf(-atan2(there.y, Vector2(there.x, there.z).length()), -0.4, 0.6), clampf(atan2(there.x, there.z), -1.0, 1.0), 0)
+	turn.z = sin(time * 0.31) * temper.tilt
+	if feeling == "sad":
+		turn.x += 0.35 * strength
 	_head.rotation = _head.rotation.lerp(turn, 1 - exp(-6 * delta))
-	var jump := absf(sin(_time * 9)) * 0.03 if feeling in ["happy", "surprised"] else -0.03 if feeling == "sad" else 0.0
-	_head.position.y = 0.95 + sin(_time * 1.8) * 0.004 + jump * strength
+	var jump := absf(sin(time * 9)) * 0.03 if feeling in ["happy", "surprised"] else -0.03 if feeling == "sad" else 0.0
+	_head.position.y = 0.95 + sin(time * 1.8) * 0.004 + jump * strength
 	_arm.position = Vector3(-0.2, 0.62 + 0.1 * sin(_gesture * PI), 0.2 + 0.22 * sin(_gesture * PI))
 
 
 ## A pawn in this colour on a stool.
 static func pawn(color: Color) -> TableCharacter:
 	var out := TableCharacter.new()
-	var skin := _paint(color, 0.55)
-	var dark := _paint(color.darkened(0.5), 0.7)
-	var wood := _paint(Color("5a3a22"), 0.8)
-	out._part(_cylinder(0.2, 0.2, 0.05), wood, Vector3(0, 0.28, 0))
-	out._part(_cylinder(0.05, 0.14, 0.26), wood, Vector3(0, 0.13, 0))
-	out._part(_cylinder(0.11, 0.2, 0.5), skin, Vector3(0, 0.55, 0))
-	out._part(_cylinder(0.125, 0.135, 0.05), dark, Vector3(0, 0.79, 0))
+	var skin := _paint(color, 0.35)
+	var dark := _paint(color.darkened(0.55), 0.45)
+	var wood := _paint(Color("5a3a22"), 0.55)
+	out._part(Shapes.turned([Vector2(0, 0), Vector2(0.15, 0), Vector2(0.155, 0.012), Vector2(0.14, 0.03), Vector2(0.06, 0.05), Vector2(0.045, 0.08), Vector2(0.06, 0.14), Vector2(0.045, 0.2),
+		Vector2(0.06, 0.24), Vector2(0.19, 0.255), Vector2(0.205, 0.265), Vector2(0.205, 0.29), Vector2(0.19, 0.3), Vector2(0, 0.3)]), wood, Vector3.ZERO)
+	out._part(Shapes.turned([Vector2(0.17, 0.295), Vector2(0.195, 0.305), Vector2(0.2, 0.33), Vector2(0.19, 0.36), Vector2(0.165, 0.38), Vector2(0.17, 0.4), Vector2(0.16, 0.44),
+		Vector2(0.125, 0.54), Vector2(0.095, 0.66), Vector2(0.082, 0.76), Vector2(0.085, 0.8), Vector2(0, 0.83)], 48), skin, Vector3.ZERO)
+	out._part(Shapes.turned([Vector2(0.08, 0.765), Vector2(0.12, 0.775), Vector2(0.142, 0.79), Vector2(0.142, 0.8), Vector2(0.12, 0.815), Vector2(0.075, 0.822)], 48), dark, Vector3.ZERO)
 	out._head = Node3D.new()
 	out._head.position.y = 0.95
 	out.add_child(out._head)
-	out._part(_ball(0.16), skin, Vector3.ZERO, out._head)
+	out._part(_ball(0.155), skin, Vector3.ZERO, out._head)
+	out._part(Shapes.turned([Vector2(0.03, 0.14), Vector2(0.02, 0.16), Vector2(0.032, 0.178), Vector2(0.02, 0.198), Vector2(0, 0.203)], 24), dark, Vector3.ZERO, out._head)
 	for side: float in [-1.0, 1.0]:
-		out._part(_ball(0.035), _paint(Color.WHITE, 0.2), Vector3(side * 0.06, 0.03, 0.135), out._head)
-		out._part(_ball(0.018), _paint(Color("16161c"), 0.1), Vector3(side * 0.06, 0.03, 0.163), out._head)
+		out._part(_ball(0.036), _paint(Color("f4efe6"), 0.12), Vector3(side * 0.056, 0.022, 0.128), out._head)
+		out._part(_ball(0.02), _paint(Color("16161c"), 0.05), Vector3(side * 0.053, 0.022, 0.151), out._head)
+		var brow := out._part(_ball(0.03), dark, Vector3(side * 0.062, 0.072, 0.132), out._head)
+		brow.scale = Vector3(1.1, 0.28, 0.4)
+		brow.rotation = Vector3(-0.4, 0, side * -0.18)
 	out._arm = out._part(_ball(0.045), dark, Vector3(-0.2, 0.62, 0.2))
 	out._part(_ball(0.045), dark, Vector3(0.06, 0.66, 0.22))
 	return out
@@ -103,16 +114,10 @@ func _part(mesh: Mesh, paint: Material, at: Vector3, parent: Node3D = self) -> M
 	part.mesh = mesh
 	part.material_override = paint
 	part.position = at
+	# Not in what shiny things reflect, because it moves. See Look._reflections.
+	part.layers = 2
 	parent.add_child(part)
 	return part
-
-
-static func _cylinder(top_radius: float, bottom_radius: float, height: float) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = top_radius
-	mesh.bottom_radius = bottom_radius
-	mesh.height = height
-	return mesh
 
 
 static func _ball(radius: float) -> SphereMesh:
@@ -126,4 +131,7 @@ static func _paint(color: Color, roughness: float) -> StandardMaterial3D:
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = color
 	paint.roughness = roughness
+	paint.clearcoat_enabled = true
+	paint.clearcoat = 0.5
+	paint.clearcoat_roughness = 0.2
 	return paint

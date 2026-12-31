@@ -10,8 +10,13 @@ const MOST := 10
 var strong := true
 
 var _bursts := 0
+var _flash: OmniLight3D
+var _flash_move: Tween
 
 static var _speck: QuadMesh
+static var _streak: QuadMesh
+static var _streak_paint: Shader
+static var _ring_paint: Shader
 static var _dot: GradientTexture2D
 
 
@@ -47,7 +52,8 @@ func number(text: String, color: Color, at: Vector3, size := 1.0) -> void:
 	move.chain().tween_callback(label.queue_free)
 
 
-## Glowing sparks that fly apart.
+## Glowing sparks that fly apart. Many of them mean something big: that also flashes and sends a ring
+## over the cloth.
 func sparks(at: Vector3, color: Color, count := 18, speed := 0.55, size := 0.012) -> void:
 	if not strong or _bursts >= MOST:
 		return
@@ -63,7 +69,22 @@ func sparks(at: Vector3, color: Color, count := 18, speed := 0.55, size := 0.012
 	how.scale_curve = _falling()
 	how.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	how.emission_sphere_radius = 0.025
-	_once(at, how, _paint(color, 2.4, true), count, 0.75, size)
+	# Hot at first, then in their own colour.
+	var cooling := Gradient.new()
+	cooling.set_color(0, Color.WHITE)
+	cooling.set_color(1, Color(1, 1, 1, 0))
+	cooling.add_point(0.6, Color(1, 1, 1, 0.9))
+	how.color_ramp = GradientTexture1D.new()
+	(how.color_ramp as GradientTexture1D).gradient = cooling
+	var out := _once(at, how, _streaks(color), count, 0.75, size)
+	# Long and thin, along the way they fly
+	out.draw_pass_1 = _streak
+	out.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+	if count >= 24:
+		var power := minf(count / 44.0, 1.0)
+		_shine(at, color, power)
+		if at.y < Look.TABLE_HEIGHT + 0.12:
+			_ring(at, color, power)
 
 
 ## Dust from the cloth, around something that landed on it.
@@ -89,7 +110,59 @@ func puff(at: Vector3, wide := 0.08) -> void:
 	_once(at, how, _paint(Color(0.85, 0.8, 0.7, 0.16), 1.0, false), 14, 0.7, 0.05)
 
 
-func _once(at: Vector3, how: ParticleProcessMaterial, paint: Material, count: int, seconds: float, size: float) -> void:
+## One lamp for all flashes. A new one takes it over.
+func _shine(at: Vector3, color: Color, power: float) -> void:
+	if not _flash:
+		_flash = OmniLight3D.new()
+		_flash.omni_range = 1.3
+		_flash.omni_attenuation = 1.4
+		add_child(_flash)
+	if _flash_move:
+		_flash_move.kill()
+	_flash.light_color = color.lerp(Color.WHITE, 0.25)
+	_flash.position = at + Vector3(0, 0.12, 0)
+	_flash.light_energy = 1.6 * power
+	_flash.show()
+	_flash_move = create_tween()
+	_flash_move.tween_property(_flash, "light_energy", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_flash_move.tween_callback(_flash.hide)
+
+
+## A ring that runs over the cloth.
+func _ring(at: Vector3, color: Color, power: float) -> void:
+	if not _ring_paint:
+		_ring_paint = Shader.new()
+		_ring_paint.code = "
+shader_type spatial;
+render_mode unshaded, shadows_disabled, blend_add, depth_draw_never;
+uniform vec4 color : source_color;
+instance uniform float t = 0.0;
+void fragment() {
+	float far = length(UV - 0.5) * 2.0;
+	float place = 1.0 - pow(1.0 - t, 2.2);
+	float wide = mix(0.16, 0.05, t);
+	float ring = exp(-pow((far - place * 0.92) / wide, 2.0));
+	ALBEDO = color.rgb * 1.6;
+	ALPHA = ring * pow(1.0 - t, 1.5) * step(far, 1.0) * 0.8;
+}"
+	var paint := ShaderMaterial.new()
+	paint.shader = _ring_paint
+	paint.set_shader_parameter("color", color)
+	paint.render_priority = 1
+	var out := MeshInstance3D.new()
+	var sheet := PlaneMesh.new()
+	sheet.size = Vector2.ONE * lerpf(0.3, 0.62, power)
+	out.mesh = sheet
+	out.material_override = paint
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	out.position = Vector3(at.x, Look.TABLE_HEIGHT + 0.004, at.z)
+	add_child(out)
+	var move := create_tween()
+	move.tween_method(func(t: float) -> void: out.set_instance_shader_parameter("t", t), 0.0, 1.0, 0.55)
+	move.tween_callback(out.queue_free)
+
+
+func _once(at: Vector3, how: ParticleProcessMaterial, paint: Material, count: int, seconds: float, size: float) -> GPUParticles3D:
 	var out := _particles(how, paint, count, seconds, size)
 	out.one_shot = true
 	out.explosiveness = 0.95
@@ -101,6 +174,7 @@ func _once(at: Vector3, how: ParticleProcessMaterial, paint: Material, count: in
 	out.finished.connect(func() -> void:
 		_bursts -= 1
 		out.queue_free())
+	return out
 
 
 ## Embers that rise from a fire, for as long as it burns.
@@ -157,6 +231,29 @@ static func _particles(how: ParticleProcessMaterial, paint: Material, count: int
 	out.amount = count
 	out.lifetime = seconds
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return out
+
+
+static func _streaks(color: Color) -> ShaderMaterial:
+	if not _streak:
+		_streak = QuadMesh.new()
+		_streak.size = Vector2(0.55, 3.2)
+		_streak_paint = Shader.new()
+		_streak_paint.code = "
+shader_type spatial;
+render_mode unshaded, shadows_disabled, blend_add, depth_draw_never, cull_disabled;
+uniform vec4 color : source_color;
+void fragment() {
+	float across = 1.0 - abs(UV.x - 0.5) * 2.0;
+	// Bright at the head, which is up, with a tail
+	float along = smoothstep(1.0, 0.15, UV.y) * smoothstep(0.0, 0.12, UV.y);
+	float light = pow(across, 1.6) * along;
+	ALBEDO = mix(color.rgb * 1.8, vec3(2.4), pow(light, 3.0) * 0.7);
+	ALPHA = light * COLOR.a;
+}"
+	var out := ShaderMaterial.new()
+	out.shader = _streak_paint
+	out.set_shader_parameter("color", color)
 	return out
 
 
