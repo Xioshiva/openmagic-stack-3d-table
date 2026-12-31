@@ -248,7 +248,7 @@ func play(wish: Dictionary) -> void:
 	game.run()
 
 
-## "Turn 7 against Loupiote and Minhou", for the list of saved games.
+## "Turn 7 against Otter and Fox", for the list of saved games.
 func _about_game() -> String:
 	var names: Array = game.state.names.duplicate()
 	names.remove_at(game.seat)
