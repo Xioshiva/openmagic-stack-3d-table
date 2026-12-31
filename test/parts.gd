@@ -907,6 +907,20 @@ func _test_picking() -> void:
 	input._process(0.1)
 	_check(range(4).filter(func(seat: int) -> bool: return main.hud._plates[seat].wanted) == [2], "but the name of whoever is under the mouse is")
 	input.at = Vector2(-1, -1)
+	var place: Vector3 = view.people[3].global_position
+	view.people[3].global_position = view._lives[3].global_position.lerp(main.rig.camera.global_position, 0.3) - Vector3(0, 0.7, 0)
+	for i in 3:
+		await physics_frame
+	_check(not input.life_is_seen(3), "a character can hide a life total")
+	input._process(0.1)
+	_check(not main.hud._plates[3].wanted, "for a moment that does not matter")
+	input._process(TableInput.UNSEEN)
+	_check(main.hud._plates[3].wanted and main.hud._plates[3].get_node("%Life").visible, "but then it is written on the name")
+	view.people[3].global_position = place
+	for i in 3:
+		await physics_frame
+	input._process(0.1)
+	_check(not main.hud._plates[3].wanted, "until it can be seen again")
 	for x in range(0, 1600, 50):
 		for y in range(0, 900, 50):
 			if input.seat_at(Vector2(x, y)) == 0:

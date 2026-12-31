@@ -76,7 +76,10 @@ func life_is_seen(seat: int) -> bool:
 	if not get_viewport().get_visible_rect().grow(-12).has_point(point) or view.hud.covers(point):
 		return false
 	var hit := _hit(point, TableCharacter.LAYER, null)
-	return not hit or view.seat_of_life(hit.get_parent()) == seat or not (hit.get_parent() as Node3D).visible
+	if not hit:
+		return true
+	var before := hit.get_parent()
+	return view.seat_of_life(before) == seat if before is LifeToken else not (before as Node3D).visible
 
 
 ## The player whose name, character, life total or library is under the mouse, or -1.
