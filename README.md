@@ -61,6 +61,9 @@ inside, which `tools/licences.py` collects.
   Escape opens the options or closes what is open. In menus all arrows work. F11 is for the full screen. A gamepad
   should work the same way, with its cross and buttons, but nobody has tried one yet. All keys have names in the
   project settings, under Input Map.
+- Cards face their owner, as on a real table, and numbers on them face you. **Options** can turn all cards to you.
+- The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
+  drag over the table.
 - **Options** sets how often you are asked, whether mana is paid for you, whether everyone's cards face you,
   the pace, and the volume of the game, the room and the music. You can turn off blows, sparks and the
   shaking view there. **Graphics** has three levels: Low draws the table smaller and leaves out soft light,

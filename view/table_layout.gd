@@ -18,7 +18,7 @@ const STEP := Vector2(0.01, 0.011)
 var players: int
 var me: int
 ## Whether everyone's cards lie so that we can read them, instead of facing their owner.
-var facing := true
+var facing := false
 ## Of a card on a pile, or in the air.
 var size: float
 ## Where permanents lie, in a seat's own space: from left to right, and from the front to the back.

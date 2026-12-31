@@ -20,7 +20,7 @@ func _init(of: Dictionary) -> void:
 	stops.item_selected.connect(func(i: int) -> void: _set_to("stops", kinds[i]))
 	add_child(stops)
 	_box("auto_pay", "Pay mana for me")
-	_box("facing", "Everyone's cards face me")
+	_box("face_me", "Everyone's cards face me")
 	# Slow to quick. Even the quickest leaves a moment for each thing that happens.
 	_slider("Pace", 1.45, 1.5 - values.delay, func(v: float) -> void: _set_to("delay", 1.5 - v))
 	for one: Array in [["sound", "Sounds of the game"], ["room", "Sounds of the room"], ["music", "Music"]]:

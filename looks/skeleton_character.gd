@@ -30,14 +30,8 @@ var _outward := Transform3D.IDENTITY  # from the skeleton's space to this node's
 var _held := Transform3D(Basis.IDENTITY, Vector3(0, 0.7, 0.3))
 var _top := 1.35
 
-var _look := Vector2.ZERO
-var _eyes := Vector2.ZERO
-var _glance := Vector2.ZERO
-var _next_glance := 1.0
-var _tilt := 0.0
-var _tilt_to := 0.0
-var _next_blink := 2.0
-var _blink := 0.0
+var _eyes: Eyes
+var _to_head := Transform3D.IDENTITY  # from the space of the face to that of the head's bone
 var _talk := 0.0
 var _lean := 0.0
 # How the loose parts swing: to the side and forward.
@@ -79,6 +73,12 @@ func _read(model: Node3D) -> void:
 		mesh.extra_cull_margin = 0.1
 		# Not in what shiny things reflect, because it moves. See Look._reflections.
 		mesh.layers = 2
+	for face in _faces:
+		if face[0].skin and _rest.has("head") and not _eyes:
+			_to_head = (_rest.head as Transform3D).affine_inverse() * _moved(face[0].skin, "head")
+			_eyes = Eyes.find(face[0], skeleton, _to_head)
+			if _eyes:
+				gaze.reach = _eyes.reach
 	if body and _rest.has("head"):
 		_forward = (_moved(body.skin, "head").basis * Vector3.BACK).normalized()
 	if _rest.has("head"):
@@ -130,6 +130,12 @@ static func _axis(i: int) -> Vector3:
 
 func top() -> Vector3:
 	return global_transform * Vector3(0, _top, 0)
+
+
+func face() -> Vector3:
+	if not _rest.has("head"):
+		return super()
+	return skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("head")).origin + Vector3(0, 0.1, 0) + global_basis.z * 0.1
 
 
 ## The cards move with the hand that holds them.
@@ -189,7 +195,8 @@ func _animate_body(delta: float) -> void:
 	_lean = lerpf(_lean, lean, 1 - exp(-13 * delta))
 	_bend("spine", Vector3.RIGHT, _lean * 0.6)
 	_bend("chest", Vector3.RIGHT, _lean * 0.6)
-	_bend("chest", Vector3.UP, _look.x * 0.12)
+	_bend("spine", Vector3.UP, gaze.body * 0.1)
+	_bend("chest", Vector3.UP, gaze.body * 0.18)
 
 	for i in range(1, 6):
 		var wag := 0.1 + (0.12 if feeling in ["happy", "angry"] else 0.0) * strength
@@ -223,35 +230,28 @@ func _animate_head(delta: float) -> void:
 		return
 	var time: float = _time * temper.pace
 	var head := skeleton.get_bone_global_pose(skeleton.find_bone("head"))
-	var goal := _angles(skeleton.global_transform.affine_inverse() * looking_at - head.origin)
-	goal = Vector2(clampf(goal.x, -1.05, 1.05), clampf(goal.y, -0.45, 0.45))
-	goal += Vector2(sin(time * 0.7), sin(time * 1.1)) * 0.03 * temper.lively
-	var wanted := goal
-	if feeling == "sad":
-		goal.y -= 0.3 * strength
-	elif feeling == "happy":
-		goal.y += 0.12 * sin(time * 8) * strength
-	elif feeling == "angry":
-		goal.x += 0.05 * sin(time * 17) * strength
-	# The head follows the eyes, which are quicker, and swings what hangs on it.
-	var before := _look
-	_look = _look.lerp(goal, 1 - exp(-3.4 * temper.pace * delta))
-	_animate_loose((_look - before) / maxf(delta, 0.001), delta)
-	_next_glance -= delta
-	if _next_glance < 0:
-		_next_glance = randf_range(0.5, 2.8)
-		_glance = Vector2(randf_range(-0.16, 0.16), randf_range(-0.08, 0.08)) if randf() < 0.7 else Vector2.ZERO
-		if randf() < 0.3:
-			_tilt_to = randf_range(-1, 1) * temper.tilt
-	var eyes := Vector2(clampf((wanted.x - _look.x) * 1.6 + _glance.x, -1, 1), clampf((wanted.y - _look.y) * 1.6 + _glance.y, -1, 1))
-	if eyes.distance_to(_eyes) > 0.55 and _blink <= 0 and randf() < 0.05:
-		_blink = 1.0
-	_eyes = _eyes.lerp(eyes, 1 - exp(-22 * delta))
-	_tilt = lerpf(_tilt, _tilt_to + (0.1 * sin(time * 5) * strength if feeling == "happy" else 0.0), 1 - exp(-3 * delta))
+	var there := skeleton.global_transform.affine_inverse() * looking_at - head.origin
+	gaze.follow(_angles(there), atan2(wide / 2, there.length()), temper, delta)
+	_animate_loose(gaze.speed, delta)
+	# Feelings move the head, while the eyes stay on what they look at.
+	var look: Vector2 = gaze.head + Vector2(sin(time * 0.7), sin(time * 1.1)) * 0.012 * temper.lively
+	var tilt := gaze.tilt
+	match feeling:
+		"sad":
+			look.y -= 0.3 * strength
+		"happy":
+			look.y += 0.12 * sin(time * 8) * strength
+			tilt += 0.1 * sin(time * 5) * strength
+		"angry":
+			look.x += 0.05 * sin(time * 17) * strength
 	var from := _angles(_forward)
 	if _rest.has("neck"):
-		_turn("neck", from, from.lerp(_look, 0.35), _tilt * 0.3)
-	_turn("head", from, _look, _tilt)
+		_turn("neck", from, from.lerp(look, 0.35), tilt * 0.3)
+	_turn("head", from, look, tilt)
+	if _eyes:
+		head = skeleton.get_bone_global_pose(skeleton.find_bone("head"))
+		var point := head.origin + _looking(gaze.line) * Vector3(0, 0, there.length())
+		_eyes.look_at((head * _to_head).affine_inverse() * point)
 
 
 ## A spring: what hangs on the head stays behind and swings back.
@@ -337,21 +337,18 @@ func _animate_arm() -> void:
 # ---- Face ----
 
 func _animate_face(delta: float) -> void:
-	_next_blink -= delta
-	if _next_blink < 0:
-		# Sometimes twice in a row.
-		_next_blink = 0.28 if randf() < 0.15 else randf_range(1.8, 5.5) / temper.pace
-		_blink = 1.0
-	_blink = move_toward(_blink, 0, delta * 6)
 	_talk = move_toward(_talk, 0, delta)
 	var speaks := smoothstep(0, 0.2, _talk) * (0.5 + 0.5 * sin(_time * 19)) * 0.7
+	var turn := Vector2.ZERO if _eyes else gaze.eyes / gaze.reach
 	var values := {
-		"lookLeft": maxf(0, _eyes.x), "lookRight": maxf(0, -_eyes.x), "lookUp": maxf(0, _eyes.y), "lookDown": maxf(0, -_eyes.y),
+		"lookLeft": maxf(0, turn.x), "lookRight": maxf(0, -turn.x), "lookUp": maxf(0, turn.y), "lookDown": maxf(0, -turn.y),
 		"aa": speaks * maxf(0, sin(_time * 5.3)), "oh": speaks * maxf(0, -sin(_time * 5.3)), "ee": speaks * 0.4 * maxf(0, sin(_time * 8.1)),
 	}
 	for what in FEELINGS:
 		values[what] = strength if what == feeling else 0.0
-	values.blink = 0.0 if feeling in ["happy", "relaxed"] and strength > 0.5 else sin(_blink * PI)
+	# Lids go down with the eyes.
+	var low := 0.24 * clampf(-gaze.eyes.y / gaze.reach.y, 0, 1) * (1 - strength)
+	values.blink = 0.0 if feeling in ["happy", "relaxed"] and strength > 0.5 else maxf(gaze.closed, low)
 	for face in _faces:
 		var mesh: MeshInstance3D = face[0]
 		var shapes: Dictionary = face[1]

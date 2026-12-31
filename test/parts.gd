@@ -104,6 +104,7 @@ func _test_layout() -> void:
 func _test_battles() -> void:
 	for players in [2, 3, 4]:
 		var layout := TableLayout.new(players, 0)
+		layout.facing = true
 		var view := {"battlefield": [], "combat": []}
 		for protector: int in players:
 			for i in 2:
@@ -298,7 +299,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "auto_pay": true, "delay": 0.5, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "fine": true, "quality": "high", "facing": true, "calm": true, "full": false}
+const OPTIONS := {"stops": "useful", "auto_pay": true, "delay": 0.5, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "fine": true, "quality": "high", "face_me": false, "calm": true, "full": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.

@@ -30,6 +30,8 @@ var _arrows := Arrow3D.new()
 var _came_from := {}  # id: [zone, seat], for cards that are new on the table
 var _was := {}  # id before this change: Card3D
 var effects := Effects.new()
+## What the characters look at.
+var attention: Attention
 var _places := Places.new()
 ## The cards that take off in this change, so that they leave one after the other.
 var _starts := 0
@@ -57,7 +59,7 @@ func _init(with_game: TableGame, with_look: Look, with_rig: CameraRig, with_hud:
 
 func _ready() -> void:
 	_layout = TableLayout.new(game.setup.seats.size(), game.seat)
-	_layout.facing = game.settings.get("facing", true)
+	_layout.facing = game.settings.get("face_me", false)
 	_back = StandardMaterial3D.new()
 	_back.albedo_texture = faces.back
 	_back.roughness = 0.5
@@ -67,6 +69,8 @@ func _ready() -> void:
 	add_child(effects)
 	add_child(_input)
 	add_child(_story)
+	attention = Attention.new(people, rig, self)
+	add_child(attention)
 	effects.strong = game.settings.get("effects", true)
 	for seat in game.setup.seats.size():
 		people[seat].global_transform = _layout.chair(seat)
@@ -88,11 +92,27 @@ func _ready() -> void:
 	refresh([])
 
 
+## The cards that somebody else holds.
+func held_by(seat: int) -> Array:
+	return _hands[seat]
+
+
+## The card that follows the mouse, or null.
+func dragged() -> Card3D:
+	return _input.dragged if is_instance_valid(_input.dragged) else null
+
+
+## The number of the card on the table under the mouse, or 0.
+func pointed_at() -> int:
+	var card := _input.hovered if is_instance_valid(_input.hovered) else null
+	return card.id if card and card.lies() and card.id > 0 else 0
+
+
 ## After the player changed something in the options.
 func use_settings() -> void:
 	# Whether blows, sparks and a shaking view show what happens, or only numbers.
 	effects.strong = game.settings.get("effects", true)
-	if _layout.facing != game.settings.get("facing", true):
+	if _layout.facing != game.settings.get("face_me", false):
 		_layout.facing = not _layout.facing
 		refresh([])
 

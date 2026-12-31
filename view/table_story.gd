@@ -6,7 +6,6 @@ extends Node
 var view: TableView
 
 var _over := false
-var _look_time := 0.0
 
 
 func _init(for_view: TableView) -> void:
@@ -19,20 +18,24 @@ func tell(events: Array) -> void:
 	var blows := 0
 	var later := {}  # seat: when the last blow hits it
 	var last_hit := []
+	var eyes := view.attention
 	for e: Dictionary in events:
 		var about: Dictionary = e.event
 		match about.type:
 			"turn_began":
+				eyes.notice(eyes.face(about.player), 0.09, 0.9, [about.player], 0.5)
 				if about.player == view.game.seat and not view.game.is_bot(view.game.seat):
 					view.hud.announce("Your turn")
 					view.sounds.play("turn")
 			"spell_cast", "land_played", "ability_activated":
 				view.people[about.player].reach()
+				_watch_play(about)
 				if about.type != "land_played":
 					var spells: Array = view.game.state.view.stack.filter(func(i: Dictionary) -> bool: return i.id == about.get("spell", about.get("item")))
 					view.sounds.cast(view.as_card(spells[0]).now.colors if spells else [], view.life_point(about.player))
 			"attackers_declared":
 				if about.attackers:
+					eyes.notice(eyes.card(about.attackers[0]), 0.1, 0.9)
 					view.sounds.play("slide", Vector3(0, Look.TABLE_HEIGHT, 0), 4, 0.8)
 			"tapped", "untapped":
 				if view.cards.has(about.object):
@@ -51,6 +54,9 @@ func tell(events: Array) -> void:
 				blows += 1
 				if about.to.has("player"):
 					later[about.to.player] = wait
+					# All look at who was hit, who looks at what it was.
+					eyes.notice(eyes.face(about.to.player), 0.09, 1.3, [about.to.player], 0.8, wait)
+					eyes.turn_to(about.to.player, eyes.card(about.source), 0.08, 0.9, wait)
 					view.people[about.to.player].feel("surprised" if about.amount >= 5 else "angry", 2.2)
 					var by: Variant = view.find(about.source)
 					if by != null and by.now.controller != about.to.player:
@@ -75,6 +81,7 @@ func tell(events: Array) -> void:
 					view.effects.number(about.kind if about.count == 1 else "%d × %s" % [about.count, about.kind], Color("9df0a8"), view.cards[about.object].global_position, 0.55)
 			"dice_rolled":
 				view.sounds.play("dice")
+				eyes.notice(eyes.face(about.player), 0.09, 1.0, [about.player])
 				view.effects.number("rolls %d" % about.result, Color("ffe2a0"), view.life_point(about.player), 0.8)
 			"coin_flipped":
 				view.effects.number("wins the flip" if about.won else "loses the flip", Color("ffe2a0"), view.life_point(about.player), 0.6)
@@ -82,6 +89,7 @@ func tell(events: Array) -> void:
 				if about.player != view.game.seat and view.game.state.view.result == null:
 					view.hud.announce("%s is out" % view.game.state.names[about.player])
 				view.people[about.player].feel("sad", 1000)
+				eyes.notice(eyes.face(about.player), 0.09, 2.4, [about.player], 1.0, 0.3)
 			"life_gained":
 				view.people[about.player].feel("relaxed", 2.0)
 				view.sounds.play("heal", view.life_point(about.player))
@@ -96,6 +104,17 @@ func tell(events: Array) -> void:
 	if result != null and not _over:
 		_over = true
 		_end(result.won if result is Dictionary else -1)
+
+
+## The others look at the card while it flies, and then often at whoever played it.
+func _watch_play(about: Dictionary) -> void:
+	var eyes := view.attention
+	var from: int = about.player
+	if about.type == "land_played":
+		eyes.notice(eyes.card(about.land), 0.08, 1.1, [from], 0.75)
+	else:
+		eyes.notice(eyes.face(from), 0.09, 1.0, [from], 0.8)
+	eyes.turn_to(from, eyes.card(about.land) if about.type == "land_played" else eyes.point(Vector3(0, Look.TABLE_HEIGHT, 0)), 0.08, 0.8)
 
 
 ## Does it a moment later, unless this view is gone by then.
@@ -184,25 +203,3 @@ func _name_of(target: Dictionary) -> String:
 		return "you" if target.player == view.game.seat else view.game.state.names[target.player]
 	var card: Variant = view.find(target.object)
 	return card.now.name if card != null and card.now.name else "a card"
-
-
-# ---- Where the characters look ----
-
-func _process(delta: float) -> void:
-	_look_time -= delta
-	if _look_time > 0:
-		return
-	_look_time = randf_range(0.8, 2.6)
-	var state: Dictionary = view.game.state.view
-	var thinking: int = state.waiting_for if state.waiting_for != null else state.active
-	for seat in view.people.size():
-		var table := Vector3(randf_range(-0.3, 0.3), Look.TABLE_HEIGHT, randf_range(-0.3, 0.3))
-		if seat == thinking:
-			# Whoever decides looks at their own cards or the table.
-			view.people[seat].looking_at = view.people[seat].held_cards().origin if randf() < 0.45 else table
-		elif randf() < 0.55:
-			view.people[seat].looking_at = view.rig.camera.global_position if thinking == view.game.seat else view.people[thinking].top() - Vector3(0, 0.3, 0)
-		else:
-			view.people[seat].looking_at = table
-	for one in view.watchers:
-		one.looking_at = view.people[thinking].top() - Vector3(0, 0.3, 0) if randf() < 0.4 else Vector3(randf_range(-0.4, 0.4), Look.TABLE_HEIGHT, randf_range(-0.4, 0.4))

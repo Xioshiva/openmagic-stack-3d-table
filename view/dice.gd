@@ -221,6 +221,11 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Where the die is that the mouse holds, or null.
+func held_at() -> Variant:
+	return _held.global_position if _held else null
+
+
 func _physics_process(_delta: float) -> void:
 	if _held:
 		var there := _aim - _held.global_position

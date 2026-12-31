@@ -65,7 +65,10 @@ on the floor under them and they look along +Z. What a model has of this is used
 If a belly or a robe goes through the table, `"back": 0.05` moves a character that many metres away from it, and
 `"tucked": {"robe_f1_L": 50}` always turns a bone by so many degrees, so that what hangs from it goes back.
 
-`temper` makes them different: `pace` is how quickly one moves, `lively` how much, and `tilt` how far the head leans.
+`temper` makes them different: `pace` is how quickly one moves, `lively` how much, and `tilt` how far the head leans. `eyes`,
+from 0 to 1, is how far the eyes turn before the head follows, and `snap` how quickly the head does: an owl has a low
+`eyes` and a high `snap`. If the face has the shapes `lookLeft` and `lookUp` and round eyes, the program turns each
+pupil around the middle of its eye, so that both look at the same point.
 
 Git ignores folders in here, so your models are not published by accident. To
 share a look, publish it on its own, or add it with `git add --force` if its license allows that.

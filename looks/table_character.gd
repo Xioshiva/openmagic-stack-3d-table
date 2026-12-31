@@ -8,18 +8,23 @@ extends Node3D
 const LAYER := 8
 const FEELINGS: Array[String] = ["happy", "sad", "angry", "surprised", "relaxed"]
 
-## The point that the character looks at, in the world.
-var looking_at := Vector3.ZERO
+## The point that the character looks at, in the world, and how wide the thing is that it looks at.
+var looking_at := Vector3(0, Look.TABLE_HEIGHT, 0)
+var wide := 0.08
+## Moves the eyes and the head there.
+var gaze := Gaze.new()
 var feeling := ""
 ## From 0 to 1, how much of the feeling shows.
 var strength := 0.0
-## What makes this one different: how fast it moves, how much, and how far it tilts its head.
-var temper := {"pace": 1.0, "lively": 1.0, "tilt": 0.12}
+## What makes this one different: how fast it moves, how much, and how far it tilts its head. `eyes` is how
+## far the eyes turn before the head follows, and `snap` how quickly the head does.
+var temper := {"pace": 1.0, "lively": 1.0, "tilt": 0.12, "eyes": 0.55, "snap": 1.0}
 
 var _time := randf() * 10.0
 var _feel_until := 0.0
 var _gesture := 0.0
 var _head: Node3D
+var _pupils: Array[Node3D] = []
 var _arm: Node3D
 
 
@@ -37,6 +42,11 @@ func reach() -> void:
 ## Where the name belongs, in the world.
 func top() -> Vector3:
 	return global_transform * Vector3(0, 1.3, 0)
+
+
+## Between the eyes, in the world.
+func face() -> Vector3:
+	return _head.global_position + _head.global_basis.z * 0.12 if _head else top() - Vector3(0, 0.35, 0)
 
 
 ## Where the hand of cards is held, in the world. +Z is the side that others see, the backs of the cards.
@@ -72,11 +82,11 @@ func animate(delta: float) -> void:
 		return
 	var time: float = _time * temper.pace
 	var there := _head.get_parent_node_3d().to_local(looking_at) - _head.position
-	var turn := Vector3(clampf(-atan2(there.y, Vector2(there.x, there.z).length()), -0.4, 0.6), clampf(atan2(there.x, there.z), -1.0, 1.0), 0)
-	turn.z = sin(time * 0.31) * temper.tilt
-	if feeling == "sad":
-		turn.x += 0.35 * strength
-	_head.rotation = _head.rotation.lerp(turn, 1 - exp(-6 * delta))
+	gaze.follow(Vector2(atan2(there.x, there.z), atan2(there.y, Vector2(there.x, there.z).length())), atan2(wide / 2, there.length()), temper, delta)
+	_head.rotation = Vector3(-gaze.head.y + (0.35 * strength if feeling == "sad" else 0.0), gaze.head.x, gaze.tilt)
+	for pupil in _pupils:
+		pupil.rotation = Vector3(-gaze.eyes.y, gaze.eyes.x, 0) * 1.7
+		pupil.scale.y = lerpf(1.0, 0.08, gaze.closed)
 	var jump := absf(sin(time * 9)) * 0.03 if feeling in ["happy", "surprised"] else -0.03 if feeling == "sad" else 0.0
 	_head.position.y = 0.95 + sin(time * 1.8) * 0.004 + jump * strength
 	_arm.position = Vector3(-0.2, 0.62 + 0.1 * sin(_gesture * PI), 0.2 + 0.22 * sin(_gesture * PI))
@@ -99,8 +109,12 @@ static func pawn(color: Color) -> TableCharacter:
 	out._part(_ball(0.155), skin, Vector3.ZERO, out._head)
 	out._part(Shapes.turned([Vector2(0.03, 0.14), Vector2(0.02, 0.16), Vector2(0.032, 0.178), Vector2(0.02, 0.198), Vector2(0, 0.203)], 24), dark, Vector3.ZERO, out._head)
 	for side: float in [-1.0, 1.0]:
-		out._part(_ball(0.036), _paint(Color("f4efe6"), 0.12), Vector3(side * 0.056, 0.022, 0.128), out._head)
-		out._part(_ball(0.02), _paint(Color("16161c"), 0.05), Vector3(side * 0.053, 0.022, 0.151), out._head)
+		var eye := Node3D.new()
+		eye.position = Vector3(side * 0.056, 0.022, 0.128)
+		out._head.add_child(eye)
+		out._pupils.append(eye)
+		out._part(_ball(0.036), _paint(Color("f4efe6"), 0.12), Vector3.ZERO, eye)
+		out._part(_ball(0.02), _paint(Color("16161c"), 0.05), Vector3(side * -0.002, 0, 0.0225), eye)
 		var brow := out._part(_ball(0.03), dark, Vector3(side * 0.062, 0.072, 0.132), out._head)
 		brow.scale = Vector3(1.1, 0.28, 0.4)
 		brow.rotation = Vector3(-0.4, 0, side * 0.1)

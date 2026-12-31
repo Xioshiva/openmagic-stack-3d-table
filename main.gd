@@ -17,11 +17,13 @@ var view: TableView
 var hud: Hud
 var start: StartScreen
 
-var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "quality": "high", "facing": true, "calm": true, "full": false}
+var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "quality": "high", "face_me": false, "calm": true, "full": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
 var _dice: Dice
+## What the characters look at while no game runs.
+var _idle: Attention
 ## The faces of all cards of `_pack`.
 var _faces: CardFaces
 var _pack: CardPack3D
@@ -98,6 +100,7 @@ func build_room(with_look: Look) -> void:
 	_world.add_child(look.room())
 	var board := look.table()
 	board.sounded.connect(_sounds.play)
+	board.sounded.connect(func(_name: String, at: Vector3, _louder: float, _pitch: float) -> void: _all_look(at, 1.3))
 	_world.add_child(board)
 	for i in mini(4, look.characters().size()):
 		person(i)
@@ -105,6 +108,8 @@ func build_room(with_look: Look) -> void:
 	_dice = Dice.new()
 	_dice.camera = rig.camera
 	_dice.knocked.connect(func(at: Vector3, how: float) -> void: _sounds.play("dice", at, linear_to_db(how)))
+	_dice.knocked.connect(func(at: Vector3, how: float) -> void:
+		if how > 0.4: _all_look(at, 0.8))
 	_world.add_child(_dice)
 	words.queue_free()
 
@@ -136,6 +141,13 @@ func seat_people(sitting: Array[int], turns: Array, all: bool) -> void:
 			one.visible = false
 
 
+## Something happens at this point.
+func _all_look(at: Vector3, seconds: float) -> void:
+	var eyes := view.attention if view else _idle
+	if is_instance_valid(eyes):
+		eyes.notice(Attention.point(at), 0.05, seconds, [], 0.85)
+
+
 # ---- Start screen ----
 
 func show_start() -> void:
@@ -160,6 +172,11 @@ func show_start() -> void:
 		show_start())
 	add_child(start)
 	_show_choice()
+	var everybody: Array[TableCharacter] = []
+	everybody.assign(_cast.values())
+	_idle = Attention.new(everybody, rig)
+	_idle.moving = [_dice.held_at]
+	start.add_child(_idle)
 
 
 ## Whoever the player is sits where the camera looks, with those who will play at the sides.
@@ -266,6 +283,7 @@ func play(wish: Dictionary) -> void:
 	hud.concede_wanted.connect(game.concede)
 	hud.again_wanted.connect(play_again)
 	add_child(view)
+	view.attention.moving = [_dice.held_at]
 	# Whoever comes last hears of the mouse first, and dice lie on top.
 	_world.move_child(_dice, -1)
 	move_child(_world, -1)
@@ -336,10 +354,6 @@ func _process(delta: float) -> void:
 		# A slow look around while choosing. The panel covers the left side.
 		var turn := sin(_time * 0.12) * 0.3
 		rig.go(Vector3(-0.55, 0.72, 0).rotated(Vector3.UP, turn), turn, 0.33, 3.3)
-		for at: int in _cast:
-			var one: TableCharacter = _cast[at]
-			if fmod(_time + at * 1.7, 5.0) < delta:
-				one.looking_at = rig.camera.global_position if randf() < 0.5 else (_cast.values().pick_random() as TableCharacter).top() - Vector3(0, 0.35, 0)
 
 
 # ---- Settings ----
