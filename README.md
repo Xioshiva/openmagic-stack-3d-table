@@ -48,9 +48,10 @@ inside, which `tools/licences.py` collects.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, and use
   the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 5 the other seats.
 - The dice are for your hands only: grab one and throw it.
-- Without a mouse: the arrow keys go from card to card, Enter uses one, Escape closes a menu, and F11 is for
-  the full screen. A gamepad works the same way, with its cross and buttons. All keys have names in
-  the project settings, under Input Map.
+- Without a mouse: the left and right arrows go from card to card and on to the buttons, Enter uses one, and
+  Escape opens the options or closes what is open. In menus all arrows work. F11 is for the full screen. A gamepad
+  should work the same way, with its cross and buttons, but nobody has tried one yet. All keys have names in the
+  project settings, under Input Map.
 - **Options** sets how often you are asked, whether mana is paid for you, whether everyone's cards face you,
   the pace, and the volume of the game, the room and the music. You can turn off blows, sparks and the
   shaking view there. **Graphics** has three levels: Low draws the table smaller and leaves out soft light,
@@ -59,6 +60,13 @@ inside, which `tools/licences.py` collects.
   own name. Saves are in `records` in the program's folder for user files, and hold everyone's hidden cards.
 
 ## Make it yours
+
+The screens are scenes that you can open in the Godot editor: `main.tscn` and, in `view/`, `hud.tscn` (everything flat
+while playing), `start_screen.tscn`, `name_plate.tscn`, `summary.tscn`, `card_list.tscn`, `game_menu.tscn` and
+`life_token.tscn`. Their colours, fonts and buttons are in `view/theme.tres`. Parts with a `%` in front of their name are
+used by the scripts: move and restyle them, but keep their names. To use screens of your own, give them to the node
+`Main` in `main.tscn`, under Hud Scene and Start Scene. The table, the room, the characters and the cards are made
+while the program runs, from a look.
 
 Nothing here is needed by the engine, and the parts do not need each other more than this:
 
@@ -71,8 +79,9 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/music.gd` | Makes up quiet music while it plays | Change the chords, or leave it out in `sounds.gd` |
 | `view/signs.gd` | Draws own signs for mana, as letters of a font | Change the shapes |
 | `view/table_layout.gd` | Where cards lie, and how big they are | Change the zones |
+| `view/table_story.gd` | Sounds, blows, sparks, faces and words for what happens | Change what an event does |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
-| `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_view.gd` |
+| `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
 | `view/card_drawer.gd` | Draws cards as text, with an own sign for each type | Change the drawing |
 | `view/quality.gd` | What Low, Medium and High mean | Change the levels, or hide things of your own with `Quality.only` |
 | `looks/model_loader.gd` | Reads glTF files while the program runs, with smaller pictures and simpler shapes for far away | Reuse it in any Godot project |

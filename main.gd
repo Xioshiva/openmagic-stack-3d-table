@@ -1,6 +1,10 @@
 extends Node3D
 ## Puts the parts together: the room, the start screen, and a game with its view.
 
+## The screens. Give others here to change how the game looks, without a change to this script.
+@export var hud_scene: PackedScene = preload("res://view/hud.tscn")
+@export var start_scene: PackedScene = preload("res://view/start_screen.tscn")
+
 ## Where settings are kept. Tests change it.
 var settings_file := "user://settings.cfg"
 ## Off for tests, which must not touch the player's settings.
@@ -8,7 +12,6 @@ var remember := true
 var looks: Array[Look] = []
 var look: Look
 var engine: RefCounted
-var rig := CameraRig.new()
 var game: TableGame
 var view: TableView
 var hud: Hud
@@ -16,11 +19,9 @@ var start: StartScreen
 
 var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "quality": "high", "facing": true, "calm": true, "full": false}
 var _wish := {}
-var _light := WorldEnvironment.new()
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
 var _dice: Dice
-var _sounds := Sounds.new()
 ## The faces of all cards of `_pack`.
 var _faces: CardFaces
 var _pack: CardPack3D
@@ -31,11 +32,13 @@ var _saved_turn := -1
 var _time := 0.0
 var _chosen := -1
 
+@onready var rig: CameraRig = $CameraRig
+@onready var _light: WorldEnvironment = $Light
+@onready var _sounds: Sounds = $Sounds
+
 
 func _ready() -> void:
-	add_child(_light)
-	add_child(rig)
-	add_child(_sounds)
+	Style.theme()  # with the signs for mana
 	_read_settings()
 	_sounds.set_volumes(_settings)
 	_use_screen()
@@ -135,7 +138,7 @@ func seat_people(sitting: Array[int], turns: Array, all: bool) -> void:
 
 func show_start() -> void:
 	rig.active = false
-	start = StartScreen.new()
+	start = start_scene.instantiate()
 	start.engine = engine
 	start.looks = looks
 	start.look = look
@@ -242,7 +245,7 @@ func play(wish: Dictionary) -> void:
 	game = TableGame.new(engine, wish.setup)
 	game.settings = _settings
 	game.changed.connect(func(_events: Array) -> void: _save_by_itself())
-	hud = Hud.new()
+	hud = hud_scene.instantiate()
 	hud.faces = _faces
 	hud.game_settings = _settings
 	for at in sitting:
@@ -410,7 +413,6 @@ func _write_settings() -> void:
 func _notice(text: String) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	var words := Style.label(text, 22, Style.GOLD, true)
-	words.theme = Style.theme()
 	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	words.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	words.grow_horizontal = Control.GROW_DIRECTION_BOTH

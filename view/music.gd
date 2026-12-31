@@ -37,6 +37,10 @@ func _init(bus: StringName) -> void:
 	add_child(_player)
 
 
+func _exit_tree() -> void:
+	_player.stop()
+
+
 func _process(delta: float) -> void:
 	if not sounds.has("pluck") or not sounds.has("pad") or AudioServer.is_bus_mute(AudioServer.get_bus_index(_player.bus)):
 		return

@@ -9,7 +9,6 @@ const WIDE := 16.0 / 9
 ## How far the view moves aside so that the question in the corner does not lie on our own cards.
 const ASIDE := 0.16
 
-var camera := Camera3D.new()
 ## The mouse is free for the camera only while this is on.
 var active := true
 
@@ -24,12 +23,7 @@ var _time := 0.0
 # Where the camera glides to.
 var _to := {"target": _target, "turn": 0.0, "height": 0.8, "distance": 2.0, "fov": FOV}
 
-
-func _init() -> void:
-	camera.fov = FOV
-	camera.near = 0.02
-	camera.far = 40
-	add_child(camera)
+@onready var camera: Camera3D = $Camera
 
 
 ## Goes to a view: around `target`, turned by `turn`, looking down by `height` (both in radians).

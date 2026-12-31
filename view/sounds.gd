@@ -63,6 +63,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _work >= 0:
 		WorkerThreadPool.wait_for_task_completion(_work)
+	for one: Node in _places + _plain + _fires:
+		one.stream = null
 
 
 func _ready_with(name: String, takes: Array[AudioStreamWAV]) -> void:

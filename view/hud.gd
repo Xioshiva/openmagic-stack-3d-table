@@ -1,7 +1,7 @@
 class_name Hud
 extends CanvasLayer
 ## The flat parts of the screen while playing: whose turn it is, the question with its buttons,
-## names and life, a big view of a card, the log.
+## names and life, a big view of a card, the log. How it looks is in hud.tscn and theme.tres.
 
 signal chosen(option: Dictionary)
 signal card_picked(id: int)
@@ -16,12 +16,16 @@ signal save_wanted
 signal leave_wanted
 signal again_wanted
 
+const NAME_PLATE := preload("res://view/name_plate.tscn")
+const SUMMARY := preload("res://view/summary.tscn")
+const CARD_LIST := preload("res://view/card_list.tscn")
+const GAME_MENU := preload("res://view/game_menu.tscn")
+## The steps of a turn in the order of the buttons in the scene.
 const PHASES := [
 	["Untap", "untap"], ["Upkeep", "upkeep"], ["Draw", "draw"], ["Main 1", "precombat_main"], ["Combat", "begin_combat"],
 	["Attack", "declare_attackers"], ["Block", "declare_blockers"], ["Damage", "combat_damage"], ["Main 2", "postcombat_main"], ["End", "end"],
 ]
 const PHASE_OF := {"first_strike_damage": "combat_damage", "end_combat": "combat_damage", "cleanup": "end"}
-const MANA := ["W", "U", "B", "R", "G", "C"]
 ## From this many choices on, there is a box to search in.
 const MANY := 12
 ## How many lines of the log are always there to read.
@@ -30,159 +34,53 @@ const LAST_LINES := 3
 var faces: CardFaces
 var colors: Array[Color] = []
 
-var _root := Control.new()
-var _phases := VBoxContainer.new()
-var _turn: Label
-var _prompt := PanelContainer.new()
-var _question: Label
-var _buttons := HFlowContainer.new()
+var game_settings := {}
+## The player uses the keyboard or a gamepad now, not the mouse.
+var by_keys := false
+
 var _main: Button
-var _preview := Style.card_picture(Vector2(286, 400))
-var _preview_text: Label
-var _preview_box := VBoxContainer.new()
-var _preview_key := ""
-var _log := RichTextLabel.new()
-var _log_box := PanelContainer.new()
 var _log_lines := 0
-var _last_lines := Label.new()
-var _showcase := VBoxContainer.new()
-var _showcase_card := Style.card_picture(Vector2(257, 360))
-var _showcase_text: Label
 var _showcase_shows := {}
 var _showcase_until := 0
 var _showcase_on := false
 var _preview_right := false
 var _nudge: Tween
 var _over := false
-var _summary: PanelContainer
+var _summary: Summary
 var _menu: PanelContainer
-var _tray: PanelContainer
+var _tray: CardList
 ## What the tray shows for the current question: title, cards, and which can be chosen.
 var _tray_shows: Array = []
-var _plates: Array[PanelContainer] = []
+var _plates: Array[NamePlate] = []
 var _shown_card := {}
+
+@onready var _root: Control = $Root
+@onready var _phases: VBoxContainer = %Steps
+@onready var _turn: Label = %TurnWords
+@onready var _prompt: PanelContainer = %Prompt
+@onready var _question: Label = %Question
+@onready var _buttons: HFlowContainer = %Buttons
+@onready var _preview_box: VBoxContainer = %Preview
+@onready var _preview: TextureRect = %PreviewCard
+@onready var _preview_text: Label = %PreviewText
+@onready var _last_lines: Label = %LastLines
+@onready var _showcase: VBoxContainer = %Showcase
+@onready var _showcase_card: TextureRect = %ShowcaseCard
+@onready var _showcase_text: Label = %ShowcaseText
+@onready var _log_box: PanelContainer = %LogBox
+@onready var _log: RichTextLabel = %Log
 
 
 func _ready() -> void:
-	_root.theme = Style.theme()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_root)
-
-	var turn := VBoxContainer.new()
-	turn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	turn.offset_bottom -= 78
-	turn.offset_top -= 78
-	turn.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	turn.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	turn.add_theme_constant_override("separation", 6)
-	_turn = Style.label("", 18, Style.GOLD, true)
-	_turn.add_theme_constant_override("outline_size", 6)
-	_turn.add_theme_constant_override("line_spacing", -2)
-	_turn.add_theme_color_override("font_outline_color", Style.NIGHT)
-	turn.add_child(_turn)
-	turn.add_child(_phases)
-	_phases.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_phases.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_phases.add_theme_constant_override("separation", 3)
-	for p: Array in PHASES:
-		var pill := Style.button(p[0], func() -> void: skip_to.emit(p[1]))
-		_make_small(pill)
-		pill.tooltip_text = "Go on to this step"
-		_phases.add_child(pill)
-	var next := Style.button("Next turn", func() -> void: skip_to.emit(""))
-	_make_small(next)
-	_phases.add_child(next)
-	_root.add_child(turn)
-
-	_prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
-	_prompt.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_prompt.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_prompt.custom_minimum_size.x = TableLayout.QUESTION - 22
-	var inside := VBoxContainer.new()
-	inside.add_theme_constant_override("separation", 10)
-	_question = Style.label("", 17)
-	_question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_question.custom_minimum_size.x = TableLayout.QUESTION - 52
-	inside.add_child(_question)
-	_buttons.alignment = FlowContainer.ALIGNMENT_END
-	_buttons.add_theme_constant_override("h_separation", 8)
-	_buttons.add_theme_constant_override("v_separation", 8)
-	inside.add_child(_buttons)
-	_prompt.add_child(inside)
-	_root.add_child(_prompt)
-
-	_preview_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview_box.add_child(_preview)
-	var text_panel := PanelContainer.new()
-	text_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview_text = Style.label("", 15)
-	_preview_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_preview_text.custom_minimum_size.x = 258
-	text_panel.add_child(_preview_text)
-	_preview_box.add_child(text_panel)
-	_put_preview(false)
-	_preview_box.hide()
-	_root.add_child(_preview_box)
-
-	# The last thing that happened, always. The whole log opens with its button.
-	_last_lines.position = Vector2(16, 12)
-	_last_lines.add_theme_font_size_override("font_size", 14)
-	_last_lines.add_theme_constant_override("outline_size", 5)
-	_last_lines.add_theme_color_override("font_outline_color", Color(Style.NIGHT, 0.9))
-	_last_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_last_lines)
-
-	# What an opponent does, large enough to read.
-	_showcase.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
-	_showcase.offset_top += 48
-	_showcase.offset_bottom += 48
-	_showcase.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_showcase.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_showcase.add_child(_showcase_card)
-	var caption := PanelContainer.new()
-	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_showcase_text = Style.label("", 16)
-	_showcase_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_showcase_text.custom_minimum_size.x = 229
-	_showcase_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caption.add_child(_showcase_text)
-	_showcase.add_child(caption)
-	_showcase.hide()
-	_root.add_child(_showcase)
-
-	var corner := VBoxContainer.new()
-	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
-	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	row.add_child(Style.button("Log", func() -> void: _log_box.visible = not _log_box.visible))
-	row.add_child(Style.button("Options", _open_options))
-	corner.add_child(row)
-	_log.bbcode_enabled = false
-	_log.scroll_following = true
-	_log.custom_minimum_size = Vector2(300, 260)
-	_log.add_theme_font_size_override("normal_font_size", 14)
-	_log.add_theme_color_override("default_color", Style.CREAM)
-	_log_box.add_child(_log)
-	_log_box.hide()
-	corner.add_child(_log_box)
-	_root.add_child(corner)
+	for i in PHASES.size():
+		(_phases.get_child(i) as Button).pressed.connect(func() -> void: skip_to.emit(PHASES[i][1]))
+	(_phases.get_child(-1) as Button).pressed.connect(func() -> void: skip_to.emit(""))
+	(%LogButton as Button).pressed.connect(func() -> void: _log_box.visible = not _log_box.visible)
+	(%OptionsButton as Button).pressed.connect(_open_options)
 	if faces:
 		faces.changed.connect(func(_key: String) -> void:
 			_refresh_preview()
 			_refresh_showcase())
-
-
-func _make_small(b: Button) -> void:
-	b.add_theme_font_size_override("font_size", 13)
-	b.custom_minimum_size.x = 88
-	for state: String in ["normal", "hover", "pressed", "disabled"]:
-		var box: StyleBoxFlat = _root.theme.get_stylebox(state, "Button").duplicate()
-		box.content_margin_top = 4
-		box.content_margin_bottom = 4
-		b.add_theme_stylebox_override(state, box)
 
 
 # ---- Following the game ----
@@ -208,7 +106,7 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 		_over = true
 		# After everyone saw the last blow.
 		get_tree().create_timer(1.8).timeout.connect(func() -> void:
-			if is_inside_tree() and not _summary:
+			if is_inside_tree() and not is_instance_valid(_summary):
 				show_summary(game))
 	if loose:
 		var usable := {}
@@ -295,51 +193,17 @@ func press_main() -> void:
 		_nudge.tween_property(_prompt, "modulate", Color.WHITE, 0.5)
 
 
-## Who won, and what everyone did.
 func show_summary(game: TableGame) -> void:
 	close_menu()
 	_close_tray()
-	if _summary:
+	if is_instance_valid(_summary):
 		_summary.queue_free()
-	_summary = _panel()
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	var title := Style.label(Wording.result(game), 40, Style.GOLD, true)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(title)
-	var turns: int = game.state.view.turn
-	var after := Style.label("after %d turns" % turns if turns != 1 else "after one turn", 16, Style.MINT)
-	after.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(after)
-	var table := GridContainer.new()
-	table.columns = 5
-	table.add_theme_constant_override("h_separation", 28)
-	table.add_theme_constant_override("v_separation", 8)
-	for head: String in ["", "Life", "Spells", "Damage taken", ""]:
-		table.add_child(Style.label(head, 14, Style.MINT))
-	for p: Dictionary in game.state.view.players:
-		var did := game.tally[p.id]
-		table.add_child(Style.label(game.state.names[p.id], 18, colors[p.id].lightened(0.4), true))
-		for number: int in [p.life, did.spells, did.damage]:
-			var words := Style.label(str(number), 17)
-			words.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			table.add_child(words)
-		table.add_child(Style.label(Wording.WHY_OUT.get(did.out, "") if p.lost else "", 14, Style.CREAM.darkened(0.2)))
-	column.add_child(table)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	row.add_theme_constant_override("separation", 8)
-	row.add_child(Style.button("Look at the table", func() -> void:
-		_summary.queue_free()
-		_summary = null))
-	row.add_child(Style.button("Back to the start", func() -> void: leave_wanted.emit()))
-	row.add_child(Style.button("Play again", func() -> void: again_wanted.emit(), true))
-	column.add_child(row)
-	_summary.add_child(column)
-	_summary.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_summary.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_summary.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_summary = SUMMARY.instantiate()
+	_summary.leave_wanted.connect(leave_wanted.emit)
+	_summary.again_wanted.connect(again_wanted.emit)
 	_root.add_child(_summary)
+	_summary.show_game(game, colors)
+	_enter(_summary)
 
 
 # ---- Names and life ----
@@ -347,53 +211,19 @@ func show_summary(game: TableGame) -> void:
 func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 	var view: Dictionary = game.state.view
 	while _plates.size() < view.players.size():
-		var plate := PanelContainer.new()
+		var plate: NamePlate = NAME_PLATE.instantiate()
 		var seat := _plates.size()
-		var line := VBoxContainer.new()
-		line.add_theme_constant_override("separation", 0)
-		var first := HBoxContainer.new()
-		first.add_child(Style.label(game.state.names[seat], 18, colors[seat].lightened(0.4), true))
-		var life := Style.label("", 23)
-		life.add_theme_font_override("font", Style.numbers())
-		first.add_child(life)
-		first.add_theme_constant_override("separation", 12)
-		line.add_child(first)
-		line.add_child(Style.label("", 13, Style.MINT))
-		plate.add_child(line)
-		plate.mouse_filter = Control.MOUSE_FILTER_STOP
-		plate.gui_input.connect(func(e: InputEvent) -> void:
-			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-				player_picked.emit(seat))
+		plate.picked.connect(func() -> void: player_picked.emit(seat))
 		_root.add_child(plate)
 		_root.move_child(plate, 0)
+		plate.belongs_to(game.state.names[seat], colors[seat])
 		_plates.append(plate)
 	for p: Dictionary in view.players:
-		var plate := _plates[p.id]
-		var marked := by_player.has(p.id) or game.defender() == {"player": p.id}
-		var edge := Style.GOLD if marked else colors[p.id] if view.active == p.id else colors[p.id].darkened(0.55)
-		var box := Style.box(Style.PANEL, 10, edge, 8)
-		box.set_border_width_all(3 if marked else 2)
-		plate.add_theme_stylebox_override("panel", box)
-		var line := plate.get_child(0)
-		(line.get_child(0).get_child(1) as Label).text = "out" if p.lost else "♥ %d" % p.life
-		var facts := PackedStringArray(["hand %d" % p.hand_size, "library %d" % p.library_size])
-		if p.poison:
-			facts.append("poison %d" % p.poison)
-		for kind: String in p.get("counters", {}):
-			if kind != "poison":
-				facts.append("%s %d" % [kind, p.counters[kind]])
 		var hardest := 0
 		for other: Dictionary in view.players:
 			for c: Dictionary in other.commanders:
 				hardest = maxi(hardest, c.damage[p.id])
-		if hardest:
-			facts.append("commander damage %d" % hardest)
-		var mana := ""
-		for i in mini(p.mana.size(), MANA.size()):
-			mana += MANA[i].repeat(p.mana[i])
-		if mana:
-			facts.append("mana " + mana)
-		(line.get_child(1) as Label).text = "   ".join(facts)
+		_plates[p.id].show_player(p, hardest, by_player.has(p.id) or game.defender() == {"player": p.id}, view.active == p.id)
 
 
 ## Puts every name above or beside its character, and one's own into the corner.
@@ -507,7 +337,7 @@ func _refresh_preview() -> void:
 ## A panel that hides what is behind it.
 func _panel() -> PanelContainer:
 	var out := PanelContainer.new()
-	out.add_theme_stylebox_override("panel", Style.box(Color(Style.PANEL, 0.98), 12, Style.COPPER.darkened(0.3), 14))
+	out.theme_type_variation = &"SolidPanel"
 	return out
 
 
@@ -540,10 +370,35 @@ func open_menu(game: TableGame, options: Array) -> void:
 		column.add_child(list)
 	_menu.add_child(column)
 	_root.add_child(_menu)
+	_enter(_menu)
 	await get_tree().process_frame
 	if _menu:
 		var at := _root.get_local_mouse_position() + Vector2(12, -_menu.size.y / 2)
 		_menu.position = at.clamp(Vector2(8, 8), (_root.size - _menu.size - Vector2(8, 8)).max(Vector2(8, 8)))
+
+
+## Without a mouse, the arrows go through what just opened.
+func _enter(panel: Control) -> void:
+	if by_keys:
+		Style.let_focus(panel).grab_focus()
+
+
+## Escape: closes what is open, or opens the options.
+func back() -> void:
+	if _menu:
+		close_menu()
+	elif is_instance_valid(_summary):
+		_summary.queue_free()
+		_summary = null
+	elif _tray:
+		_hide_tray()
+	else:
+		_open_options()
+
+
+## The buttons that a player without a mouse can go to besides cards.
+func buttons() -> Array:
+	return (_tray.usable_cards() if _tray else []) + _buttons.get_children().filter(func(b: Button) -> bool: return not b.is_queued_for_deletion())
 
 
 func close_menu() -> void:
@@ -557,50 +412,15 @@ func show_cards(title: String, cards: Array, usable: Dictionary, stays := false)
 	_close_tray()
 	if cards.is_empty():
 		return
-	_tray = _panel()
-	var column := VBoxContainer.new()
-	var head := HBoxContainer.new()
-	var words := Style.label(title, 18, Style.GOLD, true)
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(words)
-	head.add_child(Style.button("Hide" if stays else "Close", _hide_tray))
-	column.add_child(head)
-	var scroll := ScrollContainer.new()
-	var grid := HFlowContainer.new()
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var width := minf(_root.size.x * 0.6, cards.size() * 158.0 + 12)
-	scroll.custom_minimum_size = Vector2(maxf(width, 320), 216 if cards.size() * 158 < _root.size.x * 0.6 else 440)
-	scroll.add_child(grid)
-	column.add_child(scroll)
-	for c: Dictionary in cards:
-		var can: bool = usable.has(c.id)
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(150, 210)
-		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_stylebox_override("normal", Style.box(Color("0e181e"), 8, Style.GOLD if can else Color("2f4a54"), 5))
-		var face := Style.card_picture(Vector2.ZERO)
-		face.texture = faces.picture(c)
-		face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
-		b.add_child(face)
-		var key := CardFaces.key_of(c)
-		var update := func(changed: String) -> void:
-			if changed == key and is_instance_valid(face):
-				face.texture = faces.picture(c)
-		faces.changed.connect(update)
-		face.tree_exiting.connect(func() -> void: faces.changed.disconnect(update))
-		b.mouse_entered.connect(func() -> void: preview(c))
-		b.mouse_exited.connect(func() -> void: preview({}))
-		if can:
-			b.pressed.connect(func() -> void:
-				if not stays:
-					_close_tray()
-				card_picked.emit(c.id))
-		grid.add_child(b)
-	_tray.add_child(column)
-	_tray.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_tray.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_tray.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_tray = CARD_LIST.instantiate()
+	_tray.close_wanted.connect(_hide_tray)
+	_tray.pointed_at.connect(func(card: Dictionary) -> void: preview(card))
+	_tray.picked.connect(func(id: int) -> void:
+		if not stays:
+			_close_tray()
+		card_picked.emit(id))
 	_root.add_child(_tray)
+	_tray.show_cards(title, cards, usable, faces, stays, _root.size.x)
 
 
 ## Out of the way, until there is another question.
@@ -617,31 +437,22 @@ func _close_tray() -> void:
 	_tray_shows = []
 
 
-# ---- Options ----
-
-var game_settings := {}
-
+# ---- Options and messages ----
 
 func _open_options() -> void:
 	close_menu()
 	_log_box.hide()
-	_menu = _panel()
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	var list := OptionList.new(game_settings)
-	list.changed.connect(func() -> void: settings_changed.emit())
-	column.add_child(list)
-	column.add_child(Style.label("Right mouse button: turn the view. Wheel: closer.\nMiddle button or W A S D: move.\n1: my seat, 2: from above, 3 to 5: the others.\nSpace: the main button. Arrows and Enter: choose a card.", 13, Style.CREAM))
-	column.add_child(Style.button("Save this game", func() -> void: save_wanted.emit()))
-	if not _over:
-		column.add_child(Style.careful_button("Give up this game", "Really give up?", func() -> void:
-			close_menu()
-			concede_wanted.emit()))
-	column.add_child(Style.button("Leave the game", func() -> void: leave_wanted.emit()))
-	_menu.add_child(column)
-	_root.add_child(_menu)
-	_menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
-	_menu.position.y = 60
+	var menu: GameMenu = GAME_MENU.instantiate()
+	_menu = menu
+	menu.settings_changed.connect(settings_changed.emit)
+	menu.save_wanted.connect(save_wanted.emit)
+	menu.leave_wanted.connect(leave_wanted.emit)
+	menu.concede_wanted.connect(func() -> void:
+		close_menu()
+		concede_wanted.emit())
+	_root.add_child(menu)
+	menu.open(game_settings, _over)
+	_enter(menu)
 
 
 ## Big words over the table that fade by themselves.
