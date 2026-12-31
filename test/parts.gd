@@ -385,7 +385,9 @@ func _test_cut_off() -> void:
 	_check(not first._was_cut_off and first._settings.quality == "low", "the first start has light graphics")
 	first._settings.quality = "high"
 	first._write_settings()
+	first.remember = false
 	first._exit_tree()
+	_check(not FileAccess.file_exists(FILES[1]), "the mark goes away, also if nothing is remembered any more")
 	first.free()
 	var second: Node = start.call()
 	_check(not second._was_cut_off and second._settings.quality == "high", "graphics that were chosen stay after a normal end")

@@ -11,8 +11,9 @@ const STEPS: Array[String] = [
 	"first_strike_damage", "combat_damage", "end_combat", "postcombat_main", "end", "cleanup",
 ]
 
-## For how long to go on without a picture, in milliseconds.
-const LONGEST := 8
+## For how long to go on without a picture, in milliseconds. The table is drawn anew after every step of the rules, so
+## with more of them the picture would come late.
+const LONGEST := 2
 
 ## The RulesEngine of the extension, with a game that was started.
 var engine: RefCounted
