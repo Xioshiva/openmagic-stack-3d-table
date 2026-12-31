@@ -1,0 +1,46 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view/game_menu.gd" id="1"]
+
+[node name="GameMenu" type="PanelContainer"]
+script = ExtResource("1")
+theme_type_variation = &"SolidPanel"
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -12.0
+offset_top = 60.0
+offset_right = -12.0
+offset_bottom = 60.0
+grow_horizontal = 0
+
+[node name="Lines" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Options" type="VBoxContainer" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Keys" type="Label" parent="Lines"]
+layout_mode = 2
+theme_type_variation = &"Quiet"
+text = "Right mouse button: turn the view. Wheel: closer.\nMiddle button or W A S D: move.\n1: my seat, 2: from above, 3 to 5: the others.\nSpace: the main button. Arrows and Enter: choose a card."
+
+[node name="Save" type="Button" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Save this game"
+
+[node name="GiveUp" type="Button" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Give up this game"
+
+[node name="Leave" type="Button" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Leave the game"

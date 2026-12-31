@@ -28,6 +28,8 @@ func _run() -> void:
 	_test_choices()
 	_test_signs()
 	_test_saves()
+	_test_keys()
+	await _test_screens()
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
 
@@ -174,3 +176,63 @@ func _test_saves() -> void:
 	for file in DirAccess.get_files_at(Saves.folder):
 		DirAccess.remove_absolute(Saves.folder.path_join(file))
 	DirAccess.remove_absolute(Saves.folder)
+
+
+# ---- The screens ----
+
+func _test_keys() -> void:
+	for one: Array in [["table_next", KEY_RIGHT], ["table_previous", KEY_LEFT], ["table_use", KEY_ENTER], ["table_main", KEY_SPACE], ["table_back", KEY_ESCAPE], ["view_home", KEY_1], ["view_above", KEY_2], ["full_screen", KEY_F11]]:
+		var e := InputEventKey.new()
+		e.physical_keycode = one[1]
+		e.pressed = true
+		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
+
+
+const OPTIONS := {"stops": "useful", "auto_pay": true, "delay": 0.5, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "fine": true, "quality": "high", "facing": true, "calm": true, "full": false}
+
+
+## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.
+func _test_screens() -> void:
+	Style.theme()
+	for size: Vector2i in [Vector2i(1600, 900), Vector2i(2150, 900), Vector2i(1600, 1200), Vector2i(1600, 1780)]:
+		var screen := SubViewport.new()
+		screen.size = size
+		root.add_child(screen)
+		var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
+		start.engine = ClassDB.instantiate("RulesEngine")
+		start.look = Look.new()
+		start.looks = [start.look]
+		start.options = OPTIONS.duplicate()
+		screen.add_child(start)
+		start._show_options()
+		await _look_inside(start, size)
+		_check(screen.gui_get_focus_owner() != null, "a gamepad finds something on the start screen")
+		start.free()
+		var hud: Hud = load("res://view/hud.tscn").instantiate()
+		hud.game_settings = OPTIONS.duplicate()
+		hud.by_keys = true
+		screen.add_child(hud)
+		hud.back()
+		await _look_inside(hud, size)
+		_check(screen.gui_get_focus_owner() != null, "a gamepad finds something in the menu of the game")
+		var question: Control = hud.get_node("Root/Prompt")
+		_check(is_equal_approx(size.x - question.position.x, TableLayout.QUESTION - 6), "TableLayout knows how wide the question is")
+		_check(hud._phases.get_child_count() == Hud.PHASES.size() + 1, "every step of a turn has its button")
+		screen.free()
+
+
+func _look_inside(what: Node, size: Vector2i) -> void:
+	for i in 3:
+		await process_frame
+	for one: Control in what.find_children("*", "Control", true, false):
+		var place := one.get_global_rect()
+		if one.is_visible_in_tree() and one.size and not _scrolls(one):
+			_check(Rect2(Vector2.ZERO, size).grow(0.5).encloses(place), "%s is on a screen of %s: %s" % [what.get_path_to(one), size, place])
+
+
+static func _scrolls(one: Node) -> bool:
+	while one:
+		one = one.get_parent()
+		if one is ScrollContainer:
+			return true
+	return false

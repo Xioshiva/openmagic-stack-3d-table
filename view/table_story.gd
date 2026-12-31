@@ -1,0 +1,203 @@
+class_name TableStory
+extends Node
+## Tells what happens at the table, with sounds, blows, sparks, faces and words. The TableView has put
+## all cards where they belong before that.
+
+var view: TableView
+
+var _over := false
+var _look_time := 0.0
+
+
+func _init(for_view: TableView) -> void:
+	view = for_view
+
+
+## Tells what these events did.
+func tell(events: Array) -> void:
+	_show_large(events)
+	var blows := 0
+	var later := {}  # seat: when the last blow hits it
+	var last_hit := []
+	for e: Dictionary in events:
+		var about: Dictionary = e.event
+		match about.type:
+			"turn_began":
+				if about.player == view.game.seat and not view.game.is_bot(view.game.seat):
+					view.hud.announce("Your turn")
+					view.sounds.play("turn")
+			"spell_cast", "land_played", "ability_activated":
+				view.people[about.player].reach()
+				if about.type != "land_played":
+					var spells: Array = view.game.state.view.stack.filter(func(i: Dictionary) -> bool: return i.id == about.get("spell", about.get("item")))
+					view.sounds.cast(view.as_card(spells[0]).now.colors if spells else [], view.life_point(about.player))
+			"attackers_declared":
+				if about.attackers:
+					view.sounds.play("slide", Vector3(0, Look.TABLE_HEIGHT, 0), 4, 0.8)
+			"tapped", "untapped":
+				if view.cards.has(about.object):
+					view.cards[about.object].bump()
+					view.sounds.play("tap", view.cards[about.object].global_position)
+			"drew":
+				view.sounds.play("slide", view.pile_place(about.player, "library").origin)
+			"shuffled":
+				view.sounds.play("shuffle", view.pile_place(about.player, "library").origin)
+			"destroyed", "sacrificed", "countered":
+				var card := view.card_of(about.get("object", about.get("item")))
+				if card:
+					_later(0.3 if blows else 0.0, _show_end.bind(card.global_position, _color_of(card.data)))
+			"damage":
+				var wait := _strike(about, blows)
+				blows += 1
+				if about.to.has("player"):
+					later[about.to.player] = wait
+					view.people[about.to.player].feel("surprised" if about.amount >= 5 else "angry", 2.2)
+					var by: Variant = view.find(about.source)
+					if by != null and by.now.controller != about.to.player:
+						view.people[by.now.controller].feel("happy", 2.2)
+					last_hit = [about.to.player, about.amount]
+			"life_lost":
+				# Damage says so itself.
+				if last_hit != [about.player, about.amount]:
+					view.people[about.player].feel("sad", 1.6)
+					view.sounds.play("hit", view.life_point(about.player), -9, 0.8)
+					view.effects.number("-%d" % about.amount, Color("d98cff"), view.life_point(about.player))
+				last_hit = []
+			"discarded":
+				view.effects.number("discards", Color("d8c9ae"), view.hand_point(about.player), 0.5)
+			"counters_added":
+				if view.cards.has(about.object):
+					view.effects.number(about.kind if about.count == 1 else "%d × %s" % [about.count, about.kind], Color("9df0a8"), view.cards[about.object].global_position, 0.55)
+			"dice_rolled":
+				view.sounds.play("dice")
+				view.effects.number("rolls %d" % about.result, Color("ffe2a0"), view.life_point(about.player), 0.8)
+			"coin_flipped":
+				view.effects.number("wins the flip" if about.won else "loses the flip", Color("ffe2a0"), view.life_point(about.player), 0.6)
+			"player_lost":
+				if about.player != view.game.seat and view.game.state.view.result == null:
+					view.hud.announce("%s is out" % view.game.state.names[about.player])
+				view.people[about.player].feel("sad", 1000)
+			"life_gained":
+				view.people[about.player].feel("relaxed", 2.0)
+				view.sounds.play("heal", view.life_point(about.player))
+				view.effects.number("+%d" % about.amount, Color("9df0a8"), view.life_point(about.player))
+				view.effects.sparks(view.life_point(about.player), Color("7fe59a"), 14, 0.4)
+	for p: Dictionary in view.game.state.view.players:
+		if later.has(p.id):
+			_later(later[p.id], view.show_life.bind(p.id))
+		else:
+			view.show_life(p.id)
+	var result: Variant = view.game.state.view.result
+	if result != null and not _over:
+		_over = true
+		_end(result.won if result is Dictionary else -1)
+
+
+## Does it a moment later, unless this view is gone by then.
+func _later(seconds: float, what: Callable) -> void:
+	if seconds <= 0:
+		what.call()
+	else:
+		create_tween().tween_callback(what).set_delay(seconds)
+
+
+## Damage: a creature that fights strikes, everything else hits from where it is. Returns when it hits.
+func _strike(about: Dictionary, before: int) -> float:
+	var target := view.card_of(about.to.object) if about.to.has("object") else null
+	if not target and not about.to.has("player"):
+		return 0.0
+	var at := target.global_position if target else view.life_point(about.to.player)
+	var by := view.card_of(about.source)
+	var wait := minf(before * 0.09, 0.6)
+	if by and about.combat and view.effects.strong and not by.is_queued_for_deletion():
+		wait = by.strike(at, wait)
+	_later(wait, _hit.bind(at, about.amount, target, about.to.has("player")))
+	return wait
+
+
+func _hit(at: Vector3, amount: int, target: Card3D, is_player: bool) -> void:
+	var heavy := is_player and amount >= 5
+	view.sounds.play("big_hit" if heavy else "hit", at, 0.0 if is_player else -5.0)
+	view.effects.number("-%d" % amount, Color("ff7a5c"), at, 1.35 if heavy else 1.0)
+	view.effects.sparks(at, Color("ff9a4d"), mini(10 + amount * 4, 44), 0.5 + minf(amount, 10) * 0.05)
+	if is_instance_valid(target):
+		target.bump()
+	if is_player and view.effects.strong:
+		view.rig.shake(minf(0.12 + amount * 0.06, 0.75))
+
+
+func _show_end(at: Vector3, color: Color) -> void:
+	view.sounds.play("destroy", at)
+	view.effects.sparks(at, color, 26, 0.45, 0.014)
+
+
+static func _color_of(card: Dictionary) -> Color:
+	const COLORS := {"W": "fff1c9", "U": "5fb4ff", "B": "a78bd0", "R": "ff7a45", "G": "7fd46b"}
+	var colors: Array = card.now.colors if card else []
+	return Color(COLORS.get(colors[0], "d8c9ae")) if colors else Color("d8c9ae")
+
+
+func _end(winner: int) -> void:
+	for seat in view.people.size():
+		view.people[seat].feel("happy" if seat == winner else "sad", 1000)
+	if winner >= 0:
+		var color: Color = view.color_of(winner)
+		for i in 5:
+			_later(0.3 + i * 0.35, func() -> void:
+				var at := view.people[winner].global_position.lerp(Vector3.ZERO, 0.3) + Vector3(randf_range(-0.4, 0.4), 1.0 + randf() * 0.4, randf_range(-0.2, 0.2))
+				view.effects.sparks(at, [color, Color("ffd76b"), Color("fff4d0")][i % 3], 46, 0.95, 0.018))
+	if not view.game.is_bot(view.game.seat):
+		view.sounds.play("win" if winner == view.game.seat else "lose")
+
+
+# ---- What the others do ----
+
+## Shows spells and abilities of the others large, and gives time to read them.
+func _show_large(events: Array) -> void:
+	for e: Dictionary in events:
+		var about: Dictionary = e.event
+		if about.type not in ["spell_cast", "ability_activated", "ability_triggered", "stack_copied"] or about.player == view.game.seat:
+			continue
+		var number: int = about.get("spell", about.get("item", -1))
+		var items: Array = view.game.state.view.stack.filter(func(i: Dictionary) -> bool: return i.id == number)
+		var item: Dictionary = items[0] if items else {}
+		var source: Variant = view.find(about.get("source", -1))
+		if item.is_empty() and source == null:
+			continue
+		var card: Dictionary = view.as_card(item) if item else source
+		var words := view.game.with_names(e.text) if e.text else "%s: %s" % [view.game.state.names[about.player], card.now.name]
+		var at := PackedStringArray((about.get("targets", []) as Array).map(_name_of))
+		if at and not "target" in words:
+			words += "\nat " + ", ".join(at)
+		var spell: bool = about.type == "spell_cast"
+		view.hud.showcase(card, words, 1.9 if spell else 1.3)
+		view.game.hold = maxf(view.game.hold, 2.4 if spell else 1.4)
+
+
+func _name_of(target: Dictionary) -> String:
+	if target.has("player"):
+		return "you" if target.player == view.game.seat else view.game.state.names[target.player]
+	var card: Variant = view.find(target.object)
+	return card.now.name if card != null and card.now.name else "a card"
+
+
+# ---- Where the characters look ----
+
+func _process(delta: float) -> void:
+	_look_time -= delta
+	if _look_time > 0:
+		return
+	_look_time = randf_range(0.8, 2.6)
+	var state: Dictionary = view.game.state.view
+	var thinking: int = state.waiting_for if state.waiting_for != null else state.active
+	for seat in view.people.size():
+		var table := Vector3(randf_range(-0.3, 0.3), Look.TABLE_HEIGHT, randf_range(-0.3, 0.3))
+		if seat == thinking:
+			# Whoever decides looks at their own cards or the table.
+			view.people[seat].looking_at = view.people[seat].held_cards().origin if randf() < 0.45 else table
+		elif randf() < 0.55:
+			view.people[seat].looking_at = view.rig.camera.global_position if thinking == view.game.seat else view.people[thinking].top() - Vector3(0, 0.3, 0)
+		else:
+			view.people[seat].looking_at = table
+	for one in view.watchers:
+		one.looking_at = view.people[thinking].top() - Vector3(0, 0.3, 0) if randf() < 0.4 else Vector3(randf_range(-0.4, 0.4), Look.TABLE_HEIGHT, randf_range(-0.4, 0.4))

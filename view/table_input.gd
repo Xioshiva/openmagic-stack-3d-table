@@ -19,6 +19,8 @@ var at := Vector2(-1, -1)
 var _pressed: Card3D
 var _press_at := Vector2.ZERO
 var _by_keys := false
+## A button that the keyboard went to, instead of a card.
+var _button: Button
 var _shown: Variant = null
 ## What a spell was dropped on: it becomes its target, if that is allowed.
 var _dropped_on := {}
@@ -41,7 +43,8 @@ func _process(_delta: float) -> void:
 		aiming = null
 	if _by_keys:
 		if not _is_there(hovered):
-			_by_keys = false
+			hovered = null
+			_by_keys = _is_there(_button)
 	elif dragged:
 		hovered = dragged
 	else:
@@ -109,7 +112,11 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		at = event.position
 	if event is InputEventMouseMotion:
+		_leave_button()
 		_by_keys = false
+		view.hud.by_keys = false
+	elif event is InputEventKey or event is InputEventJoypadButton:
+		view.hud.by_keys = true
 
 
 func _notification(what: int) -> void:
@@ -142,13 +149,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			view.hud.press_main()
 	elif event.is_action_pressed("table_back"):
-		view.hud.close_menu()
+		view.hud.back()
 	elif event.is_action_pressed("table_next"):
 		_step(1)
 	elif event.is_action_pressed("table_previous"):
 		_step(-1)
 	elif event.is_action_pressed("table_use"):
-		if _by_keys and _is_there(hovered):
+		if _by_keys and _is_there(_button):
+			_button.pressed.emit()
+		elif _by_keys and _is_there(hovered):
 			_click(hovered)
 		else:
 			view.hud.press_main()
@@ -204,11 +213,22 @@ func _aim_again() -> void:
 		_dropped_on = {}
 
 
-## Goes on to the next card that can be used, for playing without a mouse.
+## Goes on to the next card or button that can be used, for playing without a mouse.
 func _step(by: int) -> void:
-	var cards := view.usable_cards()
-	if cards.is_empty():
+	var all := view.usable_cards() + view.hud.buttons()
+	if all.is_empty():
 		return
-	var now := cards.find(hovered) if _by_keys else -1 if by > 0 else 0
-	hovered = cards[posmod(now + by, cards.size())]
+	var now := all.find(_button if _is_there(_button) else hovered) if _by_keys else -1 if by > 0 else 0
+	var next: Node = all[posmod(now + by, all.size())]
+	_leave_button()
 	_by_keys = true
+	hovered = next as Card3D
+	_button = next as Button
+	if _button:
+		_button.modulate = Color(1.5, 1.35, 1.0)
+
+
+func _leave_button() -> void:
+	if _is_there(_button):
+		_button.modulate = Color.WHITE
+	_button = null

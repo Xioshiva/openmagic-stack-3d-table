@@ -1,0 +1,88 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view/summary.gd" id="1"]
+
+[node name="Summary" type="PanelContainer"]
+script = ExtResource("1")
+theme_type_variation = &"SolidPanel"
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Lines" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Result" type="Label" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Title"
+theme_override_font_sizes/font_size = 40
+text = "Ann wins."
+horizontal_alignment = 1
+
+[node name="Turns" type="Label" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+theme_override_font_sizes/font_size = 16
+text = "after 9 turns"
+horizontal_alignment = 1
+
+[node name="Table" type="GridContainer" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 28
+theme_override_constants/v_separation = 8
+columns = 5
+
+[node name="Who" type="Label" parent="Lines/Table"]
+layout_mode = 2
+theme_type_variation = &"Small"
+
+[node name="Life" type="Label" parent="Lines/Table"]
+layout_mode = 2
+theme_type_variation = &"Small"
+text = "Life"
+
+[node name="Spells" type="Label" parent="Lines/Table"]
+layout_mode = 2
+theme_type_variation = &"Small"
+text = "Spells"
+
+[node name="Damage" type="Label" parent="Lines/Table"]
+layout_mode = 2
+theme_type_variation = &"Small"
+text = "Damage taken"
+
+[node name="Why" type="Label" parent="Lines/Table"]
+layout_mode = 2
+theme_type_variation = &"Small"
+
+[node name="Row" type="HBoxContainer" parent="Lines"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="Look" type="Button" parent="Lines/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Look at the table"
+
+[node name="Leave" type="Button" parent="Lines/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Back to the start"
+
+[node name="Again" type="Button" parent="Lines/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Play again"
+theme_type_variation = &"MainButton"

@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view/card_list.gd" id="1"]
+
+[node name="CardList" type="PanelContainer"]
+script = ExtResource("1")
+theme_type_variation = &"SolidPanel"
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Lines" type="VBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Head" type="HBoxContainer" parent="Lines"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Caption"
+text = "Cards"
+
+[node name="Close" type="Button" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Close"
+
+[node name="Scroll" type="ScrollContainer" parent="Lines"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 216)
+layout_mode = 2
+
+[node name="Cards" type="HFlowContainer" parent="Lines/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
