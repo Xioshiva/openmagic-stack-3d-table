@@ -17,6 +17,22 @@ godot --path table3d
 
 Or open the folder `table3d` in the Godot editor and press F5.
 
+## As a program of its own
+
+```sh
+godot --headless --path table3d --export-release "Windows" ../CardTable.exe   # or "Linux"
+```
+
+This needs Godot's export templates (in the editor: Editor, Manage Export Templates) and the engine built for that
+system. The result starts without Godot or Rust. It has the plain look, because the folders in `looks/` stay out of
+it; a player can put looks into a folder `looks` beside the program. `CardTable -- --check` lets bots play one quick
+game and says whether everything is there.
+
+GitHub makes the program for Windows and Linux with every pull request that touches the table, and lets it check itself.
+It keeps the files only if somebody starts "3D table as a program" by hand under Actions and ticks "keep". Whoever
+passes the program on also has to pass on `LICENSE`, `NOTICE.md` and the licences of the libraries
+inside, which `tools/licences.py` collects.
+
 ## Playing
 
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
