@@ -269,6 +269,15 @@ func _rest(side: float, holds: bool) -> Hand:
 			out.out = Vector3(0, -1, -0.12)
 			out.elbow = Vector3(side, -0.6, -0.2)
 			out.curl = 0.15
+		_ when top(0.125, 0.1) > Look.TABLE_HEIGHT + 0.03:
+			# Legs fit under the table, so this is a belly that hides them: the hands lie on it.
+			var low := waist - 0.035
+			out.at = Vector3(side * 0.1, low, front(0.1, low) + 0.026)
+			out.along = Vector3(-side, -0.3, 0.3)
+			out.out = Vector3(-side * 0.2, -0.15, -1)
+			out.elbow = Vector3(side, -0.6, -0.15)
+			out.curl = 0.3
+			out.chest = 0.4
 		_:
 			var x := 0.125
 			out.at = Vector3(side * x, maxf(top(x, 0.1), 0.5) + 0.045, 0.1)

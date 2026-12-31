@@ -34,6 +34,7 @@ func _run() -> void:
 	_test_keys()
 	await _test_screens()
 	_test_idle()
+	_test_bodies()
 	await _test_seats()
 	await _test_opening()
 	print("failed" if _failed else "ok: %d checks" % _checks)
@@ -460,11 +461,15 @@ func _test_idle() -> void:
 		idle.step(1.0 / 60, temper, false, false, true, true)
 	_check(idle.lids < 0.1, "and opens them when something happens")
 	var seen := {}
-	for i in 60 * 400:
-		idle.step(1.0 / 60, temper, true, i > 60 * 200, true, false)
-		if idle.habit:
-			_check(idle.habit in (Idle.THINKING if i > 60 * 200 else Idle.ONE_HANDED), "cards leave only one hand free for %s" % idle.habit) if not seen.has(idle.habit) else null
-			seen[idle.habit] = true
+	# What they do is up to chance, so this takes as long as it needs, but not for ever.
+	for busy: bool in [false, true]:
+		for i in 60 * (200 if busy else 3000):
+			if not busy and seen.size() == Idle.ONE_HANDED.size():
+				break
+			idle.step(1.0 / 60, temper, true, busy, true, false)
+			if idle.habit:
+				_check(idle.habit in (Idle.THINKING if busy else Idle.ONE_HANDED), "cards leave only one hand free for %s" % idle.habit) if not seen.has(idle.habit) else null
+				seen[idle.habit] = true
 	_check(seen.size() == Idle.ONE_HANDED.size(), "players find something to do as well: %s" % [seen.keys()])
 	idle.step(1.0 / 60, temper, false, false, false, true)
 	_check(idle.habit == "", "whoever plays a card or feels something stops")
@@ -473,6 +478,16 @@ func _test_idle() -> void:
 		idle.likes.get_or_add(what, 0.0)
 	for i in 20:
 		_check(idle._pick(Idle.HABITS.keys().reduce(func(all: Dictionary, what: String) -> Dictionary: all[what] = 1.0; return all, {})) == "doze", "a look says what somebody likes to do")
+
+
+## Models with other names for their bones, and fur that never gets too much for the graphics card.
+func _test_bodies() -> void:
+	for pair: Array in [["LeftHand", "hand_L"], ["RightIndexProximal", "index1_R"], ["Head", "head"], ["ear_L", "ear_L"], ["LeftOver", "LeftOver"]]:
+		_check(SkeletonCharacter._short_name(pair[0]) == pair[1], "%s is called %s" % pair)
+	for level: String in Quality.LEVELS:
+		_check(Fur.how_many(level, false) <= 8, "fur has few layers with %s graphics" % level)
+		_check(Fur.how_many(level, true) <= Fur.how_many(level, false), "and not more of them far away")
+	_check(Fur.how_many("low", false) == 0, "low graphics have no fur")
 
 
 # ---- How a game begins ----

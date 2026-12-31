@@ -42,14 +42,43 @@ func character(index: int) -> TableCharacter:
 	var all: Array = _about.get("characters", [])
 	if all.is_empty():
 		return super(index)
-	var model := _model(all[index].file)
-	var out: TableCharacter = SkeletonCharacter.from_model(model, all[index].get("back", 0.0), all[index].get("hold", {})) if model else TableCharacter.pawn(Color(all[index].get("color", "#d9a85f")))
+	var about: Dictionary = all[index]
+	var model := _model(about.file)
+	var out: TableCharacter
+	if model:
+		_dress(model, about)
+		model.position.y += about.get("up", 0.0)
+		out = SkeletonCharacter.from_model(model, about.get("back", 0.0), about.get("hold", {}), _pose(about.get("pose", {})))
+		var seat := _model(about.seat) if about.has("seat") else null
+		if seat:
+			seat.position.z -= about.get("back", 0.0)
+			for mesh: MeshInstance3D in seat.find_children("*", "MeshInstance3D", true, false):
+				mesh.layers = 2
+			out.add_child(seat)
+	else:
+		out = TableCharacter.pawn(Color(about.get("color", "#d9a85f")))
 	out.temper.merge(all[index].get("temper", {}), true)
 	out.idle.likes = all[index].get("rest", {})
 	if out is SkeletonCharacter:
 		out.tucked = all[index].get("tucked", {})
 		_paint(model, all[index].get("paint", {}))
 	return out
+
+
+## Takes away what is not needed, and lets fur grow.
+func _dress(model: Node3D, about: Dictionary) -> void:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if about.get("without", []).any(func(what: String) -> bool: return String(mesh.name).match(what)):
+			mesh.free()
+	for fur: Dictionary in about.get("fur", []):
+		Fur.grow(model, fur.get("material", ""), fur.get("length", 0.02), _read_picture(fur.map) if fur.has("map") else null)
+
+
+## How somebody sits: from look.json itself, or from a file of its own.
+func _pose(from: Variant) -> Dictionary:
+	if from is String:
+		from = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join(from)))
+	return from if from is Dictionary else {}
 
 
 ## Gives materials of a model other colours, by their names.
@@ -168,7 +197,11 @@ func card_back() -> Texture2D:
 
 
 func _picture(key: String) -> Texture2D:
-	var image := Image.load_from_file(folder.path_join(_about[key]))
+	return _read_picture(_about[key])
+
+
+func _read_picture(file: String) -> Texture2D:
+	var image := Image.load_from_file(folder.path_join(file))
 	if not image:
 		return null
 	image.generate_mipmaps()
