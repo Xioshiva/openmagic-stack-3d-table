@@ -44,8 +44,9 @@ func front(card: Dictionary) -> StandardMaterial3D:
 	if not _materials.has(key):
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color("6f6858")
-		material.roughness = 0.6
-		material.metallic_specular = 0.25
+		# Hardly any shine, because the lamp over the table would lie on the card like a veil.
+		material.roughness = 0.7
+		material.metallic_specular = 0.08
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_materials[key] = material
 		_to_draw.append({"key": key, "card": card})
@@ -57,6 +58,23 @@ func front(card: Dictionary) -> StandardMaterial3D:
 			var known := printed if printed.get("name") == card.now.name else {"name": card.now.name, "colors": card.now.colors}
 			pictures.want(key, known, card.get("token", false))
 	return _materials[key]
+
+
+## Makes what lies outside of the round corners of a card invisible, for flat views. Before mipmaps!
+static func round_corners(image: Image) -> void:
+	if image.get_format() != Image.FORMAT_RGBA8:
+		image.convert(Image.FORMAT_RGBA8)
+	var end := image.get_size() - Vector2i.ONE
+	var radius := image.get_width() * 0.048
+	for y in ceili(radius):
+		for x in ceili(radius):
+			var shown := clampf(radius - Vector2(radius - x - 0.5, radius - y - 0.5).length() + 0.5, 0, 1)
+			if shown >= 1:
+				continue
+			for at: Vector2i in [Vector2i(x, y), Vector2i(end.x - x, y), Vector2i(x, end.y - y), end - Vector2i(x, y)]:
+				var color := image.get_pixelv(at)
+				color.a = minf(color.a, shown)
+				image.set_pixelv(at, color)
 
 
 ## The picture on the front for flat views, or null while it is not there yet.
@@ -73,7 +91,7 @@ func _paint(key: String, picture: Texture2D) -> void:
 	material.emission_texture = picture
 	material.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	material.emission = Color.WHITE
-	material.emission_energy_multiplier = 0.42
+	material.emission_energy_multiplier = 0.85
 	changed.emit(key)
 
 
@@ -92,6 +110,7 @@ func _draw_all() -> void:
 		var image := _viewport.get_texture().get_image()
 		# The picture may have been quicker.
 		if image and not _materials[next.key].albedo_texture:
+			round_corners(image)
 			image.generate_mipmaps()
 			_paint(next.key, ImageTexture.create_from_image(image))
 	_drawing = false

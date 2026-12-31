@@ -181,6 +181,7 @@ func _unpack(key: String, bytes: PackedByteArray) -> void:
 	_tasks.append(WorkerThreadPool.add_task(func() -> void:
 		var image := Image.new()
 		if image.load_jpg_from_buffer(bytes) == OK:
+			CardFaces.round_corners(image)
 			image.generate_mipmaps()
 			_show.call_deferred(key, image)))
 

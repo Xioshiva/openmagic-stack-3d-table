@@ -26,9 +26,25 @@ func _init(of: Dictionary) -> void:
 	for one: Array in [["sound", "Sounds of the game"], ["room", "Sounds of the room"], ["music", "Music"]]:
 		_slider(one[1], 1.0, values[one[0]], func(v: float) -> void: _set_to(one[0], v))
 	_box("effects", "Blows, sparks and a shaking view")
-	_box("fine", "Fine graphics, for a strong computer")
+	_quality()
 	_box("calm", "At most 60 pictures a second")
 	_box("full", "Full screen (F11)")
+
+
+func _quality() -> void:
+	var row := HBoxContainer.new()
+	var words := Style.label("Graphics", 14)
+	words.custom_minimum_size.x = 140
+	row.add_child(words)
+	var out := OptionButton.new()
+	out.focus_mode = Control.FOCUS_NONE
+	out.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for text: String in ["Low, for a weak computer", "Medium", "High"]:
+		out.add_item(text)
+	out.selected = Quality.LEVELS.find(values.quality)
+	out.item_selected.connect(func(i: int) -> void: _set_to("quality", Quality.LEVELS[i]))
+	row.add_child(out)
+	add_child(row)
 
 
 func _box(key: String, text: String) -> void:

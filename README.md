@@ -53,7 +53,8 @@ inside, which `tools/licences.py` collects.
   the project settings, under Input Map.
 - **Options** sets how often you are asked, whether mana is paid for you, whether everyone's cards face you,
   the pace, and the volume of the game, the room and the music. You can turn off blows, sparks and the
-  shaking view there, and the fine graphics if the picture is not smooth.
+  shaking view there. **Graphics** has three levels: Low draws the table smaller and leaves out soft light,
+  reflections and far details, for a weak computer.
 - The game is saved once a turn, and the start screen goes on with it. **Options** also saves a game under its
   own name. Saves are in `records` in the program's folder for user files, and hold everyone's hidden cards.
 
@@ -72,6 +73,9 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/table_layout.gd` | Where cards lie, and how big they are | Change the zones |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_view.gd` |
+| `view/card_drawer.gd` | Draws cards as text, with an own sign for each type | Change the drawing |
+| `view/quality.gd` | What Low, Medium and High mean | Change the levels, or hide things of your own with `Quality.only` |
+| `looks/model_loader.gd` | Reads glTF files while the program runs, with smaller pictures and simpler shapes for far away | Reuse it in any Godot project |
 | `view/` | Cards, camera, layout, buttons | Draw `TableGame.state` your own way |
 | `game/saves.gd` | Saved games on the disk | |
 | `game/table_game.gd` | Runs a game: messages, bots, when to ask the player | Reuse it; it knows nothing about the screen |

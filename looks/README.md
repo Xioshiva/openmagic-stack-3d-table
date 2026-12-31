@@ -11,29 +11,37 @@ called `.gdignore` into it, so that the Godot editor does not import the same fi
 {
   "name": "My den",
   "credit": "Who made it",
-  "room": "room.glb",
+  "room": ["room.glb", "more.glb"],
   "cloth": "cloth.png",
   "wood": "wood.png",
   "card_back": "back.png",
   "sounds": {"hit": "thump.ogg", "fire": "fireplace.ogg"},
   "dust": "#ffd9a8",
   "characters": [
-    {"id": "otter", "name": "Otter", "file": "otter.glb", "color": "#4fae9a"}
+    {"id": "otter", "name": "Otter", "file": "otter.glb", "color": "#4fae9a", "temper": {"pace": 1.1, "lively": 1.2, "tilt": 0.2}}
   ],
   "lights": [
     {"at": [0, 2.3, 0], "color": "#ffc280", "energy": 4, "range": 4.5, "spot": 42, "shadow": true},
-    {"at": [-1.9, 0.4, -1.8], "color": "#ff8030", "energy": 2, "range": 3, "flicker": true}
+    {"at": [-1.9, 0.4, -1.8], "color": "#ff8030", "energy": 2, "range": 3, "flicker": true},
+    {"at": [1.8, 1.6, -1], "color": "#ffa050", "energy": 0.4, "range": 2, "extra": true}
   ],
-  "environment": {"background": "#14101c", "ambient": "#a090c8", "ambient_energy": 0.4, "exposure": 1, "glow": 0.5}
+  "flames": ["fire"],
+  "materials": {"gold": {"metallic": 0.9, "roughness": 0.3}, "window": {"glow": 0.4}},
+  "environment": {"background": "#14101c", "ambient": "#a090c8", "ambient_energy": 0.4, "exposure": 1, "glow": 0.5, "saturation": 1.2, "contrast": 1, "white": 6}
 }
 ```
 
-Everything but `name` can be left out. Sizes are in metres. The middle of the table is at 0, 0, the top of the
+Everything but `name` can be left out. `room` is one file or a list. Sizes are in metres. The middle of the table is at 0, 0, the top of the
 cloth is 0.5 high and 2 × 2 wide, and the player sits at +Z.
 
 **Lights** shine everywhere, or with `spot` straight down in a cone of so many degrees, like a lamp over the table.
 A light with `flicker` is a fire: it also crackles and gives off embers, so put it where the flames are.
-`dust` is the colour of the specks that float in the light.
+`dust` is the colour of the specks that float in the light. A light with `extra` is left out with low graphics.
+In `environment`, `white` says how bright something must be to look white: a lower number makes the picture stronger.
+
+**Materials** of the room and the characters can be changed by their name in the file: `metallic`, `roughness` and
+`glow`. Those named in `flames` move like fire. The program also uses the sheen of cloth and fur and the varnish
+(`KHR_materials_sheen`, `KHR_materials_clearcoat`) as far as Godot can, and cuts out hair cleanly.
 
 **Sounds**: the program makes its own, and a file (`.ogg`, `.mp3` or `.wav`) can take the place of each:
 `slide`, `place`, `tap`, `shuffle`, `cast`, `hit`, `big_hit`, `heal`, `destroy`, `dice`, `click`, `turn`, `win`, `lose` and
@@ -43,9 +51,15 @@ A light with `flicker` is a fire: it also crackles and gives off embers, so put 
 **Characters** are glTF files (`.glb`, also `.vrm`), with their seat, already sitting. The origin is
 on the floor under them and they look along +Z. What a model has of this is used:
 
-- bones called `head`, `neck`, `chest`, `upper_arm_R`, `ear_L`, `ear_R`, `tail_1` and so on, to look around and move
-- face shapes called `blink`, `happy`, `sad`, `angry`, `surprised` and `relaxed`
+- bones called `head`, `neck`, `chest`, `spine`, `tail_1` and so on, to look around, breathe and lean
+- `shoulder_R`, `upper_arm_R`, `lower_arm_R` and `hand_R`: this hand reaches for the table when a card is played
+- loose parts that swing after the head: `ear_L`, `ear_R`, `hat_1`, `hat_2`, `hood`, `flower`, `scarf_1`, `frill_L`, `frill_R`,
+  `sleeve_L`, `sleeve_R` and `sash_1`
+- face shapes called `blink`, `happy`, `sad`, `angry`, `surprised` and `relaxed`, `lookLeft`, `lookRight`, `lookUp` and
+  `lookDown` for the eyes, and `aa`, `oh` and `ee` for the mouth
 - a mesh with `CardFan` in its name, in the hand `hand_L`: the real hand of cards takes its place
+
+`temper` makes them different: `pace` is how quickly one moves, `lively` how much, and `tilt` how far the head leans.
 
 Git ignores folders in here, so your models are not published by accident. To
 share a look, publish it on its own, or add it with `git add --force` if its license allows that.
