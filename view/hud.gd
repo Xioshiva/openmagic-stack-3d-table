@@ -236,6 +236,9 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 ## Puts every name above or beside its character, and one's own into the corner.
 func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> void:
 	var screen := _root.size
+	var free := Rect2(8, 8, screen.x - 16, screen.y - 136)
+	# The buttons in the corner and the last lines of the log.
+	var taken: Array[Rect2] = [Rect2(screen.x - 150, 0, 150, 60), Rect2(0, 0, _last_lines.position.x + _last_lines.size.x + 8, _last_lines.position.y + _last_lines.size.y + 6)]
 	for seat in _plates.size():
 		var plate := _plates[seat]
 		if seat == own:
@@ -247,12 +250,31 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 		if at.y < 8 and absf(at.x + plate.size.x / 2 - screen.x / 2) < screen.x * 0.3:
 			# No room above: next to the head, so that the face stays free.
 			at = camera.unproject_position(top - Vector3(0, 0.22, 0) + camera.global_basis.x * 0.36)
-		at = at.clamp(Vector2(8, 8), screen - plate.size - Vector2(8, 120))
-		if at.x + plate.size.x > screen.x - 150:
-			at.y = maxf(at.y, 60)  # below the buttons in the corner
-		if at.x < _last_lines.position.x + _last_lines.size.x + 8:
-			at.y = maxf(at.y, _last_lines.position.y + _last_lines.size.y + 6)
-		plate.position = at
+		if not plate.visible:
+			continue
+		plate.position = free_place(Rect2(at, plate.size), taken, free)
+		taken.append(Rect2(plate.position, plate.size).grow(4))
+
+
+## The nearest place for `wanted` that covers nothing in `taken` and lies within `free`.
+static func free_place(wanted: Rect2, taken: Array[Rect2], free: Rect2) -> Vector2:
+	var within := func(at: Vector2) -> Vector2: return at.clamp(free.position, (free.end - wanted.size).max(free.position))
+	var start: Vector2 = within.call(wanted.position)
+	var columns: Array[float] = [start.x]
+	var rows: Array[float] = [start.y]
+	for one in taken:
+		columns.append_array([one.position.x - wanted.size.x, one.end.x])
+		rows.append_array([one.position.y - wanted.size.y, one.end.y])
+	var best := start
+	var least := INF
+	for x in columns:
+		for y in rows:
+			var at := Vector2(x, y)
+			var far := at.distance_squared_to(start)
+			if far < least and at.is_equal_approx(within.call(at)) and not taken.any(func(one: Rect2) -> bool: return one.intersects(Rect2(at, wanted.size))):
+				best = at
+				least = far
+	return best
 
 
 ## The seat whose name is at this point of the screen, or -1.
