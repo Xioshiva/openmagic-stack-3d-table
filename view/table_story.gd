@@ -28,31 +28,52 @@ func tell(events: Array) -> void:
 				if words and not view.game.is_bot(view.game.seat):
 					view.hud.announce(words)
 					view.sounds.play("turn")
+				else:
+					view.sounds.play("turn_other", view.life_point(about.player))
 			"spell_cast", "land_played", "ability_activated":
 				view.people[about.player].reach()
 				_watch_play(about)
 				if about.type != "land_played":
 					var spells: Array = view.game.state.view.stack.filter(func(i: Dictionary) -> bool: return i.id == about.get("spell", about.get("item")))
 					var card: Dictionary = view.as_card(spells[0]) if spells else {}
-					view.sounds.cast(card.now.colors if card else [], view.life_point(about.player))
+					if about.type == "spell_cast":
+						view.sounds.cast(card.now.colors if card else [], view.life_point(about.player))
+					else:
+						view.sounds.play("ability", _place_of(about.source, about.player))
 					if card and view.effects.strong:
 						get_tree().call_group("board", "stir", card.now.colors, 1.0 if about.type == "spell_cast" else 0.4)
+			"ability_triggered":
+				view.sounds.play("trigger", _place_of(about.source, about.player))
+			"stack_copied":
+				view.sounds.play("ability", view.life_point(about.player))
 			"attackers_declared":
 				if about.attackers:
 					eyes.notice(eyes.card(about.attackers[0]), 0.1, 0.9)
-					view.sounds.play("slide", Vector3(0, Look.TABLE_HEIGHT, 0), 4, 0.8)
+					view.sounds.play("attack", Vector3(0, Look.TABLE_HEIGHT, 0))
+			"blocked":
+				view.sounds.play("block", _place_of(about.blocker, view.game.seat))
 			"tapped", "untapped":
 				if view.cards.has(about.object):
 					view.cards[about.object].bump()
-					view.sounds.play("tap", view.cards[about.object].global_position)
+					view.sounds.play("tap" if about.type == "tapped" else "untap", view.cards[about.object].global_position)
 			"drew":
-				view.sounds.play("slide", view.pile_place(about.player, "library").origin)
+				view.sounds.play("draw", view.pile_place(about.player, "library").origin)
+			"milled":
+				view.sounds.play("discard", view.pile_place(about.player, "graveyard").origin)
+			"token_created":
+				view.sounds.play("token", _place_of(about.token, about.controller))
+			"transformed", "turned_face_up", "turned_face_down":
+				if view.cards.has(about.object):
+					view.sounds.play("flip", view.cards[about.object].global_position)
+			"moved":
+				if about.to == "exile" and about.from in ["battlefield", "stack", "graveyard"]:
+					view.sounds.play("exile", _place_of(about.old, about.owner))
 			"shuffled":
 				view.sounds.play("shuffle", view.pile_place(about.player, "library").origin)
 			"destroyed", "sacrificed", "countered":
 				var card := view.card_of(about.get("object", about.get("item")))
 				if card:
-					_later(0.3 if blows else 0.0, _show_end.bind(card.global_position, _color_of(card.data)))
+					_later(0.3 if blows else 0.0, _show_end.bind(card.global_position, _color_of(card.data), "counter" if about.type == "countered" else "destroy"))
 			"damage":
 				var wait := _strike(about, blows)
 				blows += 1
@@ -70,7 +91,7 @@ func tell(events: Array) -> void:
 				# Damage says so itself.
 				if last_hit != [about.player, about.amount]:
 					view.people[about.player].feel("sad", 1.6)
-					view.sounds.play("hit", view.life_point(about.player), -9, 0.8)
+					view.sounds.play("loss", view.life_point(about.player))
 					view.effects.number("-%d" % about.amount, Color("d98cff"), view.life_point(about.player))
 				last_hit = []
 			"did":
@@ -79,15 +100,20 @@ func tell(events: Array) -> void:
 					view.sounds.play("slide", at, 2, 0.6 if about.word == "phases out" else 1.4)
 					view.effects.sparks(at, Color("a9c4ff"), 18, 0.35)
 			"discarded":
+				view.sounds.play("discard", view.pile_place(about.player, "graveyard").origin)
 				view.effects.number("discards", Color("d8c9ae"), view.hand_point(about.player), 0.5)
+			"player_got_counters":
+				view.sounds.play("counters", view.life_point(about.player))
 			"counters_added":
 				if view.cards.has(about.object):
+					view.sounds.play("counters", view.cards[about.object].global_position)
 					view.effects.number(about.kind if about.count == 1 else "%d × %s" % [about.count, about.kind], Color("9df0a8"), view.cards[about.object].global_position, 0.55)
 			"dice_rolled":
 				view.sounds.play("dice")
 				eyes.notice(eyes.face(about.player), 0.09, 1.0, [about.player])
 				view.effects.number("rolls %d" % about.result, Color("ffe2a0"), view.life_point(about.player), 0.8)
 			"coin_flipped":
+				view.sounds.play("coin", view.life_point(about.player))
 				view.effects.number("wins the flip" if about.won else "loses the flip", Color("ffe2a0"), view.life_point(about.player), 0.6)
 			"player_lost":
 				if about.player != view.game.seat and view.game.state.view.result == null:
@@ -139,13 +165,13 @@ func _strike(about: Dictionary, before: int) -> float:
 	var wait := minf(before * 0.09, 0.6)
 	if by and about.combat and view.effects.strong and not by.is_queued_for_deletion():
 		wait = by.strike(at, wait)
-	_later(wait, _hit.bind(at, about.amount, target, about.to.has("player")))
+	_later(wait, _hit.bind(at, about.amount, target, about.to.has("player"), about.combat))
 	return wait
 
 
-func _hit(at: Vector3, amount: int, target: Card3D, is_player: bool) -> void:
+func _hit(at: Vector3, amount: int, target: Card3D, is_player: bool, in_combat: bool) -> void:
 	var heavy := is_player and amount >= 5
-	view.sounds.play("big_hit" if heavy else "hit", at, 0.0 if is_player else -5.0)
+	view.sounds.play("big_hit" if heavy else "hit" if in_combat else "burn", at, 0.0 if is_player else -3.0)
 	view.effects.number("-%d" % amount, Color("ff7a5c"), at, 1.35 if heavy else 1.0)
 	view.effects.sparks(at, Color("ff9a4d"), mini(10 + amount * 4, 44), 0.5 + minf(amount, 10) * 0.05)
 	if is_instance_valid(target):
@@ -154,9 +180,15 @@ func _hit(at: Vector3, amount: int, target: Card3D, is_player: bool) -> void:
 		view.rig.shake(minf(0.12 + amount * 0.06, 0.75))
 
 
-func _show_end(at: Vector3, color: Color) -> void:
-	view.sounds.play("destroy", at)
+func _show_end(at: Vector3, color: Color, sound: String) -> void:
+	view.sounds.play(sound, at)
 	view.effects.sparks(at, color, 26, 0.45, 0.014)
+
+
+## Where this card is, or else the fire of a player.
+func _place_of(id: Variant, seat: int) -> Vector3:
+	var card := view.card_of(id) if id != null else null
+	return card.global_position if card else view.life_point(seat)
 
 
 static func _color_of(card: Dictionary) -> Color:

@@ -1,6 +1,6 @@
 class_name Music
 extends Node
-## Quiet music that never repeats: a few plucked strings over a slow chord, made up while it plays.
+## Quiet music that never repeats: single notes over a slow chord, made up while it plays.
 
 ## How long one step of the rhythm takes, in seconds.
 const STEP := 0.4
@@ -17,7 +17,7 @@ const CHORDS := [
 ## Which chord can follow which.
 const NEXT := [[1, 2, 4], [2, 3, 0], [3, 5, 0], [0, 1, 2], [3, 0, 1], [1, 0, 4]]
 
-## {pluck, pad}: from SoundMaker. Silent until they are there.
+## {pluck, pad}, both at middle C. Silent until they are there.
 var sounds := {}
 
 var _player := AudioStreamPlayer.new()
@@ -27,6 +27,7 @@ var _chord := 0
 var _at := 2
 ## Some rounds have only the chord, so that it can breathe.
 var _busy := 0.6
+var _hushed: Tween
 
 
 func _init(bus: StringName) -> void:
@@ -39,6 +40,16 @@ func _init(bus: StringName) -> void:
 
 func _exit_tree() -> void:
 	_player.stop()
+
+
+## Steps back for so many seconds, because something else is to be heard.
+func hush(seconds: float) -> void:
+	if _hushed:
+		_hushed.kill()
+	_hushed = create_tween()
+	_hushed.tween_property(_player, "volume_db", -10.0, 0.12)
+	_hushed.tween_interval(seconds)
+	_hushed.tween_property(_player, "volume_db", 0.0, 1.5)
 
 
 func _process(delta: float) -> void:

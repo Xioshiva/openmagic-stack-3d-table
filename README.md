@@ -118,7 +118,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `looks/cloth.gd` | Velvet with a woven pattern and a border of gold thread | Change the shapes in its shader |
 | `packs/` | Cards and ready decks | Extend `CardPack3D` and add it to `all` |
 | `view/pictures.gd` | Looks up card pictures on Scryfall while you play | Leave it out for text cards |
-| `view/sound_maker.gd` | Makes every sound from noise and tones, so there are no sound files | Name your own files under `sounds` in your look, or change the recipes |
+| `sounds/` | Every sound as a file, made from free recordings | Put your own files there, name some under `sounds` in your look, or change the recipe, see [its README](sounds/README.md) |
+| `view/sounds.gd` | Plays them, lets many that come at once run after each other, and gives every button its click | Change `IN_LINE` and `HUSHED` |
 | `view/music.gd` | Makes up quiet music while it plays | Change the chords, or leave it out in `sounds.gd` |
 | `view/signs.gd` | Draws own signs for mana, as letters of a font | Change the shapes |
 | `view/portraits.gd` | Round pictures of the characters, from a picture of each face | Take them with `looks/take_portraits.gd`, see [the README of looks](looks/README.md) |

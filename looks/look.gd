@@ -73,7 +73,7 @@ func room() -> Node3D:
 	return out
 
 
-## Sounds that replace those of SoundMaker: {name: AudioStream}.
+## Sounds that replace those in `sounds`: {name: AudioStream}.
 func sounds() -> Dictionary:
 	return {}
 

@@ -39,6 +39,8 @@ func _run() -> void:
 	_test_saves()
 	_test_keys()
 	await _test_screens()
+	await _test_sounds()
+	await _test_told()
 	await _test_room_to_start()
 	_test_idle()
 	_test_bodies()
@@ -55,6 +57,166 @@ func _check(good: bool, what: String) -> void:
 	if not good:
 		_failed = true
 		printerr("FAILED: ", what)
+
+
+# ---- What is heard ----
+
+func _test_sounds() -> void:
+	var all := Sounds.files()
+	var played := {}
+	var called := RegEx.create_from_string("(?:sounds\\.play|\\bplay|sounded\\.emit)\\(\"([a-zA-Z_]*[a-zA-Z])\"")
+	for folder: String in ["res://", "res://view", "res://looks", "res://realms"]:
+		for file in DirAccess.get_files_at(folder):
+			if file.get_extension() == "gd":
+				var code := FileAccess.get_file_as_string(folder.path_join(file))
+				for name: String in all:
+					if "\"%s\"" % name in code.to_lower():
+						played[name] = true
+				for found in called.search_all(code):
+					var name := found.get_string(1).to_lower()
+					_check(all.has(name), "%s plays %s, and there is a file for it" % [file, name])
+	played.merge({"cast_w": true, "cast_u": true, "cast_b": true, "cast_r": true, "cast_g": true, "fire": true, "pluck": true, "pad": true})
+	for name: String in all:
+		_check(played.has(name), "the sound %s is played somewhere" % name)
+		for path: String in all[name]:
+			var one: AudioStream = load(path)
+			_check(one != null and one.get_length() > 0.01, "%s can be read" % path)
+			if one is AudioStreamWAV:
+				_check((one.loop_mode != AudioStreamWAV.LOOP_DISABLED) == (name == "fire"), "only the fire goes on and on: %s" % path)
+	for name: String in Sounds.TUNED + Sounds.IN_LINE.keys() + Sounds.HUSHED.keys():
+		_check(all.has(name), "there is a sound called %s" % name)
+
+	var sounds := Sounds.new()
+	root.add_child(sounds)
+	for i in 200:
+		if sounds._ours.size() == all.size():
+			break
+		await process_frame
+	_check(sounds._ours.size() == all.size(), "all sounds are read at the start")
+	var heard: Array[String] = []
+	sounds.began.connect(func(name: String) -> void: heard.append(name))
+	for i in 12:
+		sounds.play("untap", Vector3(i * 0.1, 0.8, 0))
+		sounds.play("cast_W", Vector3.ZERO)
+	_check(heard == ["untap", "cast_w"], "the first of many cards is heard at once, and a spell only once")
+	await create_timer(Sounds.IN_LINE.untap * (Sounds.LONGEST + 2) / 1000.0).timeout
+	_check(heard.count("untap") == Sounds.LONGEST and heard.count("cast_w") == 1, "the others follow, but not for long")
+	heard.clear()
+	sounds.play("no such sound")
+	_check(heard.is_empty(), "a sound that is not there does no harm")
+
+	sounds.play("big_hit")
+	await create_timer(0.25).timeout
+	_check(sounds._music._player.volume_db < -6, "the music steps back for a heavy blow")
+
+	var own := AudioStreamWAV.new()
+	sounds.use({"cast": own, "cast_R": sounds._ours.hit, "tap": own})
+	_check(sounds._stream("cast_g") == own and sounds._stream("cast_r") == sounds._ours.hit and sounds._stream("untap") == own, "a look brings its own sounds")
+	_check(sounds._stream("place") == sounds._ours.place, "and leaves the others alone")
+	sounds.use({})
+	_check(sounds._stream("cast_g") == sounds._ours.cast_g, "the next look does not get them")
+
+	heard.clear()
+	var button := Button.new()
+	var box := CheckBox.new()
+	root.add_child(button)
+	root.add_child(box)
+	button.pressed.emit()
+	box.button_pressed = true
+	box.pressed.emit()
+	button.mouse_entered.emit()
+	button.disabled = true
+	button.mouse_entered.emit()
+	_check(heard == ["click", "on", "hover"], "buttons sound like what they do: %s" % [heard])
+	button.free()
+	box.free()
+	heard.clear()
+	var slider := HSlider.new()
+	slider.value = 3
+	root.add_child(slider)
+	_check(heard.is_empty(), "a slider is silent until somebody moves it")
+	await create_timer(Sounds.APART / 1000.0 + 0.02).timeout
+	slider.value = 4
+	_check(heard == ["hover"], "then it ticks: %s" % [heard])
+	slider.free()
+
+	sounds.set_volumes({"sound": 0.0, "room": 0.5, "music": 1.0})
+	_check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Table")) and is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Room")), 0.25), "volumes go to their buses")
+	sounds.set_volumes({"sound": 1.0, "room": 1.0, "music": 1.0})
+	var places: Array[Vector3] = [Vector3.ZERO, Vector3.ONE]
+	sounds.burn(places)
+	_check(sounds._fires.size() == 2 and sounds._fires.all(func(one: AudioStreamPlayer3D) -> bool: return one.playing), "every fire crackles")
+	sounds.free()
+
+
+## Every kind of event has its own sound.
+func _test_told() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	main.remember = false
+	root.add_child(main)
+	while not main.start:
+		await process_frame
+	main.start.wish.opponents = 1
+	main._settings.delay = 0.0
+	main.start._begin()
+	for i in 600:
+		if main.view and main.game.my_turn_to_choose() and main._sounds._ours.size() == Sounds.files().size():
+			break
+		await process_frame
+	var view: TableView = main.view
+	var me: int = main.game.seat
+	var other := 1 - me
+	var card: int = view.cards.keys()[0]
+	var heard: Array[String] = []
+	main._sounds.began.connect(func(name: String) -> void: heard.append(name))
+	for one: Array in [
+		["turn", {"type": "turn_began", "player": me}],
+		["turn_other", {"type": "turn_began", "player": other}],
+		["cast", {"type": "spell_cast", "player": me, "spell": -1}],
+		["ability", {"type": "ability_activated", "player": me, "source": card, "item": -1}],
+		["ability", {"type": "stack_copied", "player": me, "item": -1, "of": -1}],
+		["trigger", {"type": "ability_triggered", "player": me, "source": card, "item": -1, "targets": []}],
+		["attack", {"type": "attackers_declared", "player": me, "attackers": [card]}],
+		["", {"type": "attackers_declared", "player": me, "attackers": []}],
+		["block", {"type": "blocked", "blocker": card, "attacker": card}],
+		["tap", {"type": "tapped", "object": card}],
+		["untap", {"type": "untapped", "object": card}],
+		["draw", {"type": "drew", "player": other, "card": -1}],
+		["discard", {"type": "milled", "player": me, "card": card}],
+		["discard", {"type": "discarded", "player": me, "card": card}],
+		["token", {"type": "token_created", "token": card, "card": 0, "controller": me}],
+		["flip", {"type": "transformed", "object": card, "card": 0}],
+		["flip", {"type": "turned_face_up", "object": card, "card": 0}],
+		["flip", {"type": "turned_face_down", "object": card}],
+		["exile", {"type": "moved", "old": card, "new": null, "card": 0, "owner": me, "from": "battlefield", "to": "exile"}],
+		["", {"type": "moved", "old": card, "new": null, "card": 0, "owner": me, "from": "library", "to": "hand"}],
+		["shuffle", {"type": "shuffled", "player": me}],
+		["destroy", {"type": "destroyed", "object": card}],
+		["destroy", {"type": "sacrificed", "player": me, "object": card}],
+		["counter", {"type": "countered", "item": card}],
+		["counters", {"type": "counters_added", "object": card, "kind": "+1/+1", "count": 1, "by": me}],
+		["counters", {"type": "player_got_counters", "player": me, "kind": "poison", "count": 1}],
+		["coin", {"type": "coin_flipped", "player": me, "won": true}],
+		["dice", {"type": "dice_rolled", "player": me, "sides": 20, "natural": 7, "result": 7}],
+		["heal", {"type": "life_gained", "player": me, "amount": 2}],
+		["loss", {"type": "life_lost", "player": me, "amount": 2}],
+		["hit", {"type": "damage", "source": -1, "to": {"player": other}, "amount": 2, "combat": true}],
+		["burn", {"type": "damage", "source": -1, "to": {"player": other}, "amount": 2, "combat": false}],
+		["big_hit", {"type": "damage", "source": -1, "to": {"player": other}, "amount": 6, "combat": true}],
+	]:
+		main._sounds._free.clear()
+		heard.clear()
+		view._story.tell([{"event": one[1], "text": ""}])
+		_check(heard == ([one[0]] if one[0] else []), "%s sounds like %s: %s" % [one[1].type, one[0], heard])
+	for winner: int in [me, other]:
+		main._sounds._free.clear()
+		heard.clear()
+		view._story._end(winner)
+		_check(heard == ["win" if winner == me else "lose"], "the end of the game is heard: %s" % [heard])
+	main.leave()
+	for i in 3:
+		await process_frame
+	main.free()
 
 
 # ---- Where cards lie ----

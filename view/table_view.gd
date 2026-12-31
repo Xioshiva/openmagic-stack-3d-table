@@ -99,7 +99,6 @@ func _ready() -> void:
 	hud.chosen.connect(_use)
 	hud.card_picked.connect(pick)
 	hud.pile_wanted.connect(_show_pile)
-	sounds.play("shuffle", _layout.pile(game.seat, "library").origin)
 	refresh([])
 
 
@@ -124,7 +123,8 @@ func deal() -> void:
 	_dealing = true
 	refresh([])
 	_dealing = false
-	sounds.play("shuffle", _layout.pile(game.seat, "library").origin)
+	for i in Sounds.LONGEST:
+		sounds.play("draw", _layout.pile(i % people.size(), "library").origin)
 
 
 ## The cards that somebody else holds.

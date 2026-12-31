@@ -25,6 +25,8 @@ var _by_keys := false
 ## A button that the keyboard went to, instead of a card.
 var _button: Button
 var _shown: Variant = null
+## The card that was under the mouse a moment ago.
+var _over := 0
 ## For how long nobody could see the life total of each seat.
 var _unseen: Array[float] = []
 ## What a spell was dropped on: it becomes its target, if that is allowed.
@@ -98,6 +100,11 @@ static func _is_there(card: Variant) -> bool:
 
 ## The big picture beside the table. Lists of cards show their own there.
 func _show_hovered() -> void:
+	var over := hovered.get_instance_id() if hovered else 0
+	if over != _over:
+		_over = over
+		if hovered and hovered.has_meta("hand") and not _by_keys and not dragged:
+			view.sounds.play("hover")
 	var now: Variant = hovered.data if hovered and hovered.data else null
 	if is_same(now, _shown):
 		return

@@ -93,8 +93,9 @@ func _check_itself() -> void:
 	start._begin()
 	while game and not game.is_over() and not game.problem:
 		await get_tree().process_frame
-	var fine := game != null and game.is_over()
-	print("check: ", "ok, %d turns" % game.state.view.turn if fine else "failed. " + (game.problem if game else start._problem.text))
+	var heard := Sounds.files().size()
+	var fine := game != null and game.is_over() and heard > 0
+	print("check: ", "ok, %d turns, %d sounds" % [game.state.view.turn, heard] if fine else "failed. " + (game.problem if game else start._problem.text))
 	get_tree().quit(0 if fine else 1)
 
 
@@ -356,6 +357,7 @@ func play(wish: Dictionary, short := false) -> void:
 		return
 	rig.active = true
 	rig.go_home()
+	_sounds.play("shuffle", view.pile_place(game.seat, "library").origin)
 	game.run()
 
 

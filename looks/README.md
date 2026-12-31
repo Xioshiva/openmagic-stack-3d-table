@@ -50,10 +50,11 @@ their character, and so are the runes and the stone at the edge before them. The
 scripts in `realms`. It reaches 1.09 from the middle in front of the players and up to 2.2 at the corners, and hangs down
 to a height of about 0.1, so leave that room free. Feet and chairs belong further out than 1.1.
 
-**Sounds**: the program makes its own, and a file (`.ogg`, `.mp3` or `.wav`) can take the place of each:
-`slide`, `place`, `tap`, `shuffle`, `cast`, `hit`, `big_hit`, `heal`, `destroy`, `dice`, `click`, `turn`, `win`, `lose` and
-`fire`, which plays over and over. `cast_W`, `cast_U`, `cast_B`, `cast_R` and `cast_G` are for spells of one colour, and
-`pluck` and `pad`, both at middle C, are what the music is made of.
+**Sounds**: a file (`.ogg`, `.mp3` or `.wav`) can take the place of every sound in [the list](../sounds/README.md), such as
+`place`, `tap`, `shuffle`, `hit` or `turn`. `fire` plays over and over. `cast_w`, `cast_u`, `cast_b`, `cast_r` and `cast_g`
+are for spells of one colour, and `pluck` and `pad`, both at middle C, are what the music is made of. Your `cast` also
+stands for the five colours unless you bring them too, and in the same way `tap` for `untap`, `slide` for `draw` and
+`discard`, `hit` for `burn`, `click` for `on` and `off`, and `turn` for `turn_other`.
 
 **Characters** are glTF files (`.glb`, also `.vrm`), with their seat, already sitting (or see `pose` and `seat` below). The origin is
 on the floor under them and they look along +Z. What a model has of this is used:

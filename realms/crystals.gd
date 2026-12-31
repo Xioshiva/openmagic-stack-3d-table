@@ -72,7 +72,7 @@ void fragment() {
 const PAINTS: Array = [["7de8f0", "17508f"], ["b69cff", "3a2490"], ["ff9fdc", "7a1f72"]]
 const COUNT := 34
 ## The steps of its note above the lowest, for a sound that fits every other one.
-const NOTES: Array[int] = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24]
+const NOTES: Array[int] = [-3, 0, 2, 4, 7, 9, 12, 14, 16, 19, 21]
 
 var _stones: Array[MeshInstance3D] = []
 var _high: PackedFloat32Array = []
@@ -162,7 +162,7 @@ func poke(from: Vector3, way: Vector3) -> void:
 ## Lets one of them sound. Small ones sound higher.
 func ring(i: int, loud := 4.0) -> void:
 	var stone := _stones[i]
-	sounded.emit("pluck", loud, pow(2, NOTES[i * NOTES.size() / COUNT] / 12.0))
+	sounded.emit("stone", loud, pow(2, NOTES[i * NOTES.size() / COUNT] / 12.0))
 	var move := create_tween()
 	move.tween_method(func(t: float) -> void: stone.set_instance_shader_parameter("lit", t), 1.0, 0.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_light.light_color = Color(PAINTS[(i * 7 / 3) % 3][0])

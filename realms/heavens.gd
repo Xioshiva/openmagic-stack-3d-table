@@ -265,8 +265,7 @@ func _strike() -> void:
 
 func poke(_from: Vector3, _way: Vector3) -> void:
 	_speed = minf(_speed + 5.0, 16.0)
-	sounded.emit("tap", 2.0, 1.5)
-	sounded.emit("pluck", -4.0, pow(2, [12, 15, 19, 24][randi() % 4] / 12.0))
+	sounded.emit("thunder", 0.0, randf_range(0.9, 1.1))
 	_strike()
 
 
