@@ -13,6 +13,8 @@ var pictures: Pictures
 var definition: Callable
 
 var _materials := {}
+## Pictures of cards that are printed sideways, turned for reading.
+var _turned := {}
 var _to_draw: Array[Dictionary] = []
 var _drawing := false
 var _viewport: SubViewport
@@ -49,7 +51,10 @@ func front(card: Dictionary) -> StandardMaterial3D:
 		material.metallic_specular = 0.08
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_materials[key] = material
-		_to_draw.append({"key": key, "card": card})
+		var strength := Wording.printed_strength(definition.call(card.card))
+		if "creature" in card.now.types or not strength:
+			strength = Wording.strength(card)
+		_to_draw.append({"key": key, "card": card, "strength": strength})
 		if not _drawing:
 			_draw_all.call_deferred()
 		if pictures and card.now.name:
@@ -82,8 +87,22 @@ func picture(card: Dictionary) -> Texture2D:
 	return front(card).albedo_texture
 
 
+## The same for reading it in large: what is printed sideways is turned.
+func large_picture(card: Dictionary) -> Texture2D:
+	var out := picture(card)
+	if not out or not TableLayout.is_wide(card):
+		return out
+	var key := key_of(card)
+	if not _turned.has(key):
+		var image := out.get_image()
+		image.rotate_90(CLOCKWISE)
+		_turned[key] = ImageTexture.create_from_image(image)
+	return _turned[key]
+
+
 func _paint(key: String, picture: Texture2D) -> void:
 	var material: StandardMaterial3D = _materials[key]
+	_turned.erase(key)
 	# Half of the light is the card's own, so that it can be read in every room.
 	material.albedo_color = Color(0.5, 0.5, 0.5)
 	material.albedo_texture = picture
@@ -103,6 +122,10 @@ func _draw_all() -> void:
 		var next: Dictionary = _to_draw.pop_front()
 		if _materials[next.key].albedo_texture:
 			continue
+		var wide := TableLayout.is_wide(next.card)
+		_viewport.size = Vector2i(SIZE.y, SIZE.x) if wide else SIZE
+		_drawer.size = _viewport.size
+		_drawer.strength = next.strength
 		_drawer.card = next.card
 		_drawer.queue_redraw()
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -110,6 +133,8 @@ func _draw_all() -> void:
 		var image := _viewport.get_texture().get_image()
 		# The picture may have been quicker.
 		if image and not _materials[next.key].albedo_texture:
+			if wide:
+				image.rotate_90(COUNTERCLOCKWISE)
 			round_corners(image)
 			image.generate_mipmaps()
 			_paint(next.key, ImageTexture.create_from_image(image))

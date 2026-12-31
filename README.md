@@ -40,8 +40,10 @@ inside, which `tools/licences.py` collects.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
   empty table ends the pause after what just happened.
 - To attack or block, click your creatures. Arrows show who fights whom and what a spell is aimed at.
-- With several opponents, first say whom you attack: click a name, a character, a planeswalker or a button.
-  Or drag a creature onto them. A spell from your hand can be dragged onto its target too.
+- If there is more than one thing to attack, first say which: click a name, a character, a planeswalker, a battle or
+  a button. Or drag a creature onto it. A spell from your hand can be dragged onto its target too.
+- A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.
+- A card that phased out stays at its place, but is faded.
 - To aim at a player, click their name, their character or their button.
 - What the others cast appears large at the top right, and stays while you can answer it.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.

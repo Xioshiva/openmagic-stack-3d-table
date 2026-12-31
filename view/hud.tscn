@@ -130,6 +130,39 @@ text = "Next turn"
 custom_minimum_size = Vector2(88, 0)
 theme_type_variation = &"StepButton"
 
+[node name="Preview" type="VBoxContainer" parent="Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 134.0
+offset_right = 134.0
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PreviewCard" type="TextureRect" parent="Root/Preview"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(286, 400)
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 4
+mouse_filter = 2
+layout_mode = 2
+
+[node name="Panel" type="PanelContainer" parent="Root/Preview"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PreviewText" type="Label" parent="Root/Preview/Panel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(258, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Name\nWhat it is\nWhat it does"
+autowrap_mode = 3
+
 [node name="Prompt" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true
 layout_mode = 1
@@ -163,39 +196,6 @@ layout_mode = 2
 theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 8
 alignment = 2
-
-[node name="Preview" type="VBoxContainer" parent="Root"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 4
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_left = 134.0
-offset_right = 134.0
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="PreviewCard" type="TextureRect" parent="Root/Preview"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(286, 400)
-expand_mode = 1
-stretch_mode = 5
-texture_filter = 4
-mouse_filter = 2
-layout_mode = 2
-
-[node name="Panel" type="PanelContainer" parent="Root/Preview"]
-layout_mode = 2
-mouse_filter = 2
-
-[node name="PreviewText" type="Label" parent="Root/Preview/Panel"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(258, 0)
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "Name\nWhat it is\nWhat it does"
-autowrap_mode = 3
 
 [node name="LastLines" type="Label" parent="Root"]
 unique_name_in_owner = true

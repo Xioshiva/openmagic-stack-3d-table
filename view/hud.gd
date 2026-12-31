@@ -6,6 +6,8 @@ extends CanvasLayer
 signal chosen(option: Dictionary)
 signal card_picked(id: int)
 signal player_picked(seat: int)
+## Creatures shall attack this from now on: {"player": seat} or {"object": id}.
+signal target_picked(target: Dictionary)
 signal pile_wanted(seat: int, which: String)
 signal attack_all
 signal concede_wanted
@@ -28,6 +30,9 @@ const PHASES := [
 const PHASE_OF := {"first_strike_damage": "combat_damage", "end_combat": "combat_damage", "cleanup": "end"}
 ## From this many choices on, there is a box to search in.
 const MANY := 12
+## How big the pictures beside the table are.
+const PREVIEW := Vector2(286, 400)
+const SHOWCASE := Vector2(257, 360)
 ## How many lines of the log are always there to read.
 const LAST_LINES := 3
 
@@ -53,6 +58,8 @@ var _tray: CardList
 var _tray_shows: Array = []
 var _plates: Array[NamePlate] = []
 var _shown_card := {}
+var _names: Array = []
+var _me := 0
 
 @onready var _root: Control = $Root
 @onready var _phases: VBoxContainer = %Steps
@@ -87,6 +94,8 @@ func _ready() -> void:
 
 func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Array) -> void:
 	var view: Dictionary = game.state.view
+	_names = game.state.names
+	_me = game.seat
 	var step: String = PHASE_OF.get(view.step, view.step)
 	var mine: bool = game.my_turn_to_choose()
 	for i in PHASES.size():
@@ -152,11 +161,9 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 	if whom.size() > 1:
 		# Whoever is chosen here is attacked by a click on a creature.
 		for target: Dictionary in whom:
-			if target.has("player"):
-				var seat: int = target.player
-				var b := _add_button(game.state.names[seat], func() -> void: player_picked.emit(seat))
-				if target == game.defender():
-					Style.mark(b, colors[seat])
+			var b := _add_button(Wording.target(game, target), func() -> void: target_picked.emit(target))
+			if target == game.defender():
+				Style.mark(b, colors[target.player if target.has("player") else TableLayout.side_of(game.permanent(target.object))])
 	if game.attacks().size() > 1:
 		_add_button("Attack with all" if whom.size() == 1 else "All attack %s" % game.name_of(game.defender()), func() -> void: attack_all.emit())
 	if game.state.can_take_back:
@@ -273,7 +280,7 @@ func showcase(card: Dictionary, text: String, seconds: float) -> void:
 
 func _refresh_showcase() -> void:
 	if _showcase_shows:
-		_showcase_card.texture = faces.picture(_showcase_shows)
+		_show_picture(_showcase_card, _showcase_shows, SHOWCASE)
 
 
 ## `stays` while the player may still answer it.
@@ -297,6 +304,7 @@ func preview(card: Dictionary, on_right := false) -> void:
 
 func _put_preview(on_right: bool) -> void:
 	_preview_right = on_right
+	_preview.custom_minimum_size = PREVIEW
 	_preview_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN if on_right else Control.GROW_DIRECTION_END
 	_preview_box.grow_vertical = Control.GROW_DIRECTION_END if on_right else Control.GROW_DIRECTION_BOTH
 	_preview_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT if on_right else Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 16)
@@ -312,11 +320,17 @@ func previews(card: Variant) -> bool:
 	return is_same(card, _shown_card)
 
 
+## `size` is for a card that stands upright.
+func _show_picture(where: TextureRect, card: Dictionary, size: Vector2) -> void:
+	where.texture = faces.large_picture(card)
+	where.custom_minimum_size = Vector2(size.y, size.x) if TableLayout.is_wide(card) else size
+
+
 func _refresh_preview() -> void:
 	_preview_box.visible = not _shown_card.is_empty()
 	if _shown_card.is_empty():
 		return
-	_preview.texture = faces.picture(_shown_card)
+	_show_picture(_preview, _shown_card, PREVIEW)
 	var lines := PackedStringArray()
 	var now: Dictionary = _shown_card.now
 	if now.name == "" and _shown_card.get("known_as"):
@@ -325,9 +339,12 @@ func _refresh_preview() -> void:
 		lines.append(now.name if now.name else "A face-down card")
 		var strength := Wording.strength(_shown_card)
 		lines.append(Wording.type_line(now, _shown_card.token) + ("   " + strength if strength else ""))
+		lines.append_array(Wording.about(_shown_card, _names, _me))
 		if _shown_card.text:
-			lines.append(_shown_card.text)
+			lines.append(Wording.rules(_shown_card.text))
 	for kind: String in _shown_card.counters:
+		if kind in ["loyalty", "defense"]:
+			continue  # they stand behind the types
 		lines.append("%d × %s counter" % [_shown_card.counters[kind], kind])
 	_preview_text.text = Signs.text("\n".join(lines))
 

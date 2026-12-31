@@ -125,10 +125,16 @@ func is_bot(at: int) -> bool:
 func name_of(target: Dictionary) -> String:
 	if target.has("player"):
 		return state.names[target.player]
+	var card := permanent(target.get("object", -1))
+	return card.now.name if card else ""
+
+
+## A card on the battlefield, or nothing.
+func permanent(id: int) -> Dictionary:
 	for c: Dictionary in state.view.battlefield:
-		if c.id == target.get("object"):
-			return c.now.name
-	return ""
+		if c.id == id:
+			return c
+	return {}
 
 
 func is_over() -> bool:

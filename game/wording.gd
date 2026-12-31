@@ -84,13 +84,40 @@ static func question(game: TableGame) -> String:
 			return whose + " Click or drag a glowing card to use it."
 		"declare_attackers":
 			if game.defenders().size() > 1:
-				return "Click your creatures to attack %s, or drag them onto somebody." % game.name_of(game.defender())
+				return "Click your creatures to attack %s, or drag them onto another target." % game.name_of(game.defender())
 			return "Click your creatures to attack."
 		"declare_blockers":
 			return "Click your creatures to block, or drag them onto an attacker."
 		"mulligan":
 			return "Keep this hand?"
+		"choose":
+			var card := game.permanent(TableGame.details_of(decision).get("source", -1))
+			if card and "battle" in card.now.types and card.get("protector") == null:
+				return "Who protects %s? Everyone else can attack it." % card.now.name
 	return Signs.text(game.with_names(decision.question))
+
+
+## What stands on the button for somebody or something to attack.
+static func target(game: TableGame, target: Dictionary) -> String:
+	var card := game.permanent(target.get("object", -1))
+	if not card:
+		return game.name_of(target)
+	var words := "%s %s" % [card.now.name, strength(card)]
+	return words if game.state.names.size() == 2 else "%s (%s)" % [words, game.state.names[TableLayout.side_of(card)]]
+
+
+## What is special about a permanent now, beyond its own words. `me` is the seat that reads it.
+static func about(card: Dictionary, names: Array, me: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	if card.has("phased_out"):
+		out.append("Phased out: for now it is as if it were not there.")
+	var protector: Variant = card.get("protector")
+	if protector != null:
+		out.append("You protect it. The others can attack it." if protector == me else "%s protects it. You can attack it." % names[protector])
+		if "Siege" in card.now.get("subtypes", []):
+			var whose: int = card.now.controller
+			out.append("Once its defense is gone, %s may cast its other side." % ("you" if whose == me else names[whose]))
+	return out
 
 
 ## How many creatures of the viewer attack or block.
@@ -106,6 +133,11 @@ static func fighters(view: Dictionary) -> int:
 	return count
 
 
+## The two sides or halves of a card have lines of their own.
+static func rules(text: String) -> String:
+	return text.replace(" // ", "\n")
+
+
 static func type_line(now: Dictionary, token := false) -> String:
 	var left: Array = (now.get("supertypes", []) + now.get("types", [])).map(title)
 	var line := ("Token " if token else "") + " ".join(PackedStringArray(left))
@@ -119,4 +151,15 @@ static func strength(card: Dictionary) -> String:
 		return "%s/%s" % [now.power, now.toughness]
 	if "planeswalker" in now.types and card.counters.has("loyalty"):
 		return "♦%s" % card.counters.loyalty
+	if "battle" in now.types and card.counters.has("defense"):
+		return "▼%s" % card.counters.defense
 	return ""
+
+
+## The same for a card that is not in play, from the engine's definition of it.
+static func printed_strength(printed: Dictionary) -> String:
+	if printed.get("power") != null:
+		return "%s/%s" % [printed.power, printed.toughness]
+	if printed.get("loyalty") != null:
+		return "♦%s" % printed.loyalty
+	return "▼%s" % printed.defense if printed.get("defense") != null else ""

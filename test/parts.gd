@@ -87,6 +87,7 @@ func _test_layout() -> void:
 						_check(not areas[0].grow(-0.004).intersects(_area(layout.pile(seat, which))), "our cards lie on the %s of seat %d: %s" % [which, seat, about])
 				if each <= 4:
 					_check(places[0].place.basis.get_scale().x >= TableLayout.LEAST[mini(players, 3)], "cards are too small: " + about)
+	_test_battles()
 	# Equal cards lie on one pile, and only the top one says how many there are.
 	var same: Array = range(5).map(func(i: int) -> Dictionary:
 		var one := _permanent(i, 0, "land")
@@ -95,6 +96,31 @@ func _test_layout() -> void:
 	var counts: Array = TableLayout.new(2, 0).battlefield({"battlefield": same, "combat": []}).values().map(func(p: Dictionary) -> int: return p.count)
 	counts.sort()
 	_check(counts == [0, 0, 0, 0, 5], "a pile of equal cards is counted wrong: %s" % [counts])
+
+
+## A battle lies in front of whoever protects it, turned so that we can read it.
+func _test_battles() -> void:
+	for players in [2, 3, 4]:
+		var layout := TableLayout.new(players, 0)
+		var view := {"battlefield": [], "combat": []}
+		for protector: int in players:
+			for i in 2:
+				var one := _permanent(protector * 10 + i, (protector + 1) % players, "battle")
+				one.protector = protector
+				view.battlefield.append(one)
+			for i in 6:
+				view.battlefield.append(_permanent(protector * 10 + 2 + i, protector, "creature"))
+		var places := layout.battlefield(view)
+		for c: Dictionary in view.battlefield:
+			var place: Transform3D = places[c.id].place
+			var own := layout.seat_space(TableLayout.side_of(c)).affine_inverse() * place.origin
+			_check(layout.area().has_point(Vector2(own.x, own.z)), "%s %d does not lie at its side of %d players" % [c.now.types[0], c.id, players])
+			var up := -place.basis.z.normalized()
+			_check(up.is_equal_approx(Vector3.RIGHT if "battle" in c.now.types else Vector3.FORWARD), "%s %d is turned wrongly" % [c.now.types[0], c.id])
+			_check(Rect2(-Look.HALF, -Look.HALF, Look.HALF * 2, Look.HALF * 2).encloses(_area(place)), "%s %d hangs over the edge" % [c.now.types[0], c.id])
+		for a in players:
+			for b in a:
+				_check(not _area(places[a * 10].place).grow(-0.004).intersects(_area(places[b * 10].place)), "two battles lie on each other")
 
 
 func _test_hand() -> void:
@@ -149,6 +175,27 @@ func _test_choices() -> void:
 	_check(fight.defender() == {"player": 1}, "attacks somebody who is not there")
 	_check(Wording.gives_up(fight, fight.state.decision.options[0]), "no attack would be the main button")
 	_check("Bo" in Wording.question(fight), "does not say who is attacked")
+
+	var siege := _permanent(9, 0, "battle")
+	siege.protector = 2
+	siege.counters = {"defense": 4}
+	siege.now.subtypes = ["Siege"]
+	siege.now.name = "Siege"
+	fight.state.decision.options.append({"index": 5, "text": "", "choice": {"attack": {"attacker": 7, "defender": {"object": 9}}}})
+	fight.state.view.battlefield = [siege]
+	_check(fight.defenders().size() == 3, "a battle can't be attacked")
+	fight.against = {"object": 9}
+	_check(fight.attacks().size() == 1 and "Siege" in Wording.question(fight), "does not attack the battle")
+	_check(Wording.target(fight, {"object": 9}) == "Siege ▼4 (Cy)", "the button for a battle does not say who protects it")
+	_check(Wording.strength(siege) == "▼4", "a battle does not show its defense")
+	_check("Cy protects it" in " ".join(Wording.about(siege, ["Ann", "Bo", "Cy"], 0)), "does not say who protects a battle")
+	_check("You protect it" in " ".join(Wording.about(siege, ["Ann", "Bo", "Cy"], 2)), "does not say that we protect a battle")
+	siege.erase("protector")
+	var asks := _game("precombat_main", 0, {"choose": {"source": 9, "topic": "player"}}, [{"player": 1}, {"player": 2}])
+	asks.state.view.battlefield = [siege]
+	_check("Who protects Siege" in Wording.question(asks), "does not ask who protects a battle")
+	_check(Wording.about(_permanent(1, 0, "creature"), ["Ann"], 0).is_empty(), "says something about a plain card")
+	_check("Phased out" in " ".join(Wording.about(_permanent(1, 0, "creature").merged({"phased_out": true}), ["Ann"], 0)), "does not say what is phased out")
 
 
 # ---- Signs and saves ----
