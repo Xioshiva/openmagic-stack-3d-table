@@ -43,3 +43,7 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 	if mana:
 		facts.append("mana " + Signs.text(mana))
 	(%Facts as Label).text = "   ".join(facts)
+
+
+func add_fact(words: String) -> void:
+	(%Facts as Label).text += "   " + words

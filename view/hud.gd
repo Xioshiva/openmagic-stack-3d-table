@@ -155,7 +155,8 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 		_question.text = game.problem
 	elif not game.my_turn_to_choose():
 		var who: Variant = view.waiting_for
-		_question.text = "%s is thinking…" % game.state.names[who] if who != null and who != game.seat else "…"
+		var ours: bool = who != null and view.players[game.seat].get("controlled_by") == who
+		_question.text = "…" if who == null or who == game.seat else ("%s decides for you this turn…" if ours else "%s is thinking…") % game.state.names[who]
 		return
 	else:
 		_question.text = Wording.question(game)
@@ -233,6 +234,8 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 			for c: Dictionary in other.commanders:
 				hardest = maxi(hardest, c.damage[p.id])
 		_plates[p.id].show_player(p, hardest, by_player.has(p.id) or game.defender() == {"player": p.id}, view.active == p.id)
+		if p.get("controlled_by") != null:
+			_plates[p.id].add_fact("controlled by %s" % game.state.names[p.controlled_by])
 
 
 ## Puts every name above or beside its character, and one's own into the corner.

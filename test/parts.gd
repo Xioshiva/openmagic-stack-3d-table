@@ -196,6 +196,36 @@ func _taken(game: TableGame) -> String:
 	return TableGame.choice_of(option) if option != null else "ask"
 
 
+## A game in which we have the turn of Bo.
+func _test_acting_for() -> void:
+	var acting := func(step: String, kind: Variant, choices: Array, stack := []) -> TableGame:
+		var game := _game(step, 1, kind, choices, stack)
+		game.state.decision.acts_for = 1
+		return game
+	var turn: TableGame = acting.call("precombat_main", "priority", ["pass", {"cast": 5}])
+	_check(turn.whose() == 1 and _game("precombat_main", 1, "priority", ["pass"]).whose() == 0, "does not know whose decision it is")
+	_check(_taken(turn) == "ask", "does not ask in the main phase of somebody whose turn we have")
+	_check(_taken(acting.call("upkeep", "priority", ["pass", {"cast": 5}], [{"controller": 1, "name": "Shock"}])) == "pass", "asks about a spell of the player for whom we decide")
+	_check(_taken(acting.call("upkeep", "priority", ["pass", {"cast": 5}], [{"controller": 0, "name": "Shock"}])) == "ask", "does not ask whether they answer our own spell")
+	_check(Wording.question(turn).begins_with("You decide for Bo. ") and "Your" not in Wording.question(turn), "does not say for whom we decide: " + Wording.question(turn))
+	_check(Wording.button(turn, turn.state.decision.options[0]) == "Go to combat", "the button ends the wrong turn")
+	var rare: TableGame = acting.call("precombat_main", {"save_it": {"object": 3}}, ["done"])
+	rare.state.decision.question = "For Player 2: What happens?"
+	_check(Wording.question(rare) == "You decide for Bo. What happens?", "names somebody twice: " + Wording.question(rare))
+	var fight: TableGame = acting.call("declare_attackers", "declare_attackers", ["done"])
+	fight.state.view.battlefield = [_permanent(1, 1, "creature")]
+	fight.state.view.combat = [{"attacker": 1, "defender": {"player": 0}, "blockers": [], "blocked": false}]
+	_check(Wording.button(fight, fight.state.decision.options[0]) == "Attack with 1" and not Wording.gives_up(fight, fight.state.decision.options[0]), "does not count their attackers")
+	var view := {"viewer": 0, "players": [{"id": 0}, {"id": 1, "controlled_by": 0}, {"id": 2, "controlled_by": 1}],
+		"looking_at": [{"id": 4, "zone": "hand", "owner": 1}, {"id": 5, "zone": "library", "owner": 1}, {"id": 6, "zone": "hand", "owner": 2}]}
+	var hands: Array = range(3).map(func(seat: int) -> Array: return TableGame.hand_of(view, seat).map(func(c: Dictionary) -> int: return c.id))
+	_check(hands == [[], [4], []], "opens the wrong hands: %s" % [hands])
+	turn.state.view.players = view.players
+	var said: Array = range(3).map(func(seat: int) -> String: return Wording.new_turn(turn, seat))
+	turn.state.view.players = [{"controlled_by": 2}]
+	_check(said + [Wording.new_turn(turn, 0)] == ["Your turn", "You play Bo's turn", "", "Cy plays your turn"], "says the wrong thing about a new turn: %s" % [said])
+
+
 func _test_choices() -> void:
 	_check(_taken(_game("upkeep", 0, "priority", ["pass"])) == "pass", "asks although only passing is possible")
 	_check(_taken(_game("upkeep", 0, "priority", ["pass", {"cast": 5}])) == "pass", "asks at an uninteresting step")
@@ -244,6 +274,8 @@ func _test_choices() -> void:
 	offers.state.decision.options[0].text = "Cast Siege"
 	offers.state.view.casting = [{"object": 9, "way": 0, "side": 1, "name": "Other Side", "by": "", "price": "{0}"}]
 	_check(Wording.button(offers, offers.state.decision.options[0]).begins_with("Cast Other Side: "), "the button names the wrong side of a card")
+	var alone := _game("untap", 0, "companion", [{"object": 4}, "done"])
+	_check(Wording.button(alone, alone.state.decision.options[1]) == "No companion" and Wording.gives_up(alone, alone.state.decision.options[1]), "no companion would be the main button")
 	var bands := _game("declare_attackers", 0, "form_bands", ["done", {"band": {"creature": 3, "with": 1}}, {"band": {"creature": 4, "with": 1}}])
 	bands.state.view.battlefield = [1, 2, 3, 4].map(func(id: int) -> Dictionary: return _permanent(id, 0, "creature"))
 	bands.state.view.combat = [1, 2, 3, 4].map(func(id: int) -> Dictionary: return {"attacker": id, "defender": {"player": 1}, "blockers": [], "blocked": false})
@@ -254,11 +286,11 @@ func _test_choices() -> void:
 	_check(TableGame.band_of(bands.state.view, 3) == [1, 3] and TableGame.band_of(bands.state.view, 2) == [], "mixes up bands")
 	_check(Wording.button(bands, bands.state.decision.options[2]) == "Card 4 with Card 1 and Card 3", "does not name the whole band")
 	_check("Card 3" in " ".join(Wording.about(_permanent(1, 0, "creature"), ["Ann"], 0, Wording.mates(bands, 1))), "does not say who else is in a band")
-	_check(not TableGame.tells({"type": "player_did", "word": "expends 3"}) and TableGame.tells({"type": "player_did", "word": "discovers"}) and TableGame.tells({"type": "drew"}), "the log tells the wrong things")
 	var apart := func(places: Dictionary, a: int, b: int) -> float: return places[a].place.origin.distance_to(places[b].place.origin)
 	var side_by_side := TableLayout.new(2, 0).battlefield(bands.state.view)
 	_check(apart.call(side_by_side, 1, 3) < apart.call(side_by_side, 1, 2), "a band does not lie side by side")
 	_check(Wording.about(_permanent(1, 0, "creature"), ["Ann"], 0).is_empty(), "says something about a plain card")
+	_test_acting_for()
 	_check("Phased out" in " ".join(Wording.about(_permanent(1, 0, "creature").merged({"phased_out": true}), ["Ann"], 0)), "does not say what is phased out")
 
 

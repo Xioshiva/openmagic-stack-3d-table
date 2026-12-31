@@ -121,11 +121,6 @@ static func aim_of(option: Dictionary) -> Dictionary:
 	return {}
 
 
-## Whether people want to read this. The engine also counts each mana that was spent, for cards that look at it.
-static func tells(event: Dictionary) -> bool:
-	return not String(event.get("word", "")).begins_with("expends ")
-
-
 ## The attackers that fight as one group with this one, itself included, or nobody.
 static func band_of(view: Dictionary, id: int) -> Array:
 	for a: Dictionary in view.combat:
@@ -163,6 +158,20 @@ func my_turn_to_choose() -> bool:
 	return not running and not is_bot(seat) and state.decision != null
 
 
+## The seat that the decision belongs to: ours, or that of a player whose turn we have.
+func whose() -> int:
+	var decision: Variant = state.decision
+	var other: Variant = decision.get("acts_for") if decision != null else null
+	return seat if other == null else other
+
+
+## The cards in the hand of a player who is controlled by whoever looks.
+static func hand_of(view: Dictionary, at: int) -> Array:
+	if view.players[at].get("controlled_by") != view.viewer:
+		return []
+	return view.looking_at.filter(func(c: Dictionary) -> bool: return c.get("zone") == "hand" and c.owner == at)
+
+
 ## Everyone's names instead of "Player 1", and no numbers behind cards.
 func with_names(text: String) -> String:
 	var names: Array = state.names
@@ -184,7 +193,7 @@ func ask(request: Dictionary, tell := true) -> bool:
 	_seen = answer.seen
 	var visible := false
 	for e: Dictionary in answer.events:
-		if e.text and tells(e.event):
+		if e.text:
 			visible = true
 			log.append(with_names(e.text) if e.event.type != "player_lost" else "%s is out: %s" % [state.names[e.event.player], Wording.WHY_OUT.get(e.event.reason, "")])
 		_count(e.event)
@@ -355,7 +364,8 @@ func auto_choice() -> Variant:
 	var pass_on: Variant = _find(options, "pass")
 	var can_act := options.any(func(o: Dictionary) -> bool: return choice_of(o) not in ["pass", "tap_for_mana"])
 	var top: Variant = view.stack[-1] if view.stack else null
-	var theirs: bool = top != null and top.controller != seat
+	var me := whose()
+	var theirs: bool = top != null and top.controller != me
 	if skipping:
 		return null if theirs and can_act else pass_on
 	if settings.stops == "always" or way == "there":
@@ -366,7 +376,7 @@ func auto_choice() -> Variant:
 		return null
 	if top != null:
 		return null if theirs else pass_on
-	var useful := ["precombat_main", "declare_blockers", "postcombat_main"] if view.active == seat \
+	var useful := ["precombat_main", "declare_blockers", "postcombat_main"] if view.active == me \
 		else ["declare_attackers", "declare_blockers", "end"]
 	return null if view.step in useful else pass_on
 

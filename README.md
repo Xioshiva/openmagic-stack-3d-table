@@ -46,6 +46,8 @@ inside, which `tools/licences.py` collects.
   fight together lie side by side, with a yellow arrow.
 - A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.
 - A card that phased out stays at its place, but is faded.
+- If you control another player's turn, their hand lies open before you, and the question says for whom you decide.
+- A companion lies in the corner of the command zone. Click it to put it into your hand.
 - To aim at a player, click their name, their character or their button.
 - What the others cast appears large at the top right, and stays while you can answer it.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.

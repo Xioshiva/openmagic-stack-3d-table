@@ -33,11 +33,11 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 		"pass":
 			if view.stack:
 				return "Let %s resolve" % view.stack[-1].name
-			if view.active != view.viewer:
+			if view.active != game.whose():
 				return "Continue"
 			return {"precombat_main": "Go to combat", "postcombat_main": "End turn"}.get(view.step, "Continue")
 		"done":
-			var fighting := fighters(view)
+			var fighting := fighters(view, game.whose())
 			match kind:
 				"declare_attackers":
 					return "Attack with %d" % fighting if fighting else "No attack"
@@ -49,6 +49,10 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 					return "Copy nothing"
 				"search":
 					return "Take nothing"
+				"companion":
+					return "No companion"
+				"assist":
+					return "Pay alone"
 		"band":
 			var with := TableGame.band_of(view, choice[1].with)
 			return "%s with %s" % [_name(game, choice[1].creature), " and ".join((with if with else [choice[1].with]).map(func(id: int) -> String: return _name(game, id)))]
@@ -76,27 +80,44 @@ static func result(game: TableGame) -> String:
 	return "You win!" if result.won == game.seat and not game.is_bot(game.seat) else "%s wins." % game.state.names[result.won]
 
 
-## Whether this ends a fight without having taken part in it. That should not happen by accident.
+## Said when a turn begins that we play, or that is ours. Otherwise nothing.
+static func new_turn(game: TableGame, player: int) -> String:
+	var by: Variant = game.state.view.players[player].get("controlled_by")
+	if player == game.seat:
+		return "Your turn" if by == null else "%s plays your turn" % game.state.names[by]
+	return "You play %s's turn" % game.state.names[player] if by == game.seat else ""
+
+
+## Whether this ends a fight without having taken part in it, or leaves the companion at home. That should
+## not happen by accident.
 static func gives_up(game: TableGame, option: Dictionary) -> bool:
+	if TableGame.kind_of(game.state.decision) == "companion":
+		return TableGame.choice_of(option) == "done"
 	return TableGame.choice_of(option) == "done" and TableGame.kind_of(game.state.decision) in ["declare_attackers", "declare_blockers"] \
-		and fighters(game.state.view) == 0
+		and fighters(game.state.view, game.whose()) == 0
 
 
 static func question(game: TableGame) -> String:
+	var whose := game.whose()
+	return _question(game, whose) if whose == game.seat else "You decide for %s. %s" % [game.state.names[whose], _question(game, whose)]
+
+
+static func _question(game: TableGame, me: int) -> String:
 	var view: Dictionary = game.state.view
 	var decision: Dictionary = game.state.decision
+	var your := "your" if me == game.seat else "their"
 	match TableGame.kind_of(decision):
 		"priority":
-			if view.stack and view.stack[-1].controller != view.viewer:
+			if view.stack and view.stack[-1].controller != me:
 				return "%s is using %s. Respond?" % [game.state.names[view.stack[-1].controller], view.stack[-1].name]
-			var whose: String = "Your move." if view.active == view.viewer else "%s's turn." % game.state.names[view.active]
-			return whose + " Click or drag a glowing card to use it."
+			var turn: String = "%s's turn. " % game.state.names[view.active] if view.active != me else "Your move. " if me == game.seat else ""
+			return turn + "Click or drag a glowing card to use it."
 		"declare_attackers":
 			if game.defenders().size() > 1:
-				return "Click your creatures to attack %s, or drag them onto another target." % game.name_of(game.defender())
-			return "Click your creatures to attack."
+				return "Click %s creatures to attack %s, or drag them onto another target." % [your, game.name_of(game.defender())]
+			return "Click %s creatures to attack." % your
 		"declare_blockers":
-			return "Click your creatures to block, or drag them onto an attacker."
+			return "Click %s creatures to block, or drag them onto an attacker." % your
 		"form_bands":
 			return "Do some attack as a band? Whoever blocks one of them blocks them all. Click a creature, or drag it onto another one."
 		"mulligan":
@@ -105,7 +126,7 @@ static func question(game: TableGame) -> String:
 			var card := game.permanent(TableGame.details_of(decision).get("source", -1))
 			if card and "battle" in card.now.types and card.get("protector") == null:
 				return "Who protects %s? Everyone else can attack it." % card.now.name
-	return Signs.text(game.with_names(decision.question))
+	return Signs.text(game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me]))
 
 
 ## What stands on the button for somebody or something to attack.
@@ -143,11 +164,11 @@ static func about(card: Dictionary, names: Array, me: int, band := []) -> Packed
 	return out
 
 
-## How many creatures of the viewer attack or block.
-static func fighters(view: Dictionary) -> int:
+## How many creatures of this seat attack or block.
+static func fighters(view: Dictionary, seat: int) -> int:
 	var count := 0
 	for c: Dictionary in view.battlefield:
-		if c.now.controller != view.viewer:
+		if c.now.controller != seat:
 			continue
 		for a: Dictionary in view.combat:
 			if a.attacker == c.id or c.id in a.blockers:

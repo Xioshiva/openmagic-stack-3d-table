@@ -32,7 +32,10 @@ static func box(color: Color, radius: int, border := Color.TRANSPARENT, margin :
 
 
 static func serif() -> Font:
-	return load("res://view/serif.tres")
+	var font: Font = load("res://view/serif.tres")
+	if font.fallbacks.is_empty():
+		font.fallbacks = [Signs.font()]
+	return font
 
 
 ## For numbers: every digit as high as the others. It comes with Godot, so it is the same everywhere.
