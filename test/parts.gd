@@ -236,6 +236,20 @@ func _test_stops() -> void:
 	attack.settings.stop_at = Stops.none()
 	_check(_taken(attack) == "done", "without it nobody attacks on the way to the next turn")
 
+	# A fight ends the way to somewhere else, or a trick after it would be passed.
+	for one: Array in [["declare_attackers", 0, fight], ["declare_blockers", 1, ["done", {"block": {"blocker": 7, "attacker": 9}}]]]:
+		var game: TableGame = at.call(one[0], one[1], [], one[0], one[2])
+		game.skip = {"turn": 3, "step": ""}
+		game.settings.stop_at = {"mine": ["declare_attackers"], "theirs": []}
+		await game.choose(game.state.decision.options[1])
+		_check(game.skip.is_empty(), "a creature that fights ends the way to somewhere else: %s" % one[0])
+		_check(game.can_skip(), "without a creature that fights one can go on")
+		game.state.view.battlefield = [_permanent(7, 0, "creature")]
+		game.state.view.combat = [{"attacker": 7 if one[1] == 0 else 9, "defender": {"player": 1 - one[1]}, "blockers": [] if one[1] == 0 else [7]}]
+		var before: int = game.engine.asked
+		await game.skip_to()
+		_check(not game.can_skip() and game.engine.asked == before and game.skip.is_empty(), "chosen creatures are not passed over: %s" % one[0])
+
 	# Full control asks everything but how to pay.
 	for one: Array in [["untap", "declare_blockers", "done", "ask"], ["draw", "priority", "pass", "ask"], ["precombat_main", {"pay_mana": {"life": 0}}, "auto_pay", "auto_pay"]]:
 		var game: TableGame = at.call(one[0], 0, [], one[1], [one[2]])

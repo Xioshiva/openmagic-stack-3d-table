@@ -220,8 +220,8 @@ func choose(option: Dictionary) -> void:
 	if not my_turn_to_choose():
 		return
 	var acts := kind_of(state.decision) == "priority" and choice_of(option) != "pass"
-	# Whoever attacks on the way to somewhere else wants to see how it goes.
-	if acts or choice_of(option) == "attack" or _way_to_skip() == "there":
+	# Whoever fights on the way to somewhere else may want to use something after it.
+	if acts or choice_of(option) in ["attack", "block"] or _way_to_skip() == "there":
 		skip = {}
 	ask({"type": "choose", "revision": state.revision, "option": option.index})
 	await run()
@@ -274,10 +274,17 @@ func take_back() -> void:
 		await run()
 
 
+## Whether the player can go on to a later step now. Not with full control, and not between the first creature that
+## they chose to fight and the end of that choice, because the whole fight would be passed.
+func can_skip() -> bool:
+	return my_turn_to_choose() and not full_control \
+		and (kind_of(state.decision) not in ["declare_attackers", "declare_blockers"] or Wording.fighters(state.view, whose()) == 0)
+
+
 ## Passes until this step, or until the next turn, starting with the question on the table. Stops for anything
 ## the player can answer, and where they marked a stop.
 func skip_to(step := "") -> void:
-	if not my_turn_to_choose() or full_control:
+	if not can_skip():
 		return
 	skip = {"turn": state.view.turn, "step": step}
 	if _way_to_skip() == "before":

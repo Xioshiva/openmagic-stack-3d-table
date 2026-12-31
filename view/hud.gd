@@ -110,10 +110,10 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	var mine: bool = game.my_turn_to_choose()
 	for i in PHASES.size():
 		var pill: Button = _phases.get_child(i)
-		pill.disabled = not mine or game.full_control or i <= PHASES.map(func(p: Array) -> String: return p[1]).find(step)
+		pill.disabled = not game.can_skip() or i <= PHASES.map(func(p: Array) -> String: return p[1]).find(step)
 		pill.modulate = Color(1.5, 1.25, 0.9) if PHASES[i][1] == step else Color.WHITE
 		pill.add_theme_color_override("font_disabled_color", Style.GOLD if PHASES[i][1] == step else Color("8fa3a8"))
-	(_phases.get_child(-1) as Button).disabled = not mine or game.full_control
+	(_phases.get_child(-1) as Button).disabled = not game.can_skip()
 	_turn.text = "Turn %d\n%s" % [view.turn, game.state.names[view.active]] if view.turn else "Opening\nhands"
 	_show_question(game, plain, by_player)
 	_show_plates(game, by_player)

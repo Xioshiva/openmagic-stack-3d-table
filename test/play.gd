@@ -4,6 +4,7 @@ extends SceneTree
 
 var _asked := 0
 var _attacks := 0
+var _fights := 0
 var _failed := false
 
 
@@ -30,6 +31,7 @@ func _run() -> void:
 		await _play(engine, {"format": "open", "seed": 3, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(3)}, {"stops": "useful", "auto_pay": true, "delay": 0.0})
 		await _test_stops(engine, {"format": "sixty_card", "seed": 5, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(1)})
 	_check(_attacks > 5, "too few attacks")
+	_check(_fights > 5, "too few chosen creatures: %d" % _fights)
 	_end()
 
 
@@ -108,6 +110,12 @@ func _play(engine: RefCounted, setup: Dictionary, settings: Dictionary) -> void:
 		for o: Dictionary in options:
 			_check(Wording.button(game, o) != "", "an option without words")
 		_check(Wording.question(game) != "", "a decision without a question")
+		var fighters := Wording.fighters(game.state.view, 0)
+		if fighters and TableGame.kind_of(game.state.decision) in ["declare_attackers", "declare_blockers"]:
+			_fights += 1
+			var revision: int = game.state.revision
+			await game.skip_to()
+			_check(game.state.revision == revision and Wording.fighters(game.state.view, 0) == fighters, "going on forgets who fights")
 		if game.state.can_take_back and step % 5 == 0:
 			await game.take_back()
 		elif game.attacks() and step % 3:
