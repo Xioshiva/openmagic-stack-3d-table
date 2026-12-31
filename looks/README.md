@@ -58,6 +58,8 @@ to a height of about 0.1, so leave that room free. Feet and chairs belong furthe
 on the floor under them and they look along +Z. What a model has of this is used:
 
 - bones called `head`, `neck`, `chest`, `spine`, `tail_1` and so on, to look around, breathe and lean
+- `shoulder_L`, `upper_arm_L`, `lower_arm_L` and `hand_L`: this hand holds the cards so that the eyes can read them
+- `index1_L` to `index3_L`, and the same for `middle`, `ring`, `little` and `thumb`: these fingers close around the cards
 - `shoulder_R`, `upper_arm_R`, `lower_arm_R` and `hand_R`: this hand reaches for the table when a card is played
 - loose parts that swing after the head: `ear_L`, `ear_R`, `hat_1`, `hat_2`, `hood`, `flower`, `scarf_1`, `frill_L`, `frill_R`,
   `sleeve_L`, `sleeve_R` and `sash_1`
@@ -67,6 +69,9 @@ on the floor under them and they look along +Z. What a model has of this is used
 
 If a belly or a robe goes through the table, `"back": 0.05` moves a character that many metres away from it, and
 `"tucked": {"robe_f1_L": 50}` always turns a bone by so many degrees, so that what hangs from it goes back.
+
+`"hold": {"at": [0, -0.03, 0.05], "turn": [0, 0, 0], "cards": [0, 0, 0]}` corrects how a character holds its cards: `at` moves the hand
+to the left, up and forward in metres, `turn` turns it in degrees, and `cards` moves the cards in it.
 
 `temper` makes them different: `pace` is how quickly one moves, `lively` how much, and `tilt` how far the head leans. `eyes`,
 from 0 to 1, is how far the eyes turn before the head follows, and `snap` how quickly the head does: an owl has a low

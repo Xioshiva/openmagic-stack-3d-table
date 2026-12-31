@@ -34,6 +34,18 @@ const SIZE := 1.3
 var color := Color.WHITE
 ## Whether it is this player's turn.
 var active := false
+## Not lit yet, before a game begins.
+var asleep := false:
+	set(now):
+		if asleep and not now:
+			_flare = 1.8
+			_sparks.sparks(Vector3(0, BOWL + 0.03, 0), color.lightened(0.35), 30, 0.7, 0.009)
+			_words.scale = Vector3.ONE * 2.2
+			create_tween().tween_property(_words, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		asleep = now
+		_words.visible = not now
+		if now:
+			_level = 0
 
 var _paint: ShaderMaterial
 var _coals: ShaderMaterial
@@ -122,10 +134,10 @@ func write(text: String) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	_level = lerpf(_level, _life / _most, 1 - exp(-3 * delta))
-	_lit = move_toward(_lit, 1.0 if active else 0.0, delta * 2)
+	_level = lerpf(_level, 0.0 if asleep else _life / _most, 1 - exp(-3 * delta))
+	_lit = move_toward(_lit, 1.0 if active and not asleep else 0.0, delta * 2)
 	_flare = lerpf(_flare, 0, 1 - exp(-2.6 * delta))
-	var out := _life <= 0 and _level < 0.03
+	var out := (_life <= 0 or asleep) and _level < 0.03
 	for i in _flames.size():
 		var flame := _flames[i]
 		var burns := smoothstep(FLAMES[i][2] - 0.12, FLAMES[i][2] + 0.12, _level) if i else 1.0

@@ -20,7 +20,15 @@ var strength := 0.0
 ## far the eyes turn before the head follows, and `snap` how quickly the head does.
 var temper := {"pace": 1.0, "lively": 1.0, "tilt": 0.12, "eyes": 0.55, "snap": 1.0}
 
+## How many cards this one holds.
+var holding := 0
+## From 0 to 1, how far one of the held cards is pulled up, for a better look at it. See `consider`.
+var lifted := 0.0
+## Which one that is.
+var lifted_card := 0
+
 var _time := randf() * 10.0
+var _lift_until := 0.0
 var _feel_until := 0.0
 var _gesture := 0.0
 var _head: Node3D
@@ -37,6 +45,13 @@ func feel(what: String, seconds := 2.5) -> void:
 ## Moves the free hand, as if to play a card.
 func reach() -> void:
 	_gesture = 1.0
+
+
+## Pulls up one of the held cards for a while, as if to play it.
+func consider(which: int, seconds := 1.2) -> void:
+	if lifted <= 0:
+		lifted_card = which
+		_lift_until = _time + seconds
 
 
 ## Where the name belongs, in the world.
@@ -73,6 +88,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	strength = move_toward(strength, 1.0 if _time < _feel_until else 0.0, delta * 4)
 	_gesture = move_toward(_gesture, 0.0, delta * 1.15)
+	lifted = move_toward(lifted, 1.0 if _time < _lift_until and holding > 0 else 0.0, delta * 3)
 	animate(delta)
 
 

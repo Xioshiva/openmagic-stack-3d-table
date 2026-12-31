@@ -176,6 +176,8 @@ func _read_hand(mind: Mind) -> void:
 		return
 	var seat := mind.seat
 	var at := randi_range(0, mini(count - 1, 2))
+	if randf() < 0.3:
+		mind.who.consider(randi_range(0, count - 1), randf_range(0.9, 2.0))
 	for i in randi_range(2, 5):
 		var which := at
 		mind.plan.append([func() -> Variant:

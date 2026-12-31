@@ -56,6 +56,11 @@ inside, which `tools/licences.py` collects.
 - The table is an island in the air with a world at each corner: a volcano, a pond with a village, crystals and a piece
   of night sky. Spells wake the world of their colour, and green ones make everything bloom. A dragon goes from corner
   to corner, to the left of whoever's turn it is. None of this means anything to the game.
+- A game begins with the island rising from the floor, a look at every player and the dealing of cards. A click or any
+  key skips it. A game from the disk and another game with the same players have a shorter one.
+- A star whale with its calf, an airship and a ring of cards fly around the table. The ring takes the colour of what is
+  cast.
+- The others hold as many cards as they have in hand, look into them now and then and pull one up while they think.
 - The dice are for your hands only: grab one and throw it. The worlds and the dragon are for that too: click them.
 - Everybody's life is a fire in a bowl, in their colour. It burns lower the less life they have, flares up when that
   changes, and is out when they are.
@@ -91,6 +96,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `looks/board.gd` | The cloth with its band of runes, and the island around it | Change which world is at which corner, or return another scene from `table` in your `Look` |
 | `realms/island.gd` | The shape of the land and what it is made of | Change `reach` and `height`, or the shader |
 | `realms/realm.gd` | A world at a corner: `volcano.gd`, `lagoon.gd`, `crystals.gd` and `heavens.gd` | Extend `Realm` and name it in `board.gd` |
+| `realms/around.gd` | What flies around the island: a ring of cards and stardust, `whale.gd`, `airship.gd`, the small islands of `islet.gd`, northern lights, constellations and the circle on the floor | Change `way`, `CARDS` and `FIGURES`, or leave it out in `board.gd` |
 | `realms/dragon.gd`, `realms/garden.gd` | The dragon, and what grows on the island | Change its way and colours, or leave them out in `board.gd` |
 | `looks/cloth.gd` | Velvet with a woven pattern and a border of gold thread | Change the shapes in its shader |
 | `packs/` | Cards and ready decks | Extend `CardPack3D` and add it to `all` |
@@ -101,6 +107,9 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/table_layout.gd` | Where cards lie, and how big they are | Change the zones |
 | `view/table_story.gd` | Sounds, blows, sparks, faces and words for what happens | Change what an event does |
 | `view/attention.gd` | What every character looks at, each with a mind of their own | Change how likely each thing is, or call `notice` when something happens |
+| `view/opening.gd` | How a game begins: the island rises, everybody is shown and the cards are dealt | Change its times, or set `openings` in `main.gd` to `NEVER` |
+| `view/curtain.gd` | The night sky that hides what is not ready yet, and burns away | Change its shader |
+| `looks/arm.gd` | Bends an arm of a skeleton to a point and closes its fingers around cards | Reuse it with any skeleton that has the bones in [the README of looks](looks/README.md) |
 | `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |

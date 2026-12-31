@@ -25,13 +25,16 @@ var _tool := SurfaceTool.new()
 var _sails := Node3D.new()
 
 
-## `places` are where houses stand, each turned and as large as its basis says. The mill comes last.
-func _init(places: Array[Transform3D], mill: Transform3D) -> void:
+## `places` are where houses stand, each turned and as large as its basis says. There can be a mill too.
+func _init(places: Array[Transform3D], mill: Variant = null) -> void:
 	_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in places.size():
 		_house(places[i], Color(WALLS[i % 4]), Color(ROOFS[(i * 3 + i / 4) % 4]), 1.0 + 0.5 * (i % 3), float(i))
-	_mill(mill)
-	Look._shape(self, _tool.commit(), Look._shader(CODE))
+	if mill != null:
+		_mill(mill)
+	Look._shape(self, _tool.commit(), Look._shader(CODE)).layers = 2
+	if mill == null:
+		return
 	var wings := SurfaceTool.new()
 	wings.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 4:
@@ -45,7 +48,8 @@ func _init(places: Array[Transform3D], mill: Transform3D) -> void:
 
 
 func _process(delta: float) -> void:
-	_sails.rotate_object_local(Vector3.BACK, delta * 0.7)
+	if _sails.is_inside_tree():
+		_sails.rotate_object_local(Vector3.BACK, delta * 0.7)
 
 
 func _house(at: Transform3D, wall: Color, roof: Color, long: float, own: float) -> void:

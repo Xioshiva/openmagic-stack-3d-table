@@ -33,6 +33,7 @@ func _run() -> void:
 	_test_saves()
 	_test_keys()
 	await _test_screens()
+	await _test_opening()
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
 
@@ -120,6 +121,10 @@ func _test_island() -> void:
 		_check(by[world] > 0.99, "world %d does not own its corner" % world)
 		var circle: Vector3 = Dragon.CIRCLES[world]
 		_check(middle.length() - circle.x * 1.08 > sqrt(2) * Look.HALF, "the dragon circles over the cloth in world %d" % world)
+	for i in 36:
+		var at := Around.way(TAU * i / 36)
+		_check(maxf(absf(at.x), absf(at.z)) > Look.HALF + 0.2, "the whale swims over the cloth")
+		_check(Vector2(at.x, at.z).length() < 2.2, "the whale swims through the wall")
 
 
 func _test_battles() -> void:
@@ -383,6 +388,67 @@ func _test_screens() -> void:
 		_check(is_equal_approx(size.x - question.position.x, TableLayout.QUESTION - 6), "TableLayout knows how wide the question is")
 		_check(hud._phases.get_child_count() == Hud.PHASES.size() + 1, "every step of a turn has its button")
 		screen.free()
+
+
+# ---- How a game begins ----
+
+func _test_opening() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	main.remember = false
+	main.openings = main.ALWAYS
+	root.add_child(main)
+	while not main.start:
+		for one: TableCharacter in main.find_children("*", "TableCharacter", true, false):
+			_check(not one.is_visible_in_tree() or one.position.length() > Look.HALF, "nobody stands in the middle while everything loads")
+		await process_frame
+	main._settings.delay = 0.0
+	main.start._begin()
+	var opening := _opening_of(main)
+	_check(opening != null and not main.hud.visible, "a game begins with the opening")
+	for i in 7:
+		await process_frame
+		opening._process(0.05)
+	_check(main._board.position.y < -0.1, "the island rises")
+	var key := InputEventKey.new()
+	key.keycode = KEY_SPACE
+	key.pressed = true
+	opening._input(key)
+	await process_frame
+	await process_frame
+	_begun(main, "a key ends the opening")
+	main.play_again()
+	opening = _opening_of(main)
+	_check(opening != null, "the next game has an opening too")
+	var pictures := 0
+	while _opening_of(main) and pictures < 400:
+		opening._process(0.05)
+		pictures += 1
+		await process_frame
+	_check(pictures < 400, "the opening ends by itself")
+	_begun(main, "after the opening")
+	main.leave()
+	# The game that was left looks once more whether its pause is over.
+	for i in 3:
+		await process_frame
+	main.free()
+
+
+func _opening_of(main: Node) -> Opening:
+	for one in main.get_children():
+		if one is Opening and not one.is_queued_for_deletion():
+			return one
+	return null
+
+
+func _begun(main: Node, when: String) -> void:
+	_check(_opening_of(main) == null, when + " nothing is left of it")
+	_check(main.hud.visible and main.view.visible and not main.view.filming, when + " the game can be seen")
+	_check(main._board.position.y == 0 and main._board.around.position.y == 0, when + " the island is where it belongs")
+	_check(not main.view._undealt, when + " the cards are dealt")
+	for seat: int in main.view.people.size():
+		var one: TableCharacter = main.view.people[seat]
+		_check(one.position.length() > Look.HALF, when + " everybody sits at the table")
+		_check(one.visible or seat == main.game.seat, when + " the others can be seen")
 
 
 func _look_inside(what: Node, size: Vector2i) -> void:

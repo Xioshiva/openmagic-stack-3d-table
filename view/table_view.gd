@@ -47,6 +47,11 @@ var _targets: Array = []
 var _input := TableInput.new(self)
 var _story := TableStory.new(self)
 var _hand_down := 0.0
+## While Opening shows the table, one's own character is there to be seen too.
+var filming := false
+## Before the cards are dealt, nobody holds any.
+var _undealt := false
+var _dealing := false
 ## Whose hand lies before us.
 var _open_hand := 0
 
@@ -95,6 +100,30 @@ func _ready() -> void:
 	hud.pile_wanted.connect(_show_pile)
 	sounds.play("shuffle", _layout.pile(game.seat, "library").origin)
 	refresh([])
+
+
+## Before a game begins: no fire burns, and nobody holds cards until `deal`. Waking lights every fire
+## that `wake_life` has not lit yet.
+func sleep(now: bool) -> void:
+	for life in _lives:
+		if life.asleep != now:
+			life.asleep = now
+	if now:
+		_undealt = true
+		refresh([])
+
+
+func wake_life(seat: int) -> void:
+	_lives[seat].asleep = false
+
+
+## Deals the first hands, a card to everybody in turn.
+func deal() -> void:
+	_undealt = false
+	_dealing = true
+	refresh([])
+	_dealing = false
+	sounds.play("shuffle", _layout.pile(game.seat, "library").origin)
 
 
 ## The cards that somebody else holds.
@@ -146,8 +175,8 @@ func _on_landed(card: Card3D) -> void:
 
 
 ## Lets a card fly to its goal, a moment after the ones before it.
-func _launch(card: Card3D) -> void:
-	card.fly(minf(_starts * 0.07, 0.8))
+func _launch(card: Card3D, seat := 0, number := -1) -> void:
+	card.fly((number * people.size() + posmod(seat - game.seat, people.size())) * 0.045 if _dealing and number >= 0 else minf(_starts * 0.07, 0.8))
 	_starts += 1
 
 
@@ -247,6 +276,8 @@ func _choose_hand() -> void:
 
 
 func _hand_of(seat: int) -> Array:
+	if _undealt:
+		return []
 	return game.state.view.hand if seat == game.seat else TableGame.hand_of(game.state.view, seat)
 
 
@@ -274,7 +305,7 @@ func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefie
 	card.fade(data.has("phased_out"))
 	if card.has_meta("takes_off"):
 		card.remove_meta("takes_off")
-		_launch(card)
+		_launch(card, game.seat, game.state.view.hand.find(data))
 
 
 func _forget_place(card: Card3D) -> void:
@@ -343,14 +374,14 @@ func _place_hidden_cards() -> void:
 		if p.id == game.seat:
 			continue
 		var held: Array = _hands[p.id]
-		var hidden: int = p.hand_size - _hand_of(p.id).size()
+		var hidden: int = 0 if _undealt else p.hand_size - _hand_of(p.id).size()
 		while held.size() < hidden:
 			var card := _new_card(-1)
 			card.collision_layer = 0
 			card.dress(null, _back)
 			card.jump_to(_layout.pile(p.id, "library", p.library_size * THICK, true))
 			held.append(card)
-			_launch(card)
+			_launch(card, p.id, held.size() - 1)
 		while held.size() > hidden:
 			held.pop_back().queue_free()
 
@@ -453,13 +484,16 @@ func _process(delta: float) -> void:
 			card.goal = _layout.stack(camera, at[0], at[1], TableLayout.is_wide(card.data))
 		card.raised = 0.012 if card == hovered and card.lies() and not card.has_meta("pile") else 0.0
 	for seat in _hands.size():
-		var fan := people[seat].held_cards()
-		for i in _hands[seat].size():
-			_hands[seat][i].goal = TableLayout.held(fan, i, _hands[seat].size())
+		var who := people[seat]
+		var fan := who.held_cards()
+		var count := _hands[seat].size()
+		who.holding = 0 if _undealt or seat == game.seat else game.state.view.players[seat].hand_size
+		for i in count:
+			_hands[seat][i].goal = TableLayout.held(fan, i, count, who.lifted if i == who.lifted_card % count else 0.0)
 	# One's own character would sit in front of the camera.
 	var own := people[game.seat]
 	var there := camera.global_position - own.global_position
-	own.visible = Vector2(there.x, there.z).length() > 1.0 and camera.global_position.z < own.global_position.z - 0.2
+	own.visible = filming or Vector2(there.x, there.z).length() > 1.0 and camera.global_position.z < own.global_position.z - 0.2
 	hud.place_plates(camera, people, game.seat)
 	hud.fade_showcase(_may_answer(), delta)
 

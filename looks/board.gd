@@ -20,6 +20,7 @@ const PIECES: Array = [[-2.62, 1.98, 0.42, 0.085], [-2.18, 1.86, 0.20, 0.13], [-
 var realms: Array[Realm] = []
 var garden := Garden.new()
 var dragon := Dragon.new()
+var around := Around.new()
 ## A stone for every side of the island, from ours on, as the clock goes.
 var _stones: Array[MeshInstance3D] = []
 var _runes: ShaderMaterial
@@ -53,6 +54,7 @@ func _init(cloth: Material) -> void:
 	add_child(dragon)
 	for i in PIECES.size():
 		_piece(i)
+	add_child(around)
 	# What keeps it in the air
 	var glow := OmniLight3D.new()
 	glow.position = Vector3(0, 0.03, 0)
@@ -137,6 +139,16 @@ func _light_up(t: float, side: int) -> void:
 	_runes.set_shader_parameter("lit", lit)
 
 
+## How far one of `realms` has come out of the land, from 0 to 1. Opening lets them grow.
+func grow(which: int, how_far: float) -> void:
+	var realm := realms[which]
+	realm.visible = how_far > 0.01
+	realm.scale = Vector3.ONE * maxf(how_far, 0.01)
+	if which == 1:
+		garden.scale.y = maxf(how_far, 0.01)
+	dragon.visible = realms.all(func(r: Realm) -> bool: return r.visible)
+
+
 ## Somebody played a spell of these colours. `power` goes from 0 to 1.
 func stir(colors: Array, power: float) -> void:
 	for realm in realms:
@@ -148,6 +160,8 @@ func stir(colors: Array, power: float) -> void:
 		garden.bloom(power if colors else power * 0.4)
 	if power > 0.8:
 		dragon.roar()
+	var tints: Array = colors.map(func(c: String) -> Color: return Dragon.GLOWS[COLORS[c]] if COLORS.has(c) else Color("7be04a"))
+	around.stir(tints[0].lerp(tints[-1], 0.5) if tints else Color("d8c8a0"), power)
 
 
 func _burst(at: Vector3) -> void:

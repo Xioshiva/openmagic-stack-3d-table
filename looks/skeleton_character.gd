@@ -5,6 +5,7 @@ extends TableCharacter
 ## that needs:
 ## - bones called head, neck, chest, spine, and tail_1, tail_2...
 ## - an arm of shoulder_R, upper_arm_R, lower_arm_R and hand_R, which reaches for the table
+## - the same with _L, which holds the cards, with fingers of three bones each: thumb1_L, index1_L...
 ## - loose parts that swing after the head: ear_L, ear_R, hat_1, hat_2, hood, flower, scarf_1,
 ##   frill_L, frill_R, sleeve_L, sleeve_R, sash_1
 ## - face shapes called blink, happy, sad, angry, surprised and relaxed, lookLeft, lookRight, lookUp
@@ -22,6 +23,15 @@ var skeleton: Skeleton3D
 ## clothes that would go through the table.
 var tucked := {}
 
+## How this one holds the cards, on top of what the bones say: `at` moves the hand, `turn` turns it by so many
+## degrees, and `cards` moves the cards in it. All three are lists of three numbers.
+var hold := {}
+
+var _left: Arm
+var _right: Arm
+var _hold := Transform3D.IDENTITY  # where the left hand is while it holds cards, in this node's space
+var _fan := Transform3D.IDENTITY  # the cards in the space of that hand
+var _grip := 0.0
 var _faces: Array[Array] = []  # [mesh, {shape name: number}]
 var _rest := {}  # bone name: its resting place in the skeleton
 var _bends := {}  # bone name: how it turns in this picture, on top of its resting place
@@ -40,8 +50,9 @@ var _swing_speed := Vector2.ZERO
 
 
 ## `back` is how much further from the table this one sits, for a big belly or a wide robe.
-static func from_model(model: Node3D, back := 0.0) -> SkeletonCharacter:
+static func from_model(model: Node3D, back := 0.0, holds := {}) -> SkeletonCharacter:
 	var out := SkeletonCharacter.new()
+	out.hold = holds
 	out.add_child(model)
 	model.position.z -= back
 	out._read(model)
@@ -86,6 +97,35 @@ func _read(model: Node3D) -> void:
 	if fan and fan.skin and _rest.has("hand_L"):
 		_held = _place_of(fan)
 		fan.hide()
+	_left = Arm.find(skeleton, "_L")
+	_right = Arm.find(skeleton, "_R")
+	if _left:
+		_read_hold()
+
+
+## Works out how the left hand holds cards so that the eyes can read them and the table sees their backs.
+func _read_hold() -> void:
+	var three := func(key: String) -> Vector3:
+		var a: Array = hold.get(key, [0, 0, 0])
+		return Vector3(a[0], a[1], a[2])
+	var shoulder := _outward * (skeleton.get_bone_global_rest(_left.bones[1])).origin
+	var size := _outward.basis.get_scale().x
+	var wrist: Vector3 = shoulder + Vector3(-0.05, -0.02, 1).normalized() * _left.length * size * 0.9 + three.call("at")
+	var eyes := (_outward * (_rest.head as Transform3D)).origin + Vector3(0, 0.1, 0.1) if _rest.has("head") else Vector3(0, 1, 0.1)
+	# The fronts lean back a little, and look to the eyes.
+	var there := eyes - wrist
+	var front := Vector3(there.x * 1.2, 0.09, -0.24).normalized()
+	var up := (Vector3.UP - front * front.y).normalized()
+	var cards := Basis(up.cross(-front), up, -front)
+	# The fingers go behind the cards, to the other side and a little up.
+	var along := Vector3(-0.75, 0.42, 0.3)
+	along = (along - front * along.dot(front)).normalized()
+	var hand := Basis(along, front.cross(along), front)
+	var extra: Vector3 = three.call("turn")
+	hand = Basis.from_euler(extra * PI / 180) * hand
+	_hold = Transform3D(hand * _left.palm.inverse(), wrist)
+	var middle := up * Card3D.HEIGHT * TableLayout.HELD * 0.44 + cards * (three.call("cards") as Vector3)
+	_fan = _hold.affine_inverse() * Transform3D(cards, wrist + _hold.basis * _left.grip * size + middle)
 
 
 func _from_skeleton() -> Transform3D:
@@ -140,11 +180,11 @@ func face() -> Vector3:
 
 ## The cards move with the hand that holds them.
 func held_cards() -> Transform3D:
-	if not _rest.has("hand_L"):
+	if not _left:
 		return global_transform * _held
-	var hand := skeleton.get_bone_global_pose(skeleton.find_bone("hand_L"))
-	var moved := _outward * hand * (_rest.hand_L as Transform3D).affine_inverse() * _outward.affine_inverse()
-	return global_transform * moved * _held
+	var hand := _outward * skeleton.get_bone_global_pose(_left.bones[3])
+	hand.basis = hand.basis.orthonormalized()
+	return global_transform * hand * _fan
 
 
 ## Playing a card also takes a word or two.
@@ -162,6 +202,7 @@ func animate(delta: float) -> void:
 	_animate_body(delta)
 	_apply_bends()
 	_animate_head(delta)
+	_hold_cards(delta)
 	_animate_arm()
 	_animate_face(delta)
 
@@ -195,8 +236,7 @@ func _animate_body(delta: float) -> void:
 	_lean = lerpf(_lean, lean, 1 - exp(-13 * delta))
 	_bend("spine", Vector3.RIGHT, _lean * 0.6)
 	_bend("chest", Vector3.RIGHT, _lean * 0.6)
-	# Whoever leans over the table turns less and lifts the hand with the cards, which keeps it above the frame.
-	_bend("upper_arm_L", Vector3.RIGHT, -0.3 * maxf(_lean, 0))
+	# Whoever leans over the table turns less.
 	var turned := gaze.body * (1 - smoothstep(0.02, 0.2, _lean))
 	_bend("spine", Vector3.UP, turned * 0.08)
 	_bend("chest", Vector3.UP, turned * 0.14)
@@ -283,58 +323,61 @@ static func _looking(a: Vector2) -> Basis:
 	return Basis(Vector3.UP, a.x) * Basis(Vector3.RIGHT, -a.y)
 
 
-# ---- The free hand ----
+# ---- Hands ----
 
-## Where the hand goes, in this node's space, and how much it wants to be there.
+## The left hand holds the cards up to the eyes, with the fingers behind them and the thumb in front.
+func _hold_cards(delta: float) -> void:
+	if not _left:
+		return
+	_grip = move_toward(_grip, 1.0 if holding > 0 else 0.0, delta * 1.6)
+	var weight := smoothstep(0, 1, _grip)
+	if weight <= 0:
+		_left.close(0)
+		return
+	var time: float = _time * temper.pace
+	# With the chest, but not as far: whoever leans over the table lifts the cards.
+	var chest := skeleton.find_bone("chest")
+	var moved := _outward * skeleton.get_bone_global_pose(chest) * skeleton.get_bone_global_rest(chest).affine_inverse() * _outward.affine_inverse() if chest >= 0 else Transform3D.IDENTITY
+	var at := _hold.origin.lerp(moved * _hold.origin, 0.6)
+	at.y = maxf(at.y, _hold.origin.y - 0.015) + 0.004 * sin(time * 0.9) + 0.012 * lifted
+	at.x += 0.003 * sin(time * 0.53)
+	var turned := Basis.from_euler(Vector3(0.03 * sin(time * 0.7) - 0.1 * lifted, 0.04 * sin(time * 0.41), 0.03 * sin(time * 0.6))) * _hold.basis
+	var inward := _outward.affine_inverse()
+	_left.bring(inward * at, weight, (inward.basis.orthonormalized() * turned).orthonormalized(), inward.basis * Vector3(0.7, -0.75, -0.1))
+	_left.close(weight)
+
+
+## Where the free hand goes, in this node's space, and how much it wants to be there.
 func _animate_arm() -> void:
-	if not (_rest.has("shoulder_R") and _rest.has("upper_arm_R") and _rest.has("lower_arm_R") and _rest.has("hand_R")):
+	if not _right:
 		return
 	var time: float = _time * temper.pace
 	var goal := Vector3.ZERO
 	var weight := 0.0
 	if _gesture > 0:
-		# Up, forward to the table and back. The gesture runs from 1 to 0.
+		# To the cards, forward to the table and back. The gesture runs from 1 to 0.
 		var t := 1 - _gesture
 		goal = Vector3(-0.08, Look.TABLE_HEIGHT + 0.08 + 0.2 * sin(minf(t * 2, 1) * PI), 0.47)
-		weight = smoothstep(0, 0.3, t) * smoothstep(1, 0.6, t)
+		if holding > 0:
+			goal = _beside_cards().lerp(goal, smoothstep(0.12, 0.42, t))
+		weight = smoothstep(0, 0.16, t) * smoothstep(1, 0.6, t)
+	elif lifted > 0 and holding > 0:
+		goal = _beside_cards()
+		weight = smoothstep(0, 0.7, lifted) * 0.95
 	elif feeling == "angry":
 		goal = Vector3(-0.2, Look.TABLE_HEIGHT + 0.05 + 0.13 * absf(sin(time * 6.5)), 0.36)
 		weight = strength * minf(1, temper.lively) * 0.85
 	elif feeling == "happy":
 		goal = Vector3(-0.3, 0.95 + 0.05 * sin(time * 8), 0.26)
 		weight = strength * minf(1, temper.lively) * 0.8
-	if weight < 0.01:
-		return
+	if weight >= 0.01:
+		_right.bring(_outward.affine_inverse() * goal, weight)
 
-	var bones: Array[int] = []
-	for bone: String in ["shoulder_R", "upper_arm_R", "lower_arm_R", "hand_R"]:
-		bones.append(skeleton.find_bone(bone))
-	var shoulder := skeleton.get_bone_global_pose(bones[0])
-	var upper := skeleton.get_bone_global_pose(bones[1])
-	var lower := skeleton.get_bone_global_pose(bones[2])
-	var hand := skeleton.get_bone_global_pose(bones[3])
-	goal = hand.origin.lerp(_outward.affine_inverse() * goal, weight)
-	# Two sides of a triangle are known, so the elbow follows. It stays on the side where it is.
-	var a := upper.origin.distance_to(lower.origin)
-	var b := lower.origin.distance_to(hand.origin)
-	var way := goal - upper.origin
-	var far := clampf(way.length(), absf(a - b) + 0.001, (a + b) * 0.995)
-	way = way.normalized()
-	goal = upper.origin + way * far
-	var aside := lower.origin - upper.origin
-	aside = (aside - way * aside.dot(way)).normalized()
-	var along := (a * a - b * b + far * far) / (2 * far)
-	var elbow := upper.origin + way * along + aside * sqrt(maxf(0, a * a - along * along))
 
-	var first := Quaternion((lower.origin - upper.origin).normalized(), (elbow - upper.origin).normalized())
-	var new_upper := Basis(first) * upper.basis.orthonormalized()
-	var old_way := first * (hand.origin - lower.origin)
-	var second := Quaternion(old_way.normalized(), (goal - elbow).normalized())
-	var new_lower := Basis(second * first) * lower.basis.orthonormalized()
-	skeleton.set_bone_pose_rotation(bones[1], (shoulder.basis.orthonormalized().inverse() * new_upper).get_rotation_quaternion())
-	skeleton.set_bone_pose_rotation(bones[2], (new_upper.inverse() * new_lower).get_rotation_quaternion())
-	# The hand itself keeps its direction.
-	skeleton.set_bone_pose_rotation(bones[3], (new_lower.inverse() * hand.basis.orthonormalized()).get_rotation_quaternion())
+## Where the free hand can take a card, in this node's space.
+func _beside_cards() -> Vector3:
+	var fan := global_transform.affine_inverse() * held_cards()
+	return fan * Vector3(-0.07, 0.015, -0.045)
 
 
 # ---- Face ----

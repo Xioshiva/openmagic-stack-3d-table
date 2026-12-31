@@ -9,6 +9,9 @@ extends Node3D
 var settings_file := "user://settings.cfg"
 ## Off for tests, which must not touch the player's settings.
 var remember := true
+## Whether games begin with an Opening. Tests, which do not `remember`, have no time for it.
+enum {NEVER, USUALLY, ALWAYS}
+var openings := USUALLY
 var looks: Array[Look] = []
 var look: Look
 var engine: RefCounted
@@ -21,6 +24,8 @@ var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
+var _board: Board  # null if the look has a table of its own kind
+var _curtain := Curtain.new()
 var _dice: Dice
 ## What the characters look at while no game runs.
 var _idle: Attention
@@ -41,6 +46,8 @@ var _chosen := -1
 
 func _ready() -> void:
 	Style.theme()  # with the signs for mana
+	add_child(_curtain)
+	_curtain.close("Setting the table…")
 	_read_settings()
 	_sounds.set_volumes(_settings)
 	_use_screen()
@@ -49,6 +56,7 @@ func _ready() -> void:
 	looks = FolderLook.find_all()
 	looks.append(Look.new())
 	if not ClassDB.class_exists("RulesEngine"):
+		_curtain.visible = false
 		_notice("The rules engine is missing. Build it with\ncargo build --release --manifest-path table3d/engine/Cargo.toml\nand start again. See table3d/README.md.")
 		if "--check" in OS.get_cmdline_user_args():
 			print("check: failed. The rules engine is missing.")
@@ -58,6 +66,7 @@ func _ready() -> void:
 	var wanted := looks.map(func(l: Look) -> String: return l.name).find(_wish.get("look", ""))
 	await build_room(looks[maxi(wanted, 0)])
 	show_start()
+	_curtain.open()
 	if "--check" in OS.get_cmdline_user_args():
 		_check_itself()
 
@@ -80,7 +89,8 @@ func _check_itself() -> void:
 # ---- The room ----
 
 func build_room(with_look: Look) -> void:
-	var words := _notice("Setting the table…")
+	if not _curtain.visible:
+		_curtain.close("Setting the table…")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if _world:
@@ -98,20 +108,25 @@ func build_room(with_look: Look) -> void:
 	_world = Node3D.new()
 	add_child(_world)
 	_world.add_child(look.room())
+	_curtain.show_done(0.25)
+	await get_tree().process_frame
 	var board := look.table()
 	board.sounded.connect(_sounds.play)
 	board.poked.connect(_all_look.bind(1.3))
 	_world.add_child(board)
-	for i in mini(4, look.characters().size()):
-		person(i)
+	_board = board as Board
+	var many := mini(4, look.characters().size())
+	for i in many:
+		_curtain.show_done(lerpf(0.4, 1.0, float(i) / many))
 		await get_tree().process_frame
+		person(i)
+	_curtain.show_done(1)
 	_dice = Dice.new()
 	_dice.camera = rig.camera
 	_dice.knocked.connect(func(at: Vector3, how: float) -> void: _sounds.play("dice", at, linear_to_db(how)))
 	_dice.knocked.connect(func(at: Vector3, how: float) -> void:
 		if how > 0.4: _all_look(at, 0.8))
 	_world.add_child(_dice)
-	words.queue_free()
 
 
 ## One of the look's characters. Models are big, so each is loaded once.
@@ -119,6 +134,8 @@ func person(at: int) -> TableCharacter:
 	if not _cast.has(at):
 		var one := look.character(at)
 		one.set_meta("who", at)
+		# Until `seat_people` gives them a chair, they would stand in the middle of the table.
+		one.visible = false
 		_cast[at] = one
 		_world.add_child(one)
 	return _cast[at]
@@ -169,7 +186,8 @@ func show_start() -> void:
 		start.queue_free()
 		start = null
 		await build_room(looks[i])
-		show_start())
+		show_start()
+		_curtain.open())
 	add_child(start)
 	_show_choice()
 	var everybody: Array[TableCharacter] = []
@@ -211,8 +229,14 @@ func faces_of(pack: CardPack3D) -> CardFaces:
 	return _faces
 
 
+func _has_opening() -> bool:
+	return _board != null and (openings == ALWAYS or openings == USUALLY and remember)
+
+
 func begin(wish: Dictionary) -> void:
+	_keep_picture()
 	if not engine.start(wish.setup):
+		_curtain.visible = false
 		start.show_problem(engine.problem)
 		return
 	_close_start()
@@ -225,13 +249,15 @@ func resume(saved: Dictionary) -> void:
 	if packs.is_empty():
 		start.show_problem("The cards of this game are not here any more.")
 		return
+	_keep_picture()
 	faces_of(packs[0])
 	if not engine.start_from_record(saved.record):
+		_curtain.visible = false
 		start.show_problem("This game cannot go on: " + engine.problem)
 		return
 	saved.pack = packs[0]
 	_close_start()
-	play(saved)
+	play(saved, true)
 
 
 func _close_start() -> void:
@@ -242,9 +268,16 @@ func _close_start() -> void:
 	start = null
 
 
+## The next picture comes out from under this one.
+func _keep_picture() -> void:
+	if _has_opening():
+		_curtain.hold()
+
+
 # ---- A game ----
 
-func play(wish: Dictionary) -> void:
+## Starts what the engine has ready. `short` leaves out of the opening who the players are.
+func play(wish: Dictionary, short := false) -> void:
 	var sitting: Array[int] = wish.sitting
 	var people: Array[TableCharacter] = []
 	for i in sitting.size():
@@ -288,8 +321,20 @@ func play(wish: Dictionary) -> void:
 	# Whoever comes last hears of the mouse first, and dice lie on top.
 	_world.move_child(_dice, -1)
 	move_child(_world, -1)
+	if _has_opening():
+		var opening := Opening.new(view, rig, _board, _light.environment, _sounds, short)
+		opening.done.connect(_run)
+		add_child(opening)
+		_curtain.open()
+		_dice.visible = false
+		return
 	rig.active = true
 	rig.go_home()
+	game.run()
+
+
+func _run() -> void:
+	_dice.visible = true
 	game.run()
 
 
@@ -325,18 +370,22 @@ func _notification(what: int) -> void:
 
 ## The same players and decks, with other luck.
 func play_again() -> void:
+	_keep_picture()
 	_put_away()
 	_played.setup.seed = randi()
 	if engine.start(_played.setup):
-		play(_played)
+		play(_played, true)
 	else:
 		show_start()
+		_curtain.open()
 
 
 func leave() -> void:
 	_save_by_itself(true)
+	_keep_picture()
 	_put_away()
 	show_start()
+	_curtain.open()
 
 
 func _put_away() -> void:

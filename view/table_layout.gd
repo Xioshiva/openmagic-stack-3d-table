@@ -264,15 +264,18 @@ static func hand(camera: Camera3D, index: float, count: int, raised: bool, down 
 	return camera.global_transform * Transform3D((Basis(Vector3.BACK, -lean) * facing_us).scaled(Vector3.ONE * scale), at)
 
 
-## Cards that others hold, as a fan of backs.
-static func held(fan: Transform3D, index: int, count: int) -> Transform3D:
+## How large the cards are that others hold.
+const HELD := 0.7
+
+## Cards that others hold, as a fan of backs. One of them can be pulled up, from 0 to 1.
+static func held(fan: Transform3D, index: int, count: int, lifted := 0.0) -> Transform3D:
 	var from_middle := index - (count - 1) / 2.0
-	var angle := from_middle * minf(0.2, 1.3 / maxf(count, 1))
+	var angle := from_middle * minf(0.17, 1.15 / maxf(count, 1))
 	# The backs look along +Z of the fan, so the fronts look at whoever holds them.
 	var fronts := Basis(Vector3.LEFT, Vector3.FORWARD, Vector3.DOWN)
-	var pivot := Vector3(0, -0.07, 0)
-	var turned := Transform3D(Basis(Vector3.BACK, -angle), pivot) * Transform3D(fronts, Vector3(0, 0.07, index * 0.0016))
-	turned.basis = turned.basis.scaled_local(Vector3.ONE * 0.62)
+	const PIVOT := 0.075
+	var turned := Transform3D(Basis(Vector3.BACK, -angle), Vector3(0, -PIVOT, 0)) * Transform3D(fronts, Vector3(0, PIVOT + 0.022 * lifted, (index - count / 2.0) * 0.0012))
+	turned.basis = turned.basis.scaled_local(Vector3.ONE * HELD)
 	return fan * turned
 
 

@@ -43,8 +43,13 @@ func go(target: Vector3, turn: float, height: float, distance: float, at_once :=
 
 ## The usual view, from one's own seat.
 func go_home(at_once := false) -> void:
-	go(Vector3(_aside(), Look.TABLE_HEIGHT + 0.1, 0.07), 0, 0.65, 2.55, at_once)
+	var there := home()
+	go(there.target, there.turn, there.height, there.distance, at_once, there.fov)
 	_at_home = true
+
+
+func home() -> Dictionary:
+	return {"target": Vector3(_aside(), Look.TABLE_HEIGHT + 0.1, 0.07), "turn": 0.0, "height": 0.65, "distance": 2.55, "fov": FOV}
 
 
 func _shape() -> float:

@@ -108,7 +108,9 @@ func environment() -> Environment:
 
 ## What the game is played on. The cloth is at TABLE_HEIGHT and reaches from -HALF to HALF.
 func table() -> Board:
-	return Board.new(cloth_material())
+	var out := Board.new(cloth_material())
+	out.around.show_back(card_back())
+	return out
 
 
 func cloth_material() -> Material:
