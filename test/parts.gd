@@ -889,6 +889,7 @@ func _look_inside(what: Node, size: Vector2i) -> void:
 static func _scrolls(one: Node) -> bool:
 	while one:
 		one = one.get_parent()
-		if one is ScrollContainer:
+		# As long as all of it fits, nothing scrolls, and what is in it has to be on the screen like the rest.
+		if one is ScrollContainer and (one.get_v_scroll_bar().visible or one.get_h_scroll_bar().visible):
 			return true
 	return false
