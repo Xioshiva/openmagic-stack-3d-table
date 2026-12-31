@@ -76,10 +76,16 @@ func card_at(point: Vector2, but: Card3D = null) -> Card3D:
 	return _hit(point, 2, but) as Card3D
 
 
-## The seat of the character at this point of the screen, or -1.
+## The seat of the character or the life total at this point of the screen, or -1.
 func seat_at(point: Vector2) -> int:
 	var hit := _hit(point, TableCharacter.LAYER, null)
-	return view.people.find(hit.get_parent()) if hit else -1
+	if not hit:
+		return -1
+	var whose := hit.get_parent()
+	if whose is LifeToken:
+		return view.seat_of_life(whose)
+	# One's own character sits where the camera is. It cannot be seen, so nobody means to click it.
+	return view.people.find(whose) if (whose as Node3D).visible else -1
 
 
 func _hit(point: Vector2, layer: int, but: Card3D) -> Node:

@@ -79,9 +79,10 @@ func _ready() -> void:
 	add_child(effects)
 	add_child(_input)
 	add_child(_story)
+	add_child(TargetSigns.new(self, _input))
 	attention = Attention.new(people, rig, self)
 	add_child(attention)
-	effects.strong = game.settings.get("effects", true)
+	_choose_effects()
 	for seat in game.setup.seats.size():
 		people[seat].global_transform = _layout.chair(seat)
 		_hands.append([])
@@ -144,11 +145,16 @@ func pointed_at() -> int:
 
 ## After the player changed something in the options.
 func use_settings() -> void:
-	# Whether blows, sparks and a shaking view show what happens, or only numbers.
-	effects.strong = game.settings.get("effects", true)
+	_choose_effects()
 	if _layout.facing != game.settings.get("face_me", false):
 		_layout.facing = not _layout.facing
 		refresh([])
+
+
+## Whether blows, sparks and a shaking view show what happens, or only numbers and words.
+func _choose_effects() -> void:
+	effects.strong = game.settings.get("effects", true)
+	Zzz.show_all(effects.strong)
 
 
 func color_of(seat: int) -> Color:
@@ -612,7 +618,26 @@ func pick(id: int) -> void:
 		hud.open_menu(game, options)
 
 
-## A character, a name or a button for somebody was clicked.
+## Whether a click on this player does something now: they can be chosen, or attacked instead of somebody else.
+func can_pick(seat: int) -> bool:
+	return _by_player.has(seat) or {"player": seat} in _targets and (_targets.size() > 1 or _input.aiming != null)
+
+
+func can_pick_somebody() -> bool:
+	return not _by_player.is_empty() or not _targets.is_empty()
+
+
+## Whether the next creature that is clicked attacks this player.
+func is_attacked_next(seat: int) -> bool:
+	return not _targets.is_empty() and game.defender() == {"player": seat}
+
+
+## The seat whose life total this is, or -1.
+func seat_of_life(token: Node) -> int:
+	return _lives.find(token)
+
+
+## A character, a life total, a name or a button for somebody was clicked.
 func pick_player(seat: int) -> void:
 	var options: Array = _by_player.get(seat, [])
 	if options.size() == 1:

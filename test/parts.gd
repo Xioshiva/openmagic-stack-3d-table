@@ -29,6 +29,7 @@ func _run() -> void:
 	_test_names()
 	_test_hand()
 	_test_choices()
+	_test_sickness()
 	_test_signs()
 	_test_saves()
 	_test_keys()
@@ -37,6 +38,7 @@ func _run() -> void:
 	_test_bodies()
 	await _test_seats()
 	await _test_opening()
+	await _test_picking()
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
 
@@ -206,6 +208,32 @@ func _test_hand() -> void:
 			var last := camera.unproject_position(TableLayout.hand(camera, count - 1, count, false).origin).x
 			_check(first > TableLayout.PLATE and (last < screen.x - TableLayout.QUESTION or screen.x < 1200), "a hand of %d is covered at %s" % [count, size])
 	camera.free()
+
+
+func _test_sickness() -> void:
+	var card := Card3D.new()
+	root.add_child(card)
+	var says := func(change: Dictionary, on_battlefield := true, count := 1) -> bool:
+		var about := _permanent(1, 0, "creature")
+		about.now.keywords = change.get("keywords", [])
+		about.now.types = change.get("types", ["creature"])
+		about.sick = change.get("sick", true)
+		card.write(about, on_battlefield, "1/1", count)
+		var words := "Summoning" in card._notes.text
+		_check(words == (card._zzz != null and card._zzz.visible), "letters rise exactly where the words are: %s" % change)
+		return words
+	_check(not says.call({"sick": false}), "a creature that was here before is awake")
+	_check(says.call({}), "a new creature has summoning sickness")
+	_check(not says.call({"keywords": ["haste"]}), "haste wakes it")
+	_check(says.call({"types": ["artifact", "creature"]}), "so has a new artifact creature")
+	_check(not says.call({"types": ["artifact"]}), "but no other artifact")
+	_check(says.call({}, true, 3), "a pile of new creatures shows it once, on top")
+	_check(not says.call({}, true, 0), "and not on the cards below")
+	says.call({})
+	_check(not says.call({}, false), "it ends when the creature leaves the battlefield")
+	says.call({})
+	_check(not says.call({"sick": false}), "and when it may attack")
+	card.free()
 
 
 # ---- What is chosen without asking ----
@@ -528,6 +556,59 @@ func _test_opening() -> void:
 	_begun(main, "after the opening")
 	main.leave()
 	# The game that was left looks once more whether its pause is over.
+	for i in 3:
+		await process_frame
+	main.free()
+
+
+## Players are chosen by a click on their character or their life total, and rings show when.
+func _test_picking() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	main.remember = false
+	main.openings = main.NEVER
+	root.add_child(main)
+	while not main.start:
+		await process_frame
+	main._settings.delay = 0.0
+	main.start.wish.opponents = 3
+	main.start._fill()
+	main.start._begin()
+	while not main.game or not main.game.my_turn_to_choose():
+		await process_frame
+	var view: TableView = main.view
+	var input: TableInput = view._input
+	var signs: TargetSigns = view.get_children().filter(func(n: Node) -> bool: return n is TargetSigns)[0]
+	var on_screen := func(at: Vector3) -> Vector2: return main.rig.camera.unproject_position(at)
+	for i in 4:
+		await physics_frame
+	for seat in 4:
+		_check(input.seat_at(on_screen.call(view._lives[seat].global_position + Vector3(0, 0.06, 0))) == seat, "the life total of seat %d can be clicked" % seat)
+		_check(not view.can_pick(seat), "nobody is chosen while a hand is kept")
+		if seat > 0:
+			_check(input.seat_at(on_screen.call(view.people[seat].top() - Vector3(0, 0.6, 0))) == seat, "the character of seat %d can be clicked" % seat)
+	_check(not view.people[0].visible, "one's own character is not seen from its place")
+	for x in range(0, 1600, 50):
+		for y in range(0, 900, 50):
+			if input.seat_at(Vector2(x, y)) == 0:
+				_check(Vector2(x, y).distance_to(on_screen.call(view._lives[0].global_position)) < 200, "a click beside the life total does not choose oneself: %d, %d" % [x, y])
+	view._targets = [{"player": 1}, {"player": 2}, {"player": 3}]
+	_check(range(4).filter(view.can_pick) == [1, 2, 3], "whoever can be attacked can be clicked")
+	for i in 30:
+		signs._process(0.05)
+	_check(signs._signs.map(func(one: Node3D) -> bool: return one.visible) == [false, true, true, true], "and has a ring")
+	view._targets = [{"player": 1}]
+	_check(not view.can_pick(1), "a click changes nothing if there is only one to attack")
+	input.aiming = view.cards.values()[0]
+	_check(view.can_pick(1), "but an arrow can go there")
+	input.aiming = null
+	view._targets = []
+	view._by_player = {0: [{}], 2: [{}]}
+	_check(range(4).filter(view.can_pick) == [0, 2], "so can everybody whom a spell can target")
+	view._by_player = {}
+	for i in 30:
+		signs._process(0.05)
+	_check(signs._signs.all(func(one: Node3D) -> bool: return not one.visible), "the rings go when the choice is over")
+	main.leave()
 	for i in 3:
 		await process_frame
 	main.free()

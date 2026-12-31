@@ -43,6 +43,7 @@ var _notes: Label3D
 var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
 var _shade: MeshInstance3D
+var _zzz: Zzz
 var _bump := 0.0
 var _hop := 0.03
 var _raise := 0.0
@@ -276,6 +277,8 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	_notes.text = ""
 	_badge_plate.hide()
 	_notes_plate.hide()
+	if _zzz:
+		_zzz.hide()
 	if card.is_empty() or not on_battlefield or count == 0:
 		return
 	var strength := Wording.strength(card)
@@ -290,8 +293,12 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	for kind: String in card.counters:
 		if kind not in ["loyalty", "defense"]:
 			notes.append("%d × %s" % [card.counters[kind], kind])
-	if card.sick and "creature" in card.now.types and "haste" not in card.now.keywords:
-		notes.append("can't\nattack yet")
+	if Wording.has_summoning_sickness(card):
+		notes.append("Summoning\nsickness")
+		if not _zzz:
+			_zzz = Zzz.new()
+			add_child(_zzz)
+		_zzz.show()
 	_notes.text = "\n".join(notes)
 	# Words need more room than "×3".
 	_notes.font_size = 40 if _notes.text.length() < 5 else 30
