@@ -18,6 +18,7 @@ static var _speck: QuadMesh
 static var _streak: QuadMesh
 static var _streak_paint: Shader
 static var _ring_paint: Shader
+static var _splash_paint: Shader
 static var _dot: GradientTexture2D
 
 
@@ -44,6 +45,9 @@ func number(text: String, color: Color, at: Vector3, size := 1.0) -> void:
 	label.set_meta("at", at)
 	label.position = at + Vector3(0.1 * size * beside, 0.05, 0)
 	label.scale = Vector3.ONE * 0.3
+	if text.begins_with("-"):
+		label.add_child(_splash(color, text.length(), size))
+		label.modulate = Color("fff3e0")
 	add_child(label)
 	var move := create_tween().set_parallel()
 	move.tween_property(label, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -53,9 +57,63 @@ func number(text: String, color: Color, at: Vector3, size := 1.0) -> void:
 	move.chain().tween_callback(label.queue_free)
 
 
+## A burst with points behind a number that hurts. It always looks at the camera, like the number.
+func _splash(color: Color, wide: int, size: float) -> MeshInstance3D:
+	if not _splash_paint:
+		_splash_paint = Shader.new()
+		_splash_paint.code = "
+shader_type spatial;
+render_mode unshaded, shadows_disabled, depth_test_disabled, depth_draw_never;
+uniform vec4 color : source_color;
+uniform float seed;
+uniform float fade = 1.0;
+void vertex() {
+	float big = length(MODEL_MATRIX[0].xyz);
+	vec4 middle = VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
+	POSITION = PROJECTION_MATRIX * (middle + vec4(VERTEX.xy * big, 0.0, 0.0));
+}
+float chance(float n) { return fract(sin(n * 78.233 + seed) * 43758.5453); }
+void fragment() {
+	vec2 p = (UV - 0.5) * 2.0;
+	float far = length(p);
+	float turn = (atan(p.y, p.x) / 6.2831853 + 0.5) * 13.0;
+	float point = floor(turn);
+	float along = abs(fract(turn) - 0.5) * 2.0;
+	float reach = mix(0.5 + 0.08 * chance(point), 0.74 + 0.24 * chance(point + 20.0), pow(1.0 - along, 1.5));
+	float soft = fwidth(far) * 1.2;
+	float shape = smoothstep(reach + soft, reach - soft, far);
+	float inner = smoothstep(reach - 0.09 + soft, reach - 0.09 - soft, far);
+	vec3 deep = color.rgb * vec3(0.42, 0.16, 0.2);
+	vec3 body = mix(color.rgb * vec3(1.0, 0.62, 0.5), deep, smoothstep(0.1, 0.75, far));
+	ALBEDO = mix(vec3(0.03, 0.008, 0.015), body, inner);
+	ALPHA = shape * fade;
+}"
+	var paint := ShaderMaterial.new()
+	paint.shader = _splash_paint
+	paint.set_shader_parameter("color", color)
+	paint.set_shader_parameter("seed", randf() * 10)
+	paint.render_priority = 4
+	var out := MeshInstance3D.new()
+	var sheet := QuadMesh.new()
+	sheet.size = Vector2(0.13 + 0.045 * wide, 0.23) * size
+	out.mesh = sheet
+	out.material_override = paint
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	out.extra_cull_margin = 0.2
+	create_tween().tween_method(func(t: float) -> void: paint.set_shader_parameter("fade", t), 1.0, 0.0, 0.4).set_delay(0.8)
+	return out
+
+
+## Something with this much weight, from 0 to 1, came down on the cloth.
+func land(at: Vector3, wide: float, weight: float) -> void:
+	puff(at, wide, weight)
+	if weight > 0.45:
+		sparks(at, Color("ffd9a0"), roundi(8 + 20 * weight), 0.3 + 0.4 * weight, 0.009, 0.35)
+
+
 ## Glowing sparks that fly apart. Many of them mean something big: that also flashes and sends a ring
 ## over the cloth.
-func sparks(at: Vector3, color: Color, count := 18, speed := 0.55, size := 0.012) -> void:
+func sparks(at: Vector3, color: Color, count := 18, speed := 0.55, size := 0.012, light := 1.0) -> void:
 	if not strong or _bursts >= MOST:
 		return
 	var how := ParticleProcessMaterial.new()
@@ -83,21 +141,21 @@ func sparks(at: Vector3, color: Color, count := 18, speed := 0.55, size := 0.012
 	out.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 	if count >= 24:
 		var power := minf(count / 44.0, 1.0)
-		_shine(at, color, power)
+		_shine(at, color, power * light)
 		if at.y < Look.TABLE_HEIGHT + 0.12:
 			_ring(at, color, power)
 
 
 ## Dust from the cloth, around something that landed on it.
-func puff(at: Vector3, wide := 0.08) -> void:
+func puff(at: Vector3, wide := 0.08, weight := 0.2) -> void:
 	if not strong or _bursts >= MOST:
 		return
 	var how := ParticleProcessMaterial.new()
 	how.direction = Vector3.UP
 	how.spread = 180
 	how.flatness = 0.92
-	how.initial_velocity_min = 0.06
-	how.initial_velocity_max = 0.17
+	how.initial_velocity_min = 0.05 + 0.1 * weight
+	how.initial_velocity_max = 0.12 + 0.3 * weight
 	how.gravity = Vector3(0, 0.03, 0)
 	how.damping_min = 0.2
 	how.damping_max = 0.3
@@ -108,7 +166,7 @@ func puff(at: Vector3, wide := 0.08) -> void:
 	how.emission_ring_radius = wide
 	how.emission_ring_inner_radius = wide * 0.7
 	how.emission_ring_height = 0.004
-	_once(at, how, _paint(Color(0.78, 0.83, 0.78, 0.15), 1.0, false), 14, 0.7, 0.05)
+	_once(at, how, _paint(Color(0.78, 0.83, 0.78, 0.12 + 0.2 * weight), 1.0, false), roundi(12 + 20 * weight), 0.65 + 0.3 * weight, 0.045 + 0.03 * weight)
 
 
 ## One lamp for all flashes. A new one takes it over.

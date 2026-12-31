@@ -52,6 +52,11 @@ func seat_space(seat: int) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, turn_of(seat)), Vector3.ZERO)
 
 
+## Where a seat's permanents lie, in its own space.
+func area() -> Rect2:
+	return Rect2(_zone.left, _zone.front, _zone.right - _zone.left, _zone.back - _zone.front)
+
+
 ## Where a character sits, looking at the table.
 func chair(seat: int) -> Transform3D:
 	return side(turn_of(seat))

@@ -96,7 +96,9 @@ func build_room(with_look: Look) -> void:
 	_world = Node3D.new()
 	add_child(_world)
 	_world.add_child(look.room())
-	_world.add_child(look.table())
+	var board := look.table()
+	board.sounded.connect(_sounds.play)
+	_world.add_child(board)
 	for i in mini(4, look.characters().size()):
 		person(i)
 		await get_tree().process_frame
