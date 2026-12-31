@@ -14,7 +14,7 @@ var view: TableView
 var hud: Hud
 var start: StartScreen
 
-var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "fine": true, "facing": true, "calm": true, "full": false}
+var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "quality": "high", "facing": true, "calm": true, "full": false}
 var _wish := {}
 var _light := WorldEnvironment.new()
 var _world: Node3D
@@ -325,20 +325,22 @@ func _read_settings() -> void:
 	for key: String in _settings:
 		_settings[key] = file.get_value("play", key, _settings[key])
 	_settings.delay = maxf(_settings.delay, 0.05)
+	# What it was called before there were three levels.
+	if not file.get_value("play", "fine", true) and not file.has_section_key("play", "quality"):
+		_settings.quality = "low"
 	if file.has_section("start"):
 		for key in file.get_section_keys("start"):
 			_wish[key] = file.get_value("start", key)
 
 
 func _set_quality() -> void:
-	_light.environment = look.environment(_settings.fine)
-	get_viewport().msaa_3d = Viewport.MSAA_4X if _settings.fine else Viewport.MSAA_DISABLED
+	Quality.use(_settings.quality, look.environment(), _light, get_viewport())
 
 
 ## After the player changed something in the options.
 func _use_settings() -> void:
 	_sounds.set_volumes(_settings)
-	if _light.environment.ssil_enabled != _settings.fine:
+	if Quality.level != _settings.quality:
 		_set_quality()
 	_use_screen()
 	if view:

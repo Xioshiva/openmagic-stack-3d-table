@@ -74,6 +74,7 @@ common/physics_ticks_per_second=120
 
 [rendering]
 
+reflections/reflection_atlas/reflection_count=1
 anti_aliasing/quality/msaa_3d=2
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3

@@ -46,8 +46,8 @@ func _draw_numbers() -> void:
 	for i in 20:
 		var label := Label.new()
 		label.text = "%d%s" % [i + 1, "." if i + 1 in [6, 9] else ""]
-		label.add_theme_font_override("font", Style.serif())
-		label.add_theme_font_size_override("font_size", 78)
+		label.add_theme_font_override("font", Style.numbers())
+		label.add_theme_font_size_override("font_size", 74)
 		label.add_theme_color_override("font_color", Color.WHITE)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

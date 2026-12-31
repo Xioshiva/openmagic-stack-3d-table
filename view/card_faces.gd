@@ -44,8 +44,9 @@ func front(card: Dictionary) -> StandardMaterial3D:
 	if not _materials.has(key):
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color("6f6858")
-		material.roughness = 0.48
-		material.metallic_specular = 0.35
+		# Hardly any shine, because the lamp over the table would lie on the card like a veil.
+		material.roughness = 0.7
+		material.metallic_specular = 0.08
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_materials[key] = material
 		_to_draw.append({"key": key, "card": card})
@@ -90,7 +91,7 @@ func _paint(key: String, picture: Texture2D) -> void:
 	material.emission_texture = picture
 	material.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	material.emission = Color.WHITE
-	material.emission_energy_multiplier = 0.42
+	material.emission_energy_multiplier = 0.85
 	changed.emit(key)
 
 

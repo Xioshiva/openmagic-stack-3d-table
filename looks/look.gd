@@ -79,7 +79,7 @@ func fires() -> Array[Vector3]:
 
 
 ## The light that is everywhere, and what the camera makes of it. Quality decides which of it is shown.
-func environment(fine := true) -> Environment:
+func environment() -> Environment:
 	var out := Environment.new()
 	out.background_mode = Environment.BG_COLOR
 	out.background_color = Color("14121c")
@@ -91,7 +91,7 @@ func environment(fine := true) -> Environment:
 	out.tonemap_agx_white = 6.0
 	out.adjustment_enabled = true
 	out.adjustment_saturation = 1.12
-	out.ssao_enabled = fine
+	out.adjustment_contrast = 1.12
 	out.ssao_radius = 0.22
 	out.ssao_intensity = 2.0
 	out.ssao_power = 1.4
@@ -101,7 +101,6 @@ func environment(fine := true) -> Environment:
 	out.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	out.glow_hdr_threshold = 1.1
 	# Light that bounces off what is on the screen.
-	out.ssil_enabled = fine
 	out.ssil_radius = 1.2
 	out.ssil_intensity = 0.8
 	return out

@@ -128,8 +128,8 @@ func sounds() -> Dictionary:
 	return out
 
 
-func environment(fine := true) -> Environment:
-	var out := super(fine)
+func environment() -> Environment:
+	var out := super()
 	var about: Dictionary = _about.get("environment", {})
 	out.background_color = Color(about.get("background", out.background_color.to_html()))
 	out.ambient_light_color = Color(about.get("ambient", out.ambient_light_color.to_html()))
@@ -138,7 +138,7 @@ func environment(fine := true) -> Environment:
 	out.glow_intensity = about.get("glow", out.glow_intensity)
 	out.tonemap_agx_white = about.get("white", out.tonemap_agx_white)
 	out.adjustment_saturation = about.get("saturation", out.adjustment_saturation)
-	out.adjustment_contrast = about.get("contrast", 1.0)
+	out.adjustment_contrast = about.get("contrast", out.adjustment_contrast)
 	return out
 
 

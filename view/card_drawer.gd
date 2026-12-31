@@ -7,14 +7,23 @@ const PAINTS := {
 	"W": Color("e9dfc0"), "U": Color("4f8fc4"), "B": Color("5a4f63"), "R": Color("c95a3c"), "G": Color("4e8a57"),
 	"gold": Color("cfa550"), "none": Color("9aa0a6"),
 }
-const PIPS := {"W": Color("f4ecd0"), "U": Color("a9d3ee"), "B": Color("bcb2bd"), "R": Color("f0a78d"), "G": Color("a5d1a8")}
 const LAND_COLORS := {"Plains": "W", "Island": "U", "Swamp": "B", "Mountain": "R", "Forest": "G"}
 const INK := Color("1e1a22")
 
 ## Kept, because letters vanish with their font before they are drawn.
 static var _serif := Style.serif()
+static var _plain := _with_signs()
+static var _digits := Style.numbers()
+static var _signs := {}  # "R": its picture
 
 var card := {}
+
+
+static func _with_signs() -> FontVariation:
+	var out := FontVariation.new()
+	out.base_font = ThemeDB.fallback_font
+	out.fallbacks = [Signs.font()]
+	return out
 
 
 static func paint_of(now: Dictionary) -> Color:
@@ -22,6 +31,10 @@ static func paint_of(now: Dictionary) -> Color:
 	if "land" in now.types:
 		colors = now.subtypes.filter(func(s: String) -> bool: return LAND_COLORS.has(s)).map(func(s: String) -> String: return LAND_COLORS[s])
 	return PAINTS[colors[0]] if colors.size() == 1 else PAINTS.gold if colors else PAINTS.none
+
+
+func _init() -> void:
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func _draw() -> void:
@@ -38,7 +51,6 @@ func _draw() -> void:
 	var paper := paint.lerp(Color("fffaf0"), 0.88)
 	_draw_panel(Rect2(32, 446, 448, 226), paper, paper.darkened(0.05), 6)
 
-	var font := get_theme_default_font()
 	var name_text: String = now.name if now.name else "Face down"
 	var cost: Variant = card.get("mana_cost")
 	var room := 440.0
@@ -46,12 +58,12 @@ func _draw() -> void:
 		room -= _draw_cost(cost, Vector2(474, 54)) + 8
 	_draw_line_in(_serif, name_text, Vector2(40, 64), room, 30)
 	_draw_line_in(_serif, Wording.type_line(now, card.get("token", false)), Vector2(40, 425), 436, 23)
-	_draw_rules(font, card.get("text", ""), Rect2(46, 456, 420, 206))
+	_draw_rules(_plain, Signs.text(card.get("text", "")), Rect2(46, 456, 420, 206))
 	var strength := Wording.strength(card)
 	if strength:
 		draw_style_box(_box(Color("17141b"), 14), Rect2(376, 644, 112, 48))
 		_draw_panel(Rect2(380, 648, 104, 40), light.lightened(0.3), light.darkened(0.08), 12)
-		draw_string(_serif, Vector2(380, 679), strength, HORIZONTAL_ALIGNMENT_CENTER, 104, 30, INK)
+		draw_string(_digits, Vector2(380, 679), strength, HORIZONTAL_ALIGNMENT_CENTER, 104, 30, INK)
 
 
 ## A board that is lighter at its top, with a bright line there and a dark one around it.
@@ -97,9 +109,12 @@ func _draw_cost(cost: String, right: Vector2) -> float:
 	for i in signs.size():
 		var s := signs[i]
 		var center := right - Vector2(step * (signs.size() - i) - step / 2, 0)
-		draw_circle(center, step * 0.46, Color("17141b"), true, -1, true)
-		draw_circle(center, step * 0.42, PIPS.get(s[0], Color("d9d4cf")), true, -1, true)
-		draw_string(get_theme_default_font(), center + Vector2(-step / 2, step * 0.24), s, HORIZONTAL_ALIGNMENT_CENTER, step, int(step * (0.68 if s.length() == 1 else 0.42)), INK)
+		if not _signs.has(s):
+			var image := Signs.picture(s)
+			image.generate_mipmaps()
+			_signs[s] = ImageTexture.create_from_image(image)
+		draw_circle(center + Vector2(0, 1.5), step * 0.47, Color(0.06, 0.05, 0.08, 0.7), true, -1, true)
+		draw_texture_rect(_signs[s], Rect2(center - Vector2.ONE * step * 0.47, Vector2.ONE * step * 0.94), false)
 	return step * signs.size()
 
 

@@ -13,6 +13,7 @@ var _bursts := 0
 var _flash: OmniLight3D
 var _flash_move: Tween
 
+static var _digits := Style.numbers()
 static var _speck: QuadMesh
 static var _streak: QuadMesh
 static var _streak_paint: Shader
@@ -24,7 +25,7 @@ static var _dot: GradientTexture2D
 func number(text: String, color: Color, at: Vector3, size := 1.0) -> void:
 	var label := Label3D.new()
 	label.text = text
-	label.font = Style.serif()
+	label.font = _digits
 	label.font_size = 96
 	label.pixel_size = 0.0011 * size
 	label.outline_size = 26
@@ -107,7 +108,7 @@ func puff(at: Vector3, wide := 0.08) -> void:
 	how.emission_ring_radius = wide
 	how.emission_ring_inner_radius = wide * 0.7
 	how.emission_ring_height = 0.004
-	_once(at, how, _paint(Color(0.85, 0.8, 0.7, 0.16), 1.0, false), 14, 0.7, 0.05)
+	_once(at, how, _paint(Color(0.78, 0.83, 0.78, 0.15), 1.0, false), 14, 0.7, 0.05)
 
 
 ## One lamp for all flashes. A new one takes it over.
@@ -237,18 +238,18 @@ static func _particles(how: ParticleProcessMaterial, paint: Material, count: int
 static func _streaks(color: Color) -> ShaderMaterial:
 	if not _streak:
 		_streak = QuadMesh.new()
-		_streak.size = Vector2(0.55, 3.2)
+		_streak.size = Vector2(0.9, 4.6)
 		_streak_paint = Shader.new()
 		_streak_paint.code = "
 shader_type spatial;
 render_mode unshaded, shadows_disabled, blend_add, depth_draw_never, cull_disabled;
 uniform vec4 color : source_color;
 void fragment() {
-	float across = 1.0 - abs(UV.x - 0.5) * 2.0;
+	float across = clamp(1.0 - abs(UV.x - 0.5) * 2.0, 0.0, 1.0);
 	// Bright at the head, which is up, with a tail
 	float along = smoothstep(1.0, 0.15, UV.y) * smoothstep(0.0, 0.12, UV.y);
 	float light = pow(across, 1.6) * along;
-	ALBEDO = mix(color.rgb * 1.8, vec3(2.4), pow(light, 3.0) * 0.7);
+	ALBEDO = mix(color.rgb * 1.8, vec3(3.0, 2.8, 2.4), pow(light, 2.0) * 0.8);
 	ALPHA = light * COLOR.a;
 }"
 	var out := ShaderMaterial.new()

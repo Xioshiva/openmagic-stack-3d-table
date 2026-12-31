@@ -20,7 +20,7 @@ static var _mesh: ArrayMesh
 static var _halo_mesh: PlaneMesh
 static var _halo_paint: ShaderMaterial
 static var _edge_paint: ShaderMaterial
-static var _badge_font: SystemFont
+static var _badge_font: Font
 static var _plate_paint: ShaderMaterial
 static var _shade_paint: ShaderMaterial
 
@@ -64,10 +64,11 @@ func _init() -> void:
 		_halo_mesh.size = Vector2(WIDTH, HEIGHT) + Vector2.ONE * HALO * 2
 		_halo_paint = _paint_of(HALO_CODE)
 		_edge_paint = _paint_of(EDGE_CODE)
-		_badge_font = SystemFont.new()
-		_badge_font.font_names = PackedStringArray(["Georgia", "DejaVu Serif", "serif"])
-		_badge_font.font_weight = 700
-		_badge_font.generate_mipmaps = true
+		var digits := Style.numbers()
+		digits.base_font = digits.base_font.duplicate()
+		# So that they are smooth from far away.
+		digits.base_font.set("generate_mipmaps", true)
+		_badge_font = digits
 		_plate_paint = _paint_of(PLATE_CODE)
 		_shade_paint = _soft_shade()
 	collision_layer = 2
@@ -288,8 +289,11 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 		if kind != "loyalty":
 			notes.append("%d × %s" % [card.counters[kind], kind])
 	if card.sick and "creature" in card.now.types and "haste" not in card.now.keywords:
-		notes.append("new")
+		notes.append("can't\nattack yet")
 	_notes.text = "\n".join(notes)
+	# Words need more room than "×3".
+	_notes.font_size = 40 if _notes.text.length() < 5 else 30
+	_notes.line_spacing = -8
 	_fit_plate(_badge_plate, _badge)
 	_fit_plate(_notes_plate, _notes)
 	_turn_words()
