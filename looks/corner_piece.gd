@@ -281,10 +281,14 @@ void fragment() {
 
 ## A bowl of fire. A click makes it flare up.
 class Fire extends CornerPiece:
+	## A flame for a sheet that stands on its lower edge. LifeToken uses it too.
 	const FLAME := "
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform vec3 deep = vec3(1.0, 0.13, 0.015);
+uniform vec3 warm = vec3(1.0, 0.5, 0.08);
+uniform vec3 hot = vec3(1.0, 0.86, 0.5);
 instance uniform float own = 0.0;
 instance uniform float high = 1.0;
 void vertex() {
@@ -304,11 +308,28 @@ void fragment() {
 	float wide = 0.62 * pow(1.0 - up, 0.6) * smoothstep(-0.12, 0.2, up);
 	float body = smoothstep(0.0, 0.32, wide - across + (ragged - 0.55) * 0.5 * up);
 	float heat = clamp(body * (1.25 - up), 0.0, 1.0);
-	vec3 color = mix(vec3(1.0, 0.13, 0.015), vec3(1.0, 0.5, 0.08), smoothstep(0.1, 0.5, heat));
-	color = mix(color, vec3(1.0, 0.86, 0.5), smoothstep(0.55, 1.0, heat));
+	vec3 color = mix(deep, warm, smoothstep(0.1, 0.5, heat));
+	color = mix(color, hot, smoothstep(0.55, 1.0, heat));
 	ALBEDO = color * 1.5;
 	ALPHA = body * smoothstep(1.0, 0.65, up);
 }"
+	const COALS := "
+shader_type spatial;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform vec3 deep = vec3(0.9, 0.08, 0.01);
+uniform vec3 warm = vec3(1.0, 0.5, 0.1);
+uniform float hot = 1.0;
+varying vec3 at;
+void vertex() { at = VERTEX; }
+void fragment() {
+	float glow = texture(noise, at.xz * 14.0 + vec2(TIME * 0.02, 0.0)).r * 0.6 + texture(noise, at.xy * 23.0 - vec2(0.0, TIME * 0.05)).r * 0.4;
+	float crack = smoothstep(0.5, 0.75, glow);
+	ALBEDO = vec3(0.035, 0.028, 0.03);
+	EMISSION = mix(deep, warm, crack) * crack * 3.0 * hot;
+	ROUGHNESS = 1.0;
+}"
+	static var _noise: NoiseTexture2D
+
 	var _flames: Array[MeshInstance3D] = []
 	var _light := OmniLight3D.new()
 	var _coals: ShaderMaterial
@@ -321,32 +342,11 @@ void fragment() {
 			var foot := _part(Shapes.turned([Vector2(0, -0.004), Vector2(0.009, 0), Vector2(0.011, 0.006), Vector2(0.006, 0.014), Vector2(0.005, 0.026), Vector2(0, 0.03)], 14), bronze)
 			foot.position = Vector3(0.05, 0.004, 0).rotated(Vector3.UP, i * TAU / 3)
 		_part(Shapes.turned([Vector2(0, 0.018), Vector2(0.03, 0.019), Vector2(0.055, 0.026), Vector2(0.075, 0.041), Vector2(0.083, 0.056), Vector2(0.09, 0.06), Vector2(0.09, 0.064), Vector2(0.09, 0.064), Vector2(0.08, 0.064), Vector2(0.074, 0.056), Vector2(0.06, 0.044), Vector2(0, 0.04)], 40), bronze)
-		_coals = Look._shader("
-shader_type spatial;
-uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
-uniform float hot = 1.0;
-varying vec3 at;
-void vertex() { at = VERTEX; }
-void fragment() {
-	float glow = texture(noise, at.xz * 14.0 + vec2(TIME * 0.02, 0.0)).r * 0.6 + texture(noise, at.xy * 23.0 - vec2(0.0, TIME * 0.05)).r * 0.4;
-	float crack = smoothstep(0.5, 0.75, glow);
-	ALBEDO = vec3(0.035, 0.028, 0.03);
-	EMISSION = mix(vec3(0.9, 0.08, 0.01), vec3(1.0, 0.5, 0.1), crack) * crack * 3.0 * hot;
-	ROUGHNESS = 1.0;
-}")
-		var noise := NoiseTexture2D.new()
-		noise.width = 256
-		noise.height = 256
-		noise.seamless = true
-		noise.generate_mipmaps = true
-		noise.normalize = true
-		noise.noise = FastNoiseLite.new()
-		(noise.noise as FastNoiseLite).frequency = 0.02
-		_coals.set_shader_parameter("noise", noise)
+		_coals = Look._shader(COALS, {"noise": smoke()})
 		for i in 11:
 			var way := Vector3(0.0 if i == 0 else 0.028 if i < 5 else 0.052, 0.05, 0).rotated(Vector3.UP, i * 2.4)
 			_part(Shapes.stone(Vector3(0.017, 0.013, 0.019), i + 30, 0.6), _coals, way).rotation.y = i * 1.7
-		var paint := Look._shader(FLAME, {"noise": noise})
+		var paint := Look._shader(FLAME, {"noise": smoke()})
 		var sheet := QuadMesh.new()
 		sheet.size = Vector2(0.1, 0.13)
 		sheet.center_offset = Vector3(0, 0.06, 0)
@@ -368,6 +368,19 @@ void fragment() {
 		embers.scale = Vector3.ONE * 0.4
 		Quality.only(embers, Quality.FROM_MEDIUM)
 		add_child(embers)
+
+	## The noise that makes flames and coals move.
+	static func smoke() -> NoiseTexture2D:
+		if not _noise:
+			_noise = NoiseTexture2D.new()
+			_noise.width = 256
+			_noise.height = 256
+			_noise.seamless = true
+			_noise.generate_mipmaps = true
+			_noise.normalize = true
+			_noise.noise = FastNoiseLite.new()
+			(_noise.noise as FastNoiseLite).frequency = 0.02
+		return _noise
 
 	func poke(_from: Vector3, _way: Vector3) -> void:
 		_flare = minf(_flare + 1.0, 1.6)

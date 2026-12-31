@@ -51,7 +51,9 @@ inside, which `tools/licences.py` collects.
   the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 5 the other seats.
 - The dice are for your hands only: grab one and throw it. The crystals, the planets, the fire and the pond at the
   corners of the table are for that too: click them.
-- The place and the life medal of whoever's turn it is light up. The signs on the cloth show where the library,
+- Everybody's life is a fire in a bowl, in their colour. It burns lower the less life they have, flares up when that
+  changes, and is out when they are.
+- The place and the fire of whoever's turn it is light up. The signs on the cloth show where the library,
   graveyard, exile and command zone go.
 - Without a mouse: the left and right arrows go from card to card and on to the buttons, Enter uses one, and
   Escape opens the options or closes what is open. In menus all arrows work. F11 is for the full screen. A gamepad
