@@ -106,28 +106,13 @@ func environment() -> Environment:
 	return out
 
 
-## A square table. The cloth is at TABLE_HEIGHT and reaches from -HALF to HALF.
+## What the game is played on. The cloth is at TABLE_HEIGHT and reaches from -HALF to HALF.
 func table() -> Board:
-	return Board.new(cloth_material(), frame_material(), centre())
+	return Board.new(cloth_material())
 
 
 func cloth_material() -> Material:
-	return Cloth.velvet(Color("14463f"), Color("d9a452"), Centre.OUTER)
-
-
-## What is let into the middle of the table, or null.
-func centre() -> Centre:
-	return Centre.new(Color("1d3f63"), Color("e0a95a"))
-
-
-func frame_material() -> Material:
-	var out := _wood(Color("4a2a1c"), 6)
-	out.uv1_triplanar = false
-	out.uv1_scale = Vector3(1.0, 9.0, 1.0)
-	out.clearcoat_enabled = true
-	out.clearcoat = 0.35
-	out.clearcoat_roughness = 0.3
-	return out
+	return Cloth.velvet(Color("14463f"), Color("d9a452"))
 
 
 ## The picture on the back of every card.

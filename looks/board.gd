@@ -1,150 +1,166 @@
 class_name Board
 extends Node3D
-## The table itself: a carved frame around the cloth, legs, and something to play with at each corner.
-## The corners reach outwards, so they take no room from the cards. Look says what all of it is made of.
+## What the game is played on: a cloth on an island that floats in the air. Each corner is a world of its own,
+## and a dragon goes from one to the next, to whoever's turn it is. Look says what the cloth is made of.
+## Nothing of this means anything to the rules, and nothing of it reaches over the cloth.
 
-## Something at a corner makes a sound: a name from SoundMaker, where, how loud and how high.
+## Something here makes a sound: a name from SoundMaker, where, how loud and how high.
 signal sounded(name: String, at: Vector3, louder: float, pitch: float)
+## Somebody clicked something here.
+signal poked(at: Vector3)
 
-## From the middle to the middle of a corner.
-const CORNER := Look.HALF + 0.078
-const REACH := 0.148
-## Cards, dice and characters in front of a corner piece keep the click for themselves.
+## Cards, dice and characters in front of a world keep the click for themselves.
 const BEFORE := 2 | 4 | 8
+## Which world wakes for a spell of this colour. Green belongs to everything that grows.
+const COLORS := {"R": Island.FIRE, "U": Island.WATER, "B": Island.CRYSTAL, "W": Island.SKY}
+## Pieces that broke off the island: how far around, how far out, how high and how big.
+const PIECES: Array = [[-2.62, 1.98, 0.42, 0.085], [-2.18, 1.86, 0.20, 0.13], [-2.02, 2.12, 0.62, 0.06], [-0.55, 1.92, 0.36, 0.10], [-0.92, 2.08, 0.58, 0.075], [-1.08, 1.84, 0.12, 0.07],
+	[0.52, 1.88, 0.16, 0.09], [0.98, 1.95, 0.30, 0.07], [2.16, 1.95, 0.28, 0.08], [2.62, 1.88, 0.14, 0.095]]
 
-var pieces: Array[CornerPiece] = []
-## In the middle of the cloth, or null.
-var centre: Centre
-## A stone in the frame for every side of the table, from ours on, as the clock goes.
+var realms: Array[Realm] = []
+var garden := Garden.new()
+var dragon := Dragon.new()
+## A stone for every side of the island, from ours on, as the clock goes.
 var _stones: Array[MeshInstance3D] = []
+var _runes: ShaderMaterial
+var _colors := PackedColorArray([Color.BLACK, Color.BLACK, Color.BLACK, Color.BLACK])
+var _pieces: Array[Node3D] = []
+var _time := 0.0
 
 
-func _init(cloth: Material, wood: Material, middle: Centre = null) -> void:
+func _init(cloth: Material) -> void:
 	add_to_group("board")
-	centre = middle
-	var below := wood
-	if wood is StandardMaterial3D:
-		below = wood.duplicate()
-		below.uv1_triplanar = true
-	var bronze := Look.bronze()
 	var top := Vector3(0, Look.TABLE_HEIGHT, 0)
-
-	Look._shape(self, Shapes.sheet(Look.HALF, Centre.RADIUS + 0.004 if centre else 0.0), cloth, top)
-	if centre:
-		centre.position = top
-		add_child(centre)
-	# A gilded lip at the cloth, a groove for the beads, a round band, and an edge for the rope to lie in.
-	var brass := Look._brass()
-	Look._shape(self, Shapes.frame(Look.HALF, [Vector2(-0.0005, -0.004), Vector2(-0.0005, 0.0085), Vector2(0.0015, 0.0135), Vector2(0.0045, 0.0155), Vector2(0.0075, 0.0145), Vector2(0.009, 0.011)], CORNER, REACH - 0.006), brass, top)
-	Look._shape(self, Shapes.frame(Look.HALF, [Vector2(0.0085, 0.0095), Vector2(0.0205, 0.0095), Vector2(0.0205, 0.0095), Vector2(0.0215, 0.0155), Vector2(0.0215, 0.0155),
-		Vector2(0.027, 0.0185), Vector2(0.036, 0.0195), Vector2(0.044, 0.018), Vector2(0.05, 0.0135), Vector2(0.05, 0.0135), Vector2(0.052, 0.006), Vector2(0.072, 0.002), Vector2(0.072, 0.002),
-		Vector2(0.072, -0.012), Vector2(0.066, -0.02), Vector2(0.066, -0.02), Vector2(0.066, -0.075), Vector2(0.066, -0.075), Vector2(0.076, -0.083), Vector2(0.077, -0.09), Vector2(0.072, -0.097), Vector2(0.03, -0.1)], CORNER, REACH - 0.006), wood, top)
-	Look._shape(self, Shapes.rope(Look.HALF, 0.0625, 0.0115, CORNER, REACH - 0.006), bronze, top + Vector3(0, 0.0095, 0))
-	var bead := SphereMesh.new()
-	bead.radius = 0.005
-	bead.height = 0.01
-	bead.radial_segments = 10
-	bead.rings = 5
-	_along(bead, brass, 0.0148, 0.0102, 0.0118, 0.0)
-	# Stars let into the band, with a small stud between them
-	_along(Centre.star(4, 0.0052, 0.0125, 0.0032), brass, 0.0365, 0.0192, 0.1, 0.055)
-	var small := bead.duplicate()
-	small.radius = 0.0034
-	small.height = 0.0048
-	_along(small, brass, 0.0365, 0.0194, 0.1, 0.055, 0.5)
-	_set_stones(brass, bronze, top)
-
-	var outer := Look.HALF + Look.FRAME
-	Look._box(self, below, Vector3(outer * 1.72, 0.075, outer * 1.72), top - Vector3(0, 0.07, 0))
-	var leg := Shapes.turned([Vector2(0, 0), Vector2(0.03, 0), Vector2(0.036, 0.012), Vector2(0.03, 0.03), Vector2(0.024, 0.05), Vector2(0.034, 0.12), Vector2(0.05, 0.22), Vector2(0.052, 0.27),
-		Vector2(0.036, 0.315), Vector2(0.036, 0.315), Vector2(0.056, 0.325), Vector2(0.056, 0.34), Vector2(0.056, 0.34), Vector2(0.042, 0.35), Vector2(0.042, 0.35), Vector2(0.05, 0.43)], 28)
-	# A dish at each corner, carried by a turned knob.
-	var dish := Shapes.turned([Vector2(0, -0.215), Vector2(0.012, -0.21), Vector2(0.018, -0.198), Vector2(0.012, -0.186), Vector2(0.012, -0.186), Vector2(0.03, -0.18), Vector2(0.034, -0.168), Vector2(0.034, -0.168),
-		Vector2(0.05, -0.15), Vector2(0.09, -0.105), Vector2(0.128, -0.05), Vector2(0.136, -0.028), Vector2(0.136, -0.028), Vector2(0.144, -0.022), Vector2(0.144, 0.004), Vector2(0.14, 0.01)], 48)
-	var ring := Shapes.turned([Vector2(0.146, -0.012), Vector2(REACH + 0.002, -0.006), Vector2(REACH + 0.002, 0.013), Vector2(0.146, 0.02), Vector2(0.139, 0.022), Vector2(0.134, 0.019), Vector2(0.132, 0.012), Vector2(0.132, 0.002)], 64)
-	var stud := SphereMesh.new()
-	stud.radius = 0.0042
-	stud.height = 0.0064
-	stud.radial_segments = 12
-	stud.rings = 6
-	var kinds: Array = [CornerPiece.Stones, CornerPiece.Planets, CornerPiece.Fire, CornerPiece.Pond]
-	for i in 4:
-		# From the far left corner around the table, as the clock goes.
-		var way := Vector3(-1, 0, -1).rotated(Vector3.UP, -i * PI / 2)
-		Look._shape(self, leg, below, way * outer * 0.8)
-		var at := way * CORNER + top
-		Look._shape(self, dish, below, at)
-		Look._shape(self, ring, bronze, at)
-		for k in 12:
-			Look._shape(self, stud, bronze, at + Vector3(0.1405, 0.0215, 0).rotated(Vector3.UP, (k + 0.5) * TAU / 12)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var piece: CornerPiece = kinds[i].new()
-		piece.position = at
-		piece.sounded.connect(func(name: String, louder: float, pitch: float) -> void: sounded.emit(name, piece.global_position, louder, pitch))
-		add_child(piece)
-		pieces.append(piece)
+	var sheet := PlaneMesh.new()
+	sheet.size = Vector2.ONE * Look.HALF * 2
+	Look._shape(self, sheet, cloth, top)
+	# A gilded lip at the cloth, and a band of stone with runes around it.
+	Look._shape(self, Shapes.frame(Look.HALF, [Vector2(-0.0005, -0.004), Vector2(-0.0005, 0.0065), Vector2(0.0012, 0.0105), Vector2(0.0038, 0.012), Vector2(0.0064, 0.0112), Vector2(0.0076, 0.008)]), Look._brass(), top)
+	_runes = Look._shader(RUNES, {"noise": Realm.smoke(), "cracks": Island.cracks(), "half_size": Look.HALF, "colors": _colors, "lit": PackedFloat32Array([0, 0, 0, 0])})
+	Look._shape(self, Shapes.frame(Look.HALF, [Vector2(0.0072, 0.006), Vector2(0.0085, 0.0125), Vector2(0.011, 0.0145), Vector2(0.0115, 0.0145), Vector2(0.0465, 0.0155), Vector2(0.0465, 0.0155), Vector2(0.0505, 0.012), Vector2(0.0515, 0.0)]), _runes, top)
+	var land := Look._shape(self, Island.mesh(), Island.paint(), top)
+	land.name = "Land"
+	garden.position = top
+	add_child(garden)
+	_set_stones(top)
+	for kind: Array in [[Volcano, Island.FIRE], [Lagoon, Island.WATER], [Crystals, Island.CRYSTAL], [Heavens, Island.SKY]]:
+		var realm: Realm = kind[0].new(kind[1])
+		realm.sounded.connect(func(name: String, louder: float, pitch: float) -> void: sounded.emit(name, realm.global_position, louder, pitch))
+		add_child(realm)
+		realms.append(realm)
+	dragon.position = top
+	dragon.broke_through.connect(_burst)
+	add_child(dragon)
+	for i in PIECES.size():
+		_piece(i)
+	# What keeps it in the air
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0, 0.03, 0)
+	glow.light_color = Color("4fd8e8")
+	glow.omni_range = 1.7
+	glow.light_energy = 0.9
+	Quality.only(glow, Quality.FROM_MEDIUM)
+	add_child(glow)
 
 
-## Puts copies of this shape along all four sides, `out` from the cloth, about every `pitch` metres. They
-## leave `free` metres to each side of the stones, and begin `late` steps from the middle.
-func _along(mesh: Mesh, material: Material, out: float, high: float, pitch: float, free: float, late := 0.0) -> void:
-	var reach := CORNER - Shapes._chord(CORNER - Look.HALF - out, REACH - 0.006) - 0.004
-	var count := int(reach / pitch)
-	pitch = reach / (count + 0.5)
-	var places: Array[Transform3D] = []
-	for side in 4:
-		var turned := Basis(Vector3.UP, side * PI / 2)
-		for i in range(-count, count + 1):
-			var at := (i + late) * pitch
-			if absf(at) >= free and absf(at) < reach:
-				places.append(Transform3D(turned, turned * Vector3(at, Look.TABLE_HEIGHT + high, Look.HALF + out)))
-	var all := MultiMesh.new()
-	all.transform_format = MultiMesh.TRANSFORM_3D
-	all.mesh = mesh
-	all.instance_count = places.size()
-	for i in places.size():
-		all.set_instance_transform(i, places[i])
-	var row := MultiMeshInstance3D.new()
-	row.multimesh = all
-	row.material_override = material
-	row.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(row)
+## A small floating rock with something on it.
+func _piece(i: int) -> void:
+	var one: Array = PIECES[i]
+	var size: float = one[3]
+	var out := Node3D.new()
+	out.position = Vector3(sin(one[0]) * one[1], one[2], cos(one[0]) * one[1])
+	out.rotation.y = i * 1.9
+	out.set_meta("high", one[2])
+	var rock := StandardMaterial3D.new()
+	rock.albedo_color = Color("5d564f").lerp(Color("4a4468"), 0.5 * (i % 3))
+	rock.roughness = 0.95
+	var points: Array = [Vector2(0, -1.25), Vector2(0.18, -0.95), Vector2(0.42, -0.6), Vector2(0.8, -0.28), Vector2(1.0, -0.05), Vector2(0.94, 0.03)]
+	var under := Shapes.turned(PackedVector2Array(points.map(func(p: Vector2) -> Vector2: return p * size)), 9)
+	Look._shape(out, under, rock)
+	Look._shape(out, Shapes.stone(Vector3(1.0, 0.16, 1.0) * size, i + 80, 0.5), Realm._matte(Color("4f7a2a").lerp(Color("5a6fae"), 0.4 * (i % 3))), Vector3(0, 0.02 * size, 0))
+	var glass := Look._shader(Crystals.CODE, {"color": Color(Crystals.PAINTS[i % 3][0]), "deep": Color(Crystals.PAINTS[i % 3][1]), "noise": Realm.smoke()})
+	for k in 3:
+		var stone := Look._shape(out, Shapes.crystal(size * 0.11, size * (0.85 - 0.22 * k)), glass, Vector3(0.28 * (k - 0.6), 0.08, 0.2 * (k % 2)) * size)
+		stone.rotation = Vector3(0.25 * (k % 2), k, -0.3 * (k - 0.6))
+	for part: MeshInstance3D in out.get_children():
+		part.layers = 2
+	Quality.only(out, Quality.FROM_MEDIUM)
+	add_child(out)
+	_pieces.append(out)
 
 
 ## An oval stone in the middle of each side, which shines in a player's colour.
-func _set_stones(brass: Material, bronze: Material, top: Vector3) -> void:
-	var mount := Shapes.turned([Vector2(0.0205, 0), Vector2(0.0195, 0.0035), Vector2(0.0165, 0.0055), Vector2(0.0145, 0.0045), Vector2(0.0135, 0.0035), Vector2(0.0135, 0.0035), Vector2(0, 0.0035)], 40)
+func _set_stones(top: Vector3) -> void:
+	var brass := Look._brass()
+	var mount := Shapes.turned([Vector2(0.0205, -0.004), Vector2(0.0195, 0.0035), Vector2(0.0165, 0.0055), Vector2(0.0145, 0.0045), Vector2(0.0135, 0.0035), Vector2(0.0135, 0.0035), Vector2(0, 0.0035)], 40)
 	var stone := Shapes.turned([Vector2(0.0128, 0.002), Vector2(0.0125, 0.0052), Vector2(0.0108, 0.0082), Vector2(0.0075, 0.0105), Vector2(0.0038, 0.0117), Vector2(0, 0.012)], 40)
 	var paint := Look._shader(STONE)
 	for side in 4:
 		var turned := Basis(Vector3.UP, TableLayout.TURNS[4][side])
-		var place := Transform3D(turned * Basis.from_scale(Vector3(1.75, 1, 1)), top + turned * Vector3(0, 0.0165, Look.HALF + 0.0365))
-		Look._shape(self, mount, brass, Vector3.ZERO).transform = place
+		var place := Transform3D(turned * Basis.from_scale(Vector3(1.75, 1, 1)), top + turned * Vector3(0, 0.0142, Look.HALF + 0.029))
+		Look._shape(self, mount, brass).transform = place
 		var gem := Look._shape(self, stone, paint)
 		gem.transform = place
 		gem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_stones.append(gem)
 		for way: int in [-1, 1]:
-			var wing := Look._shape(self, Centre.star(4, 0.0045, 0.019, 0.0045), bronze)
-			wing.transform = Transform3D(turned * Basis.from_scale(Vector3(1.1, 1, 0.6)), top + turned * Vector3(way * 0.043, 0.0188, Look.HALF + 0.0365))
+			var wing := Look._shape(self, Shapes.star(4, 0.0045, 0.019, 0.0045), brass)
+			wing.transform = Transform3D(turned * Basis.from_scale(Vector3(1.1, 1, 0.6)), top + turned * Vector3(way * 0.043, 0.0152, Look.HALF + 0.029))
 
 
-## Shows who sits where: a colour for each side with a player, by its turn around the table. The stone of
-## the `active` side shines, and the hand in the middle points at it. The other stones are dark.
+## Shows who sits where: a colour for each side with a player, by its turn around the table. On the `active`
+## side the runes and the stone shine, and the dragon goes there.
 func show_players(colors: Dictionary, active: float) -> void:
 	for side in 4:
 		var turn: float = TableLayout.TURNS[4][side]
-		var color := Color("3a4048")
+		var color := Color("b98a4a")
 		for at: float in colors:
 			if absf(angle_difference(at, turn)) < 0.1:
 				color = colors[at]
 		_stones[side].set_instance_shader_parameter("color", color)
+		_colors[side] = color
 		var lit := 1.0 if absf(angle_difference(active, turn)) < 0.1 else 0.0
+		if lit:
+			# To the left of that player: from our seat, questions cover the other corner.
+			dragon.visit((side + 1) % 4)
 		var stone := _stones[side]
 		if stone.get_meta("lit", 0.0) != lit:
-			create_tween().tween_method(func(t: float) -> void: stone.set_instance_shader_parameter("lit", t), 1 - lit, lit, 0.6)
+			create_tween().tween_method(_light_up.bind(side), 1 - lit, lit, 0.9)
 			stone.set_meta("lit", lit)
-	if centre:
-		centre.point_at(active)
+	_runes.set_shader_parameter("colors", _colors)
+
+
+func _light_up(t: float, side: int) -> void:
+	_stones[side].set_instance_shader_parameter("lit", t)
+	var lit: PackedFloat32Array = _runes.get_shader_parameter("lit")
+	lit[side] = t
+	_runes.set_shader_parameter("lit", lit)
+
+
+## Somebody played a spell of these colours. `power` goes from 0 to 1.
+func stir(colors: Array, power: float) -> void:
+	for realm in realms:
+		if colors.is_empty():
+			realm.stir(power * 0.4)
+		elif colors.any(func(c: String) -> bool: return COLORS.get(c, -1) == realm.world):
+			realm.stir(power)
+	if "G" in colors or colors.is_empty():
+		garden.bloom(power if colors else power * 0.4)
+	if power > 0.8:
+		dragon.roar()
+
+
+func _burst(at: Vector3) -> void:
+	var world := realms.filter(func(r: Realm) -> bool: return r.world == dragon.at_home())
+	if world:
+		(world[0] as Realm)._sparks.sparks((world[0] as Realm).to_local(dragon.to_global(at)), Dragon.GLOWS[dragon.at_home()], 18, 0.45, 0.009)
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	for i in _pieces.size():
+		_pieces[i].position.y = _pieces[i].get_meta("high") + 0.02 * sin(_time * (0.5 + 0.07 * (i % 4)) + i * 2)
+		_pieces[i].rotation.y += delta * 0.03 * (1 if i % 2 else -1)
 
 
 const STONE := "
@@ -166,6 +182,63 @@ void fragment() {
 	CLEARCOAT_ROUGHNESS = 0.04;
 }"
 
+## Old stone with signs cut into it. They glow in the colour of who sits there, and light runs through them
+## while it is that player's turn. The signs are made up: a stave with two or three strokes.
+const RUNES := "
+shader_type spatial;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform sampler2D cracks : filter_linear_mipmap, repeat_enable;
+uniform float half_size;
+uniform vec4 colors[4] : source_color;
+uniform float lit[4];
+varying vec3 at;
+float chance(float n) { return fract(sin(n * 78.233 + 3.7) * 43758.5453); }
+float bar(vec2 p, vec2 a, vec2 b) {
+	vec2 pa = p - a;
+	vec2 ba = b - a;
+	return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+void vertex() { at = VERTEX; }
+void fragment() {
+	bool wide = abs(at.x) > abs(at.z);
+	int side = wide ? (at.x < 0.0 ? 1 : 3) : (at.z < 0.0 ? 2 : 0);
+	float along = side == 0 ? at.x : side == 1 ? at.z : side == 2 ? -at.x : -at.z;
+	float off = (wide ? abs(at.x) : abs(at.z)) - half_size;
+	const float CELL = 0.036;
+	float number = floor(along / CELL) + float(side) * 101.0;
+	vec2 p = vec2((fract(along / CELL) - 0.5) * CELL, off - 0.029);
+	// A sign reaches 11 millimetres up and down.
+	float h = 0.0112;
+	float x = chance(number) < 0.6 ? 0.0 : -0.005;
+	float far = bar(p, vec2(x, -h), vec2(x, h));
+	for (int i = 0; i < 3; i++) {
+		float n = number * 3.1 + float(i) * 17.0;
+		if (i == 2 && chance(n + 5.0) < 0.5) break;
+		float from = (floor(chance(n) * 5.0) / 2.0 - 1.0) * h;
+		float to = (floor(chance(n + 1.0) * 5.0) / 2.0 - 1.0) * h;
+		float way = chance(n + 2.0) < 0.5 && x == 0.0 ? -1.0 : 1.0;
+		far = min(far, bar(p, vec2(x, from), vec2(x + way * 0.009, to)));
+	}
+	// The stone of the player is in the middle.
+	far += step(abs(along), 0.072);
+	float soft = max(fwidth(along) * 0.7, 0.0001);
+	float up = smoothstep(0.7, 0.95, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+	float carved = smoothstep(0.0014 + soft, 0.0014 - soft, far) * up;
+	float halo = exp(-far / 0.0045) * up;
+	float a = texture(noise, at.xz * 6.0).r;
+	float b = texture(noise, at.xz * 27.0).r;
+	float crack = smoothstep(0.0, 0.12, texture(cracks, at.xz * 5.0).r);
+	vec3 stone = mix(vec3(0.045, 0.045, 0.06), vec3(0.23, 0.215, 0.205), a * 0.5 + b * 0.5) * mix(0.35, 1.0, crack);
+	vec3 color = pow(colors[side].rgb, vec3(1.35));
+	// Light that runs from the middle to both ends
+	float run = pow(0.5 + 0.5 * sin(abs(along) * 9.0 - TIME * 3.2), 6.0);
+	float strong = 0.9 + lit[side] * (0.9 + 2.4 * run);
+	ALBEDO = stone * (1.0 - 0.8 * carved);
+	EMISSION = color * (carved * strong * 1.7 + halo * 0.24 * strong);
+	ROUGHNESS = 0.75;
+	SPECULAR = 0.35;
+}"
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
@@ -173,9 +246,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var from := camera.project_ray_origin(event.position)
 	var way := camera.project_ray_normal(event.position)
-	var query := PhysicsRayQueryParameters3D.create(from, from + way * 10, CornerPiece.LAYER | BEFORE)
+	var query := PhysicsRayQueryParameters3D.create(from, from + way * 10, Realm.LAYER | BEFORE)
 	query.collide_with_areas = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit and hit.collider is CornerPiece:
+	if hit and not hit.collider is Realm:
+		return
+	if dragon.touched(from, way):
+		dragon.roar()
+		sounded.emit("cast_R", dragon.to_global(dragon.head()), 0.0, 0.6)
+		poked.emit(dragon.to_global(dragon.head()))
+	elif hit:
 		hit.collider.poke(from, way)
-		get_viewport().set_input_as_handled()
+		poked.emit(hit.collider.global_position + Vector3(0, 0.1, 0))
+	else:
+		return
+	get_viewport().set_input_as_handled()

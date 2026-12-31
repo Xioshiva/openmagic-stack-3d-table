@@ -1,8 +1,7 @@
 class_name Places
 extends Node3D
 ## Shows on the cloth where everybody's cards belong: velvet in the player's colour with a gilded rim, and a
-## tray with a sign for each pile. Whoever's turn it is, their rim shines. The fields leave the round thing
-## in the middle of the table free.
+## tray with a sign for each pile. Whoever's turn it is, their rim shines.
 
 const SIGNS := {"library": 1.0, "graveyard": 2.0, "exile": 3.0, "command": 4.0}
 const CODE := "
@@ -15,8 +14,6 @@ instance uniform vec4 color : source_color = vec4(1.0);
 instance uniform float lit = 0.0;
 // 0: a field, otherwise which pile
 instance uniform float sign_of = 0.0;
-// The middle of the table as seen from the middle of the field, and how far around it is free
-instance uniform vec3 free = vec3(0.0);
 varying vec2 at;
 varying vec2 place;
 void vertex() {
@@ -82,11 +79,6 @@ void fragment() {
 	vec2 beyond = abs(at) - half_size + round;
 	vec2 out_ = max(beyond.x, beyond.y) > 0.0 ? normalize(max(beyond, 0.0) + 0.00001) : (beyond.x > beyond.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
 	out_ *= sign(at);
-	float around = free.z - length(at - free.xy);
-	if (field && around > far) {
-		far = around;
-		out_ = -normalize(at - free.xy);
-	}
 	float soft = max(length(fwidth(at)) * 0.6, 0.00005);
 	float inside = inked(far, soft);
 	float metal = max(inked(abs(far + wide * 0.5) - wide * 0.5, soft), inked(abs(far + wide * 1.62) - wide * 0.16, soft)) * inside;
@@ -97,8 +89,8 @@ void fragment() {
 		// A stud in the shape of a diamond at each corner
 		vec2 to = at - sign(at) * (half_size - 0.0135);
 		float diamond = abs(to.x) + abs(to.y) - 0.0125;
-		float stud = inked(diamond, soft) * inked(around, soft);
-		float bed = smoothstep(0.004, 0.0, diamond) * inked(around, soft);
+		float stud = inked(diamond, soft);
+		float bed = smoothstep(0.004, 0.0, diamond);
 		lean = mix(lean, sign(to) * 0.62, stud);
 		metal = max(metal * (1.0 - bed), stud);
 	}
@@ -128,9 +120,6 @@ void fragment() {
 	SPECULAR = mix(mix(0.08, 0.24, pattern), 0.5, gilded);
 	ALPHA = inside;
 }"
-
-## How far from the middle of the table the fields begin, if something is there.
-const FREE := Centre.OUTER + 0.041
 
 static var _paint: ShaderMaterial
 
@@ -164,7 +153,6 @@ func _lay(layout: TableLayout, colors: Array[Color], piles: Array[String]) -> vo
 		var area := layout.area()
 		var middle := layout.seat_space(seat) * Transform3D(Basis.IDENTITY, Vector3(area.get_center().x, Look.TABLE_HEIGHT, area.get_center().y))
 		var field := _sheet(middle, area.size, colors[seat], 0.0)
-		field.set_instance_shader_parameter("free", Vector3(-area.get_center().x, -area.get_center().y, FREE if _has_centre() else 0.0))
 		field.set_meta("lit", 0.0)
 		_fields.append(field)
 		for name in piles:
@@ -172,11 +160,6 @@ func _lay(layout: TableLayout, colors: Array[Color], piles: Array[String]) -> vo
 			var size := Vector2(Card3D.WIDTH, Card3D.HEIGHT) * place.basis.x.length() + Vector2.ONE * 0.014
 			place.basis = place.basis.orthonormalized()
 			_sheet(place, size, colors[seat], SIGNS[name])
-
-
-func _has_centre() -> bool:
-	var board: Board = get_tree().get_first_node_in_group("board")
-	return board and board.centre
 
 
 func _sheet(place: Transform3D, size: Vector2, color: Color, sign_of: float) -> MeshInstance3D:

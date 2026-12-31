@@ -100,7 +100,7 @@ func build_room(with_look: Look) -> void:
 	_world.add_child(look.room())
 	var board := look.table()
 	board.sounded.connect(_sounds.play)
-	board.sounded.connect(func(_name: String, at: Vector3, _louder: float, _pitch: float) -> void: _all_look(at, 1.3))
+	board.poked.connect(_all_look.bind(1.3))
 	_world.add_child(board)
 	for i in mini(4, look.characters().size()):
 		person(i)
