@@ -107,36 +107,8 @@ func environment() -> Environment:
 
 
 ## A square table. The cloth is at TABLE_HEIGHT and reaches from -HALF to HALF.
-func table() -> Node3D:
-	var out := Node3D.new()
-	var wood := frame_material()
-	var below := wood
-	if wood is StandardMaterial3D:
-		below = wood.duplicate()
-		below.uv1_triplanar = true
-
-	var cloth := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(HALF, HALF) * 2
-	cloth.mesh = plane
-	cloth.position.y = TABLE_HEIGHT
-	cloth.material_override = cloth_material()
-	out.add_child(cloth)
-
-	var top := Vector3(0, TABLE_HEIGHT, 0)
-	# The rim: a lip at the cloth, a groove for the brass, and a round outer edge.
-	_shape(out, Shapes.frame(HALF, [Vector2(0, -0.004), Vector2(0, 0.007), Vector2(0.002, 0.0105), Vector2(0.006, 0.012), Vector2(0.013, 0.012), Vector2(0.013, 0.012),
-		Vector2(0.0145, 0.0105), Vector2(0.0145, 0.0105), Vector2(0.0205, 0.0105), Vector2(0.0205, 0.0105), Vector2(0.022, 0.012), Vector2(0.022, 0.012),
-		Vector2(0.052, 0.013), Vector2(0.064, 0.011), Vector2(0.0715, 0.005), Vector2(FRAME, -0.004), Vector2(FRAME, -0.022), Vector2(0.071, -0.031), Vector2(0.062, -0.036), Vector2(0.03, -0.037)]), wood, top)
-	_shape(out, Shapes.frame(HALF, [Vector2(0.0145, 0.0105), Vector2(0.0155, 0.0122), Vector2(0.0175, 0.0127), Vector2(0.0195, 0.0122), Vector2(0.0205, 0.0105)]), _brass(), top)
-	var outer := HALF + FRAME
-	_box(out, below, Vector3(outer * 1.72, 0.075, outer * 1.72), Vector3(0, TABLE_HEIGHT - 0.07, 0))
-	var leg := Shapes.turned([Vector2(0, 0), Vector2(0.03, 0), Vector2(0.036, 0.012), Vector2(0.03, 0.03), Vector2(0.024, 0.05), Vector2(0.034, 0.12), Vector2(0.05, 0.22), Vector2(0.052, 0.27),
-		Vector2(0.036, 0.315), Vector2(0.036, 0.315), Vector2(0.056, 0.325), Vector2(0.056, 0.34), Vector2(0.056, 0.34), Vector2(0.042, 0.35), Vector2(0.042, 0.35), Vector2(0.05, 0.43)], 28)
-	for i in 4:
-		var way := Vector3(outer * 0.8, 0, outer * 0.8).rotated(Vector3.UP, i * PI / 2)
-		_shape(out, leg, below, way)
-	return out
+func table() -> Board:
+	return Board.new(cloth_material(), frame_material())
 
 
 func cloth_material() -> Material:
@@ -339,6 +311,27 @@ static func _brass() -> StandardMaterial3D:
 	out.albedo_color = Color("d9a15a")
 	out.metallic = 1.0
 	out.roughness = 0.38
+	return out
+
+
+## Darker than brass, and worn bright where hands touch it.
+static func bronze() -> StandardMaterial3D:
+	var out := StandardMaterial3D.new()
+	out.albedo_color = Color("b0713c")
+	out.metallic = 1.0
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.02
+	noise.fractal_octaves = 4
+	var worn := NoiseTexture2D.new()
+	worn.width = 256
+	worn.height = 256
+	worn.seamless = true
+	worn.generate_mipmaps = true
+	worn.noise = noise
+	out.roughness_texture = worn
+	out.roughness = 0.8
+	out.uv1_triplanar = true
+	out.uv1_scale = Vector3.ONE * 5
 	return out
 
 
