@@ -53,8 +53,6 @@ shader_type spatial;
 uniform vec3 paint : source_color;
 uniform vec3 thread : source_color;
 uniform float half_size;
-// How big the round thing in the middle is, or 0
-uniform float middle = 0.0;
 varying vec2 place;
 void vertex() { place = VERTEX.xz; }
 
@@ -88,14 +86,6 @@ float sewn(vec2 at) {
 	far = min(far, abs(edge - 0.0755) - 0.0014);
 	far = min(far, abs(edge - 0.0805) - 0.0005);
 	far = min(far, abs(edge - 0.0195) - 0.0008);
-	if (middle > 0.0) {
-		// Rays around the middle
-		float from = length(at);
-		float turn = (fract(atan(at.y, at.x) / 6.2831853 * 32.0) - 0.5) / 32.0 * 6.2831853;
-		bool wide = mod(floor(atan(at.y, at.x) / 6.2831853 * 32.0) + 32.0, 2.0) < 0.5;
-		vec2 ray = vec2(turn * from, from - middle - 0.004);
-		far = min(far, leaf(ray, wide ? 0.031 : 0.019, wide ? 0.0052 : 0.0034));
-	}
 	return far;
 }
 
@@ -174,9 +164,9 @@ void fragment() {
 static var _fibres: NoiseTexture2D
 
 
-## Velvet in this colour, sewn with this thread. `middle` is how big a round thing in the middle is.
-static func velvet(color: Color, thread: Color, middle := 0.0) -> ShaderMaterial:
-	return Look._shader(CODE, {"paint": color, "thread": thread, "middle": middle, "half_size": Look.HALF, "fibres": fibres()})
+## Velvet in this colour, sewn with this thread.
+static func velvet(color: Color, thread: Color) -> ShaderMaterial:
+	return Look._shader(CODE, {"paint": color, "thread": thread, "half_size": Look.HALF, "fibres": fibres()})
 
 
 static func printed(picture: Texture2D) -> ShaderMaterial:

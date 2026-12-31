@@ -33,7 +33,10 @@ func tell(events: Array) -> void:
 				_watch_play(about)
 				if about.type != "land_played":
 					var spells: Array = view.game.state.view.stack.filter(func(i: Dictionary) -> bool: return i.id == about.get("spell", about.get("item")))
-					view.sounds.cast(view.as_card(spells[0]).now.colors if spells else [], view.life_point(about.player))
+					var card: Dictionary = view.as_card(spells[0]) if spells else {}
+					view.sounds.cast(card.now.colors if card else [], view.life_point(about.player))
+					if card and view.effects.strong:
+						get_tree().call_group("board", "stir", card.now.colors, 1.0 if about.type == "spell_cast" else 0.4)
 			"attackers_declared":
 				if about.attackers:
 					eyes.notice(eyes.card(about.attackers[0]), 0.1, 0.9)

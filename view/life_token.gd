@@ -72,11 +72,11 @@ func _ready() -> void:
 	var values := func(paint: Color) -> Vector3:
 		var linear := paint.srgb_to_linear()
 		return Vector3(linear.r, linear.g, linear.b)
-	_coals = Look._shader(CornerPiece.Fire.COALS, {"noise": CornerPiece.Fire.smoke(), "deep": values.call(deep), "warm": values.call(strong)})
+	_coals = Look._shader(Volcano.COALS, {"noise": Realm.smoke(), "deep": values.call(deep), "warm": values.call(strong)})
 	for i in 8:
 		var way := Vector3(0.0 if i == 0 else 0.024, BOWL - 0.005, 0).rotated(Vector3.UP, i * TAU / 7)
 		Look._shape(self, Shapes.stone(Vector3(0.013, 0.01, 0.0145), i + 50, 0.6), _coals, way).rotation.y = i * 1.7
-	_paint = Look._shader(CornerPiece.Fire.FLAME, {"noise": CornerPiece.Fire.smoke(), "deep": values.call(deep), "warm": values.call(strong), "hot": values.call(strong.lerp(Color("fff4dc"), 0.72))})
+	_paint = Look._shader(Volcano.FLAME, {"noise": Realm.smoke(), "deep": values.call(deep), "warm": values.call(strong), "hot": values.call(strong.lerp(Color("fff4dc"), 0.72))})
 	var sheet := QuadMesh.new()
 	sheet.size = Vector2(0.1, 0.17)
 	sheet.center_offset = Vector3(0, 0.079, 0)

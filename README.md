@@ -53,12 +53,13 @@ inside, which `tools/licences.py` collects.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, and use
   the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 5 the other seats.
-- The dice are for your hands only: grab one and throw it. The crystals, the planets, the fire and the pond at the
-  corners of the table are for that too: click them.
+- The table is an island in the air with a world at each corner: a volcano, a pond with a village, crystals and a piece
+  of night sky. Spells wake the world of their colour, and green ones make everything bloom. A dragon goes from corner
+  to corner, to the left of whoever's turn it is. None of this means anything to the game.
+- The dice are for your hands only: grab one and throw it. The worlds and the dragon are for that too: click them.
 - Everybody's life is a fire in a bowl, in their colour. It burns lower the less life they have, flares up when that
   changes, and is out when they are.
-- The place, the fire and the stone in the frame of whoever's turn it is light up, and the hand of the sun in the middle
-  of the table points at them. The signs on the cloth show where the library, graveyard, exile and command zone go.
+- The place, the fire and the runes at the edge of whoever's turn it is light up. The signs on the cloth show where the library, graveyard, exile and command zone go.
 - Without a mouse: the left and right arrows go from card to card and on to the buttons, Enter uses one, and
   Escape opens the options or closes what is open. In menus all arrows work. F11 is for the full screen. A gamepad
   should work the same way, with its cross and buttons, but nobody has tried one yet. All keys have names in the
@@ -87,10 +88,11 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | Part | What it does | To change it |
 |---|---|---|
 | `looks/` | The room, table, characters and card backs | Add a folder with a `look.json`, see [its README](looks/README.md), or extend `Look` |
-| `looks/board.gd` | The table: its carved frame, legs and corners | Change the outline of the frame, or which piece is at which corner |
+| `looks/board.gd` | The cloth with its band of runes, and the island around it | Change which world is at which corner, or return another scene from `table` in your `Look` |
+| `realms/island.gd` | The shape of the land and what it is made of | Change `reach` and `height`, or the shader |
+| `realms/realm.gd` | A world at a corner: `volcano.gd`, `lagoon.gd`, `crystals.gd` and `heavens.gd` | Extend `Realm` and name it in `board.gd` |
+| `realms/dragon.gd`, `realms/garden.gd` | The dragon, and what grows on the island | Change its way and colours, or leave them out in `board.gd` |
 | `looks/cloth.gd` | Velvet with a woven pattern and a border of gold thread | Change the shapes in its shader |
-| `looks/centre.gd` | The sun, moon and planets under glass, which show whose turn it is | Return something else from `centre` in your `Look`, or null |
-| `looks/corner_piece.gd` | The small things to click at the corners | Extend `CornerPiece` and name it in `board.gd` |
 | `packs/` | Cards and ready decks | Extend `CardPack3D` and add it to `all` |
 | `view/pictures.gd` | Looks up card pictures on Scryfall while you play | Leave it out for text cards |
 | `view/sound_maker.gd` | Makes every sound from noise and tones, so there are no sound files | Name your own files under `sounds` in your look, or change the recipes |

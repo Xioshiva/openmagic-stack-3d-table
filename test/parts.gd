@@ -24,6 +24,7 @@ func _init() -> void:
 
 func _run() -> void:
 	_test_layout()
+	_test_island()
 	_test_tapped()
 	_test_names()
 	_test_hand()
@@ -101,6 +102,26 @@ func _test_layout() -> void:
 
 
 ## A battle lies in front of whoever protects it, turned so that we can read it.
+## The island leaves the cloth to the cards and the sides to the players.
+func _test_island() -> void:
+	for side in 4:
+		var turned := Basis(Vector3.UP, side * PI / 2)
+		for i in range(-10, 11):
+			var edge := turned * Vector3(i * 0.04, 0, 1.0)
+			_check(Island.reach(Vector2(edge.x, edge.z).angle()) < 1.12 / cos(atan(i * 0.04)), "the island pushes a player away")
+			_check(Island.height(Vector2(edge.x, edge.z)) < 0.02, "the island is higher than the cloth's edge")
+		for at in Dragon.WAY:
+			var free := maxf(absf(at.x), absf(at.z)) > Look.HALF + Dragon.THICK or at.y < -Dragon.THICK
+			_check(free, "the dragon flies over the cloth")
+	for world in 4:
+		var middle := Island.corner(world)
+		_check(Island.reach(middle.angle()) > middle.length() + 0.3, "world %d is larger than the land" % world)
+		var by := Island.shares(middle)
+		_check(by[world] > 0.99, "world %d does not own its corner" % world)
+		var circle: Vector3 = Dragon.CIRCLES[world]
+		_check(middle.length() - circle.x * 1.08 > sqrt(2) * Look.HALF, "the dragon circles over the cloth in world %d" % world)
+
+
 func _test_battles() -> void:
 	for players in [2, 3, 4]:
 		var layout := TableLayout.new(players, 0)
