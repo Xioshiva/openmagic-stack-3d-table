@@ -3,7 +3,7 @@ extends Node
 ## Plays the sounds of the table: where something happens, or for the player alone.
 
 ## Name of the volume in the settings: the bus that it sets.
-const BUSES := {"sound": &"Table", "room": &"Room"}
+const BUSES := {"sound": &"Table", "room": &"Room", "music": &"Music"}
 ## The same sound is not played again within this time, in milliseconds.
 const APART := 45
 
@@ -14,6 +14,7 @@ var _fires: Array[AudioStreamPlayer3D] = []
 var _next := 0
 var _last := {}
 var _work := -1
+var _music: Music
 
 
 func _init() -> void:
@@ -24,6 +25,15 @@ func _init() -> void:
 	# Many sounds at once must not crackle.
 	if AudioServer.get_bus_effect_count(0) == 0:
 		AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
+	var hall := AudioServer.get_bus_index(BUSES.music)
+	if AudioServer.get_bus_effect_count(hall) == 0:
+		var echo := AudioEffectReverb.new()
+		echo.room_size = 0.75
+		echo.damping = 0.6
+		echo.wet = 0.35
+		AudioServer.add_bus_effect(hall, echo)
+	_music = Music.new(BUSES.music)
+	add_child(_music)
 	for i in 14:
 		var one := AudioStreamPlayer3D.new()
 		one.bus = BUSES.sound
@@ -58,6 +68,8 @@ func _exit_tree() -> void:
 func _ready_with(name: String, takes: Array[AudioStreamWAV]) -> void:
 	if not _streams.has(name):
 		_streams[name] = _mixed(takes)
+	if name in ["pluck", "pad"]:
+		_music.sounds[name] = _streams[name]
 	if name == "fire":
 		_light_fires()
 
@@ -76,6 +88,14 @@ static func _mixed(takes: Array) -> AudioStream:
 ## Takes the sounds that a look brings: {name: AudioStream}.
 func use(own: Dictionary) -> void:
 	_streams.merge(own, true)
+	if own.has("cast"):
+		for color: String in ["W", "U", "B", "R", "G"]:
+			_streams["cast_" + color] = own.get("cast_" + color, own.cast)
+
+
+## Somebody casts a spell of these colours.
+func cast(colors: Array, at: Variant) -> void:
+	play("cast_" + colors[0] if colors.size() == 1 else "cast", at)
 
 
 ## Plays a sound, at a place in the world if there is one.

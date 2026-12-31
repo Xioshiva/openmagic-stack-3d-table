@@ -21,15 +21,25 @@ Or open the folder `table3d` in the Godot editor and press F5.
 
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
   more than one way to use it, a menu opens.
-- Space presses the main button. A click on a later step, at the left, goes on to it.
+- Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
+  empty table ends the pause after what just happened.
 - To attack or block, click your creatures. Arrows show who fights whom and what a spell is aimed at.
-- To aim at a player, click their name or their button.
+- With several opponents, first say whom you attack: click a name, a character, a planeswalker or a button.
+  Or drag a creature onto them. A spell from your hand can be dragged onto its target too.
+- To aim at a player, click their name, their character or their button.
+- What the others cast appears large at the top right, and stays while you can answer it.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, and use
   the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 5 the other seats.
 - The dice are for your hands only: grab one and throw it.
-- **Options** sets how often you are asked, whether mana is paid for you, the pace and the volume. You can
-  turn off blows, sparks and the shaking view there, and the fine graphics if the picture is not smooth.
+- Without a mouse: the arrow keys go from card to card, Enter uses one, Escape closes a menu, and F11 is for
+  the full screen. A gamepad works the same way, with its cross and buttons. All keys have names in
+  the project settings, under Input Map.
+- **Options** sets how often you are asked, whether mana is paid for you, whether everyone's cards face you,
+  the pace, and the volume of the game, the room and the music. You can turn off blows, sparks and the
+  shaking view there, and the fine graphics if the picture is not smooth.
+- The game is saved once a turn, and the start screen goes on with it. **Options** also saves a game under its
+  own name. Saves are in `records` in the program's folder for user files, and hold everyone's hidden cards.
 
 ## Make it yours
 
@@ -41,8 +51,13 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `packs/` | Cards and ready decks | Extend `CardPack3D` and add it to `all` |
 | `view/pictures.gd` | Looks up card pictures on Scryfall while you play | Leave it out for text cards |
 | `view/sound_maker.gd` | Makes every sound from noise and tones, so there are no sound files | Name your own files under `sounds` in your look, or change the recipes |
+| `view/music.gd` | Makes up quiet music while it plays | Change the chords, or leave it out in `sounds.gd` |
+| `view/signs.gd` | Draws own signs for mana, as letters of a font | Change the shapes |
+| `view/table_layout.gd` | Where cards lie, and how big they are | Change the zones |
+| `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_view.gd` |
 | `view/` | Cards, camera, layout, buttons | Draw `TableGame.state` your own way |
+| `game/saves.gd` | Saved games on the disk | |
 | `game/table_game.gd` | Runs a game: messages, bots, when to ask the player | Reuse it; it knows nothing about the screen |
 | `engine/` | The engine as the Godot class `RulesEngine` | Reuse it in any Godot project |
 | `main.gd` | Connects the parts | |
@@ -64,8 +79,14 @@ Methods that can fail return something empty, and `engine.problem` says why.
 ## Tests
 
 ```sh
+godot --headless --path table3d --script res://test/parts.gd                  # the parts that decide something, no picture
 godot --headless --path table3d --script res://test/play.gd                   # whole games, no picture
 godot --path table3d --script res://test/watch.gd -- /some/folder 3 0 100     # plays on the table and saves pictures
 ```
+
+The first two run on GitHub for every pull request, on Linux. Everything with a picture was only tried on
+Windows so far. On a Linux computer without a screen, `watch.gd` should work with a virtual one and Mesa's
+software drawing, `xvfb-run -s "-screen 0 1600x900x24" godot --rendering-method gl_compatibility …`; nobody has tried
+that yet.
 
 This repository holds no card art and no official symbols. Please keep it that way.

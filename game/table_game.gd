@@ -36,6 +36,10 @@ var against := {}
 ## Whoever shows the game can ask for a longer pause after an event, so that there is time to
 ## read it. Counts in pauses of the usual length.
 var hold := 0.0
+## No pauses any more, for whoever does not want to watch the rest.
+var rush := false
+## What each seat did so far: {spells, damage: taken, out: why it lost}.
+var tally: Array[Dictionary] = []
 
 var _seen := 0
 var _hurried := false
@@ -44,6 +48,8 @@ var _hurried := false
 func _init(with_engine: RefCounted, with_setup: Dictionary) -> void:
 	engine = with_engine
 	setup = with_setup
+	for i in setup.seats.size():
+		tally.append({"spells": 0, "damage": 0, "out": ""})
 	ask({"type": "look"}, false)
 
 
@@ -157,10 +163,22 @@ func ask(request: Dictionary, tell := true) -> bool:
 	for e: Dictionary in answer.events:
 		if e.text:
 			visible = true
-			log.append(with_names(e.text))
+			log.append(with_names(e.text) if e.event.type != "player_lost" else "%s is out: %s" % [state.names[e.event.player], Wording.WHY_OUT.get(e.event.reason, "")])
+		_count(e.event)
 	if tell:
 		changed.emit(answer.events)
 	return visible
+
+
+func _count(event: Dictionary) -> void:
+	match event.type:
+		"spell_cast":
+			tally[event.player].spells += 1
+		"damage":
+			if event.to.has("player"):
+				tally[event.to.player].damage += event.amount
+		"player_lost":
+			tally[event.player].out = event.reason
 
 
 func choose(option: Dictionary) -> void:
@@ -242,7 +260,7 @@ func hurry() -> void:
 
 func _pause(seconds: float) -> void:
 	var tree: SceneTree = Engine.get_main_loop()
-	var until := Time.get_ticks_msec() + int(seconds * 1000)
+	var until := Time.get_ticks_msec() + (0 if rush else int(seconds * 1000))
 	_hurried = false
 	await tree.process_frame
 	while Time.get_ticks_msec() < until and not _hurried and not closed:

@@ -1,0 +1,176 @@
+extends SceneTree
+## Checks the parts that decide something on their own, without a picture:
+## godot --headless --path table3d --script res://test/parts.gd
+
+var _checks := 0
+var _failed := false
+
+
+## Stands in for the engine: answers everything with the same state.
+class Still extends RefCounted:
+	var problem := ""
+	var state := {}
+
+	func handle(_seat: int, _request: Dictionary) -> Dictionary:
+		return state
+
+	func waiting_for() -> int:
+		return 0
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	_test_layout()
+	_test_hand()
+	_test_choices()
+	_test_signs()
+	_test_saves()
+	print("failed" if _failed else "ok: %d checks" % _checks)
+	quit(1 if _failed else 0)
+
+
+func _check(good: bool, what: String) -> void:
+	_checks += 1
+	if not good:
+		_failed = true
+		printerr("FAILED: ", what)
+
+
+# ---- Where cards lie ----
+
+func _permanent(id: int, seat: int, type: String, tapped := false) -> Dictionary:
+	return {
+		"id": id, "card": id, "owner": seat, "tapped": tapped, "sick": false, "damage": 0, "counters": {}, "token": false, "attached_to": null,
+		"now": {"name": "Card %d" % id, "controller": seat, "types": [type], "power": 1, "toughness": 1},
+	}
+
+
+## The corners of a card, seen from above.
+static func _area(place: Transform3D) -> Rect2:
+	var out := Rect2(Vector2(place.origin.x, place.origin.z), Vector2.ZERO)
+	for corner: Vector3 in [Vector3(-0.5, 0, -0.5), Vector3(0.5, 0, 0.5), Vector3(-0.5, 0, 0.5), Vector3(0.5, 0, -0.5)]:
+		var at := place * (corner * Vector3(Card3D.WIDTH, 1, Card3D.HEIGHT))
+		out = out.expand(Vector2(at.x, at.z))
+	return out
+
+
+func _test_layout() -> void:
+	for players in [2, 3, 4]:
+		for facing: bool in [true, false]:
+			for each: int in [1, 4, 9, 25]:
+				var layout := TableLayout.new(players, 0)
+				layout.facing = facing
+				var view := {"battlefield": [], "combat": []}
+				for seat: int in players:
+					for i in each:
+						view.battlefield.append(_permanent(seat * 1000 + i, seat, "creature", i % 3 == 0))
+						view.battlefield.append(_permanent(seat * 1000 + 500 + i, seat, "land", i % 2 == 0))
+				var places := layout.battlefield(view)
+				var about := "%d players, %d cards each, facing %s" % [players, each * 2, facing]
+				_check(places.size() == view.battlefield.size(), "a card has no place: " + about)
+				var areas := {}
+				for seat: int in players:
+					for c: Dictionary in view.battlefield:
+						if c.now.controller == seat:
+							var area := _area(places[c.id].place)
+							areas[seat] = areas[seat].merge(area) if areas.has(seat) else area
+					_check(Rect2(-Look.HALF, -Look.HALF, Look.HALF * 2, Look.HALF * 2).encloses(areas[seat]), "cards of seat %d hang over the edge: %s" % [seat, about])
+				for seat: int in players:
+					for other: int in seat:
+						_check(not areas[seat].grow(-0.004).intersects(areas[other]), "seats %d and %d share a place: %s" % [other, seat, about])
+					for which: String in ["library", "graveyard", "exile"]:
+						_check(not areas[0].grow(-0.004).intersects(_area(layout.pile(seat, which))), "our cards lie on the %s of seat %d: %s" % [which, seat, about])
+				if each <= 4:
+					_check(places[0].place.basis.get_scale().x >= TableLayout.LEAST[mini(players, 3)], "cards are too small: " + about)
+	# Equal cards lie on one pile, and only the top one says how many there are.
+	var same: Array = range(5).map(func(i: int) -> Dictionary:
+		var one := _permanent(i, 0, "land")
+		one.now.name = "Forest"
+		return one)
+	var counts: Array = TableLayout.new(2, 0).battlefield({"battlefield": same, "combat": []}).values().map(func(p: Dictionary) -> int: return p.count)
+	counts.sort()
+	_check(counts == [0, 0, 0, 0, 5], "a pile of equal cards is counted wrong: %s" % [counts])
+
+
+func _test_hand() -> void:
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	for size: Vector2i in [Vector2i(1600, 900), Vector2i(3440, 1440), Vector2i(900, 1000)]:
+		root.size = size
+		for count: int in [1, 7, 15]:
+			var screen := camera.get_viewport().get_visible_rect().size
+			var first := camera.unproject_position(TableLayout.hand(camera, 0, count, false).origin).x
+			var last := camera.unproject_position(TableLayout.hand(camera, count - 1, count, false).origin).x
+			_check(first > TableLayout.PLATE and (last < screen.x - TableLayout.QUESTION or screen.x < 1200), "a hand of %d is covered at %s" % [count, size])
+	camera.free()
+
+
+# ---- What is chosen without asking ----
+
+func _game(step: String, active: int, kind: Variant, choices: Array, stack := []) -> TableGame:
+	var engine := Still.new()
+	engine.state = {
+		"type": "update", "seen": 0, "revision": 1, "events": [], "can_take_back": false, "names": ["Ann", "Bo", "Cy"],
+		"view": {"turn": 3, "step": step, "active": active, "viewer": 0, "stack": stack, "combat": [], "battlefield": [], "result": null},
+		"decision": {"kind": kind, "question": "?", "options": range(choices.size()).map(func(i: int) -> Dictionary: return {"index": i, "text": "", "choice": choices[i]})},
+	}
+	return TableGame.new(engine, {"seats": [{"name": "Ann"}, {"name": "Bo", "bot": "rules"}, {"name": "Cy", "bot": "rules"}]})
+
+
+func _taken(game: TableGame) -> String:
+	var option: Variant = game.auto_choice()
+	return TableGame.choice_of(option) if option != null else "ask"
+
+
+func _test_choices() -> void:
+	_check(_taken(_game("upkeep", 0, "priority", ["pass"])) == "pass", "asks although only passing is possible")
+	_check(_taken(_game("upkeep", 0, "priority", ["pass", {"cast": 5}])) == "pass", "asks at an uninteresting step")
+	_check(_taken(_game("precombat_main", 0, "priority", ["pass", {"cast": 5}])) == "ask", "does not ask in the main phase")
+	_check(_taken(_game("upkeep", 1, "priority", ["pass", {"cast": 5}], [{"controller": 1, "name": "Shock"}])) == "ask", "does not ask about somebody else's spell")
+	_check(_taken(_game("upkeep", 0, "priority", ["pass", {"cast": 5}], [{"controller": 0, "name": "Shock"}])) == "pass", "asks about our own spell")
+	var always := _game("upkeep", 0, "priority", ["pass"])
+	always.settings = {"stops": "always", "auto_pay": true, "delay": 0.0}
+	_check(_taken(always) == "ask", "does not ask at every step")
+	_check(_taken(_game("precombat_main", 0, {"pay_mana": {"life": 0}}, ["auto_pay"])) == "auto_pay", "does not pay")
+	_check(_taken(_game("precombat_main", 0, {"pay_mana": {"life": 2}}, ["auto_pay"])) == "ask", "pays with life without asking")
+
+	var attack := func(who: int, whom: int) -> Dictionary: return {"attack": {"attacker": who, "defender": {"player": whom}}}
+	var fight := _game("declare_attackers", 0, "declare_attackers", ["done", attack.call(7, 1), attack.call(7, 2), attack.call(8, 1), attack.call(8, 2)])
+	_check(fight.defenders() == [{"player": 1}, {"player": 2}], "wrong players to attack")
+	_check(fight.attacks().size() == 2, "attacks on several players are mixed")
+	fight.against = {"player": 2}
+	_check(fight.attacks().all(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == {"player": 2}), "attacks somebody else")
+	fight.against = {"player": 5}
+	_check(fight.defender() == {"player": 1}, "attacks somebody who is not there")
+	_check(Wording.gives_up(fight, fight.state.decision.options[0]), "no attack would be the main button")
+	_check("Bo" in Wording.question(fight), "does not say who is attacked")
+
+
+# ---- Signs and saves ----
+
+func _test_signs() -> void:
+	_check(Signs.text("no signs") == "no signs", "changes plain text")
+	var text := Signs.text("Pay {2}{R/G} or {T}.")
+	_check(text.length() == "Pay ".length() + 2 + " or ".length() + 1 + 1 and not "{" in text, "signs are missing: " + text)
+	_check(Signs.text("{R}") == Signs.text("{R}") and Signs.text("{R}") != Signs.text("{G}"), "signs are mixed up")
+	_check(Signs.text("{not a sign}") == "{not a sign}", "changes other brackets")
+	_check(CardBook.worth("{2}{G}{G}") == 4 and CardBook.worth("{X}{R}") == 1 and CardBook.worth(null) == 0, "counts mana wrong")
+
+
+func _test_saves() -> void:
+	Saves.folder = "user://test-saves"
+	var pack := CardPack3D.new()
+	pack.name = "Some cards"
+	var wish := {"setup": {"seed": 9007199254740993, "seats": [{"name": "Ann", "deck": {"main": [["Forest", 24]]}}]}, "pack": pack, "sitting": [2, 0] as Array[int]}
+	_check(Saves.write("one", wish, "the record", "Turn 3"), "cannot write")
+	var back := Saves.read("one")
+	_check(back.get("setup") == wish.setup and back.get("sitting") == [2, 0] and back.get("record") == "the record", "comes back different: %s" % back)
+	_check(typeof(back.setup.seats[0].deck.main[0][1]) == TYPE_INT, "whole numbers are no longer whole")
+	FileAccess.open(Saves.folder.path_join("other.json"), FileAccess.WRITE).store_string("{\"version\": 1}")
+	_check(Saves.list().size() == 1, "another file counts as a game")
+	for file in DirAccess.get_files_at(Saves.folder):
+		DirAccess.remove_absolute(Saves.folder.path_join(file))
+	DirAccess.remove_absolute(Saves.folder)

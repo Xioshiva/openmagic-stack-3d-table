@@ -14,6 +14,7 @@ signal skip_to(step: String)
 signal settings_changed
 signal save_wanted
 signal leave_wanted
+signal again_wanted
 
 const PHASES := [
 	["Untap", "untap"], ["Upkeep", "upkeep"], ["Draw", "draw"], ["Main 1", "precombat_main"], ["Combat", "begin_combat"],
@@ -36,7 +37,7 @@ var _prompt := PanelContainer.new()
 var _question: Label
 var _buttons := HFlowContainer.new()
 var _main: Button
-var _preview := TextureRect.new()
+var _preview := Style.card_picture(Vector2(286, 400))
 var _preview_text: Label
 var _preview_box := VBoxContainer.new()
 var _preview_key := ""
@@ -45,7 +46,7 @@ var _log_box := PanelContainer.new()
 var _log_lines := 0
 var _last_lines := Label.new()
 var _showcase := VBoxContainer.new()
-var _showcase_card := TextureRect.new()
+var _showcase_card := Style.card_picture(Vector2(257, 360))
 var _showcase_text: Label
 var _showcase_shows := {}
 var _showcase_until := 0
@@ -53,6 +54,7 @@ var _showcase_on := false
 var _preview_right := false
 var _nudge: Tween
 var _over := false
+var _summary: PanelContainer
 var _menu: PanelContainer
 var _tray: PanelContainer
 ## What the tray shows for the current question: title, cards, and which can be chosen.
@@ -111,10 +113,6 @@ func _ready() -> void:
 	_root.add_child(_prompt)
 
 	_preview_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview.custom_minimum_size = Vector2(286, 400)
-	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_preview_box.add_child(_preview)
 	var text_panel := PanelContainer.new()
 	text_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -141,10 +139,6 @@ func _ready() -> void:
 	_showcase.offset_bottom += 48
 	_showcase.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_showcase.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_showcase_card.custom_minimum_size = Vector2(257, 360)
-	_showcase_card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_showcase_card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_showcase_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_showcase.add_child(_showcase_card)
 	var caption := PanelContainer.new()
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -207,10 +201,15 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	_show_question(game, plain, by_player)
 	_show_plates(game, by_player)
 	for i in range(_log_lines, game.log.size()):
-		_log.append_text(game.log[i] + "\n")
+		_log.append_text(Signs.text(game.log[i]) + "\n")
 	_log_lines = game.log.size()
-	_last_lines.text = "\n".join(PackedStringArray(game.log.slice(-LAST_LINES)))
-	_over = view.result != null
+	_last_lines.text = Signs.text("\n".join(PackedStringArray(game.log.slice(-LAST_LINES))))
+	if view.result != null and not _over:
+		_over = true
+		# After everyone saw the last blow.
+		get_tree().create_timer(1.8).timeout.connect(func() -> void:
+			if is_inside_tree() and not _summary:
+				show_summary(game))
 	if loose:
 		var usable := {}
 		if mine:
@@ -232,13 +231,16 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 	_main = null
 	var view: Dictionary = game.state.view
 	if view.result != null:
-		var won: bool = view.result is Dictionary and view.result.get("won") == game.seat
-		_question.text = "You win!" if won else "%s wins." % game.state.names[view.result.won] if view.result is Dictionary else "The game is a draw."
-		_add_button("Back to the start", func() -> void: leave_wanted.emit(), true)
+		_question.text = Wording.result(game)
+		_add_button("How it went", func() -> void: show_summary(game))
+		_add_button("Back to the start", func() -> void: leave_wanted.emit())
+		_add_button("Play again", func() -> void: again_wanted.emit(), true)
 		return
 	if view.players[game.seat].lost and not game.is_bot(game.seat):
 		_question.text = "You are out. The others play on."
-		_add_button("Leave the game", func() -> void: leave_wanted.emit(), true)
+		_add_button("Leave the game", func() -> void: leave_wanted.emit())
+		if not game.rush:
+			_add_button("Go to the end", func() -> void: game.rush = true)
 		return
 	if game.problem:
 		_question.text = game.problem
@@ -293,6 +295,53 @@ func press_main() -> void:
 		_nudge.tween_property(_prompt, "modulate", Color.WHITE, 0.5)
 
 
+## Who won, and what everyone did.
+func show_summary(game: TableGame) -> void:
+	close_menu()
+	_close_tray()
+	if _summary:
+		_summary.queue_free()
+	_summary = _panel()
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	var title := Style.label(Wording.result(game), 40, Style.GOLD, true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(title)
+	var turns: int = game.state.view.turn
+	var after := Style.label("after %d turns" % turns if turns != 1 else "after one turn", 16, Style.MINT)
+	after.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(after)
+	var table := GridContainer.new()
+	table.columns = 5
+	table.add_theme_constant_override("h_separation", 28)
+	table.add_theme_constant_override("v_separation", 8)
+	for head: String in ["", "Life", "Spells", "Damage taken", ""]:
+		table.add_child(Style.label(head, 14, Style.MINT))
+	for p: Dictionary in game.state.view.players:
+		var did := game.tally[p.id]
+		table.add_child(Style.label(game.state.names[p.id], 18, colors[p.id].lightened(0.4), true))
+		for number: int in [p.life, did.spells, did.damage]:
+			var words := Style.label(str(number), 17)
+			words.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			table.add_child(words)
+		table.add_child(Style.label(Wording.WHY_OUT.get(did.out, "") if p.lost else "", 14, Style.CREAM.darkened(0.2)))
+	column.add_child(table)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(Style.button("Look at the table", func() -> void:
+		_summary.queue_free()
+		_summary = null))
+	row.add_child(Style.button("Back to the start", func() -> void: leave_wanted.emit()))
+	row.add_child(Style.button("Play again", func() -> void: again_wanted.emit(), true))
+	column.add_child(row)
+	_summary.add_child(column)
+	_summary.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_summary.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_summary.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_root.add_child(_summary)
+
+
 # ---- Names and life ----
 
 func _show_plates(game: TableGame, by_player: Dictionary) -> void:
@@ -304,7 +353,9 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 		line.add_theme_constant_override("separation", 0)
 		var first := HBoxContainer.new()
 		first.add_child(Style.label(game.state.names[seat], 18, colors[seat].lightened(0.4), true))
-		first.add_child(Style.label("", 24, Style.CREAM, true))
+		var life := Style.label("", 23)
+		life.add_theme_font_override("font", Style.numbers())
+		first.add_child(life)
 		first.add_theme_constant_override("separation", 12)
 		line.add_child(first)
 		line.add_child(Style.label("", 13, Style.MINT))
@@ -380,7 +431,7 @@ func seat_at(point: Vector2) -> int:
 ## Shows a spell or ability large for a while, with words about it.
 func showcase(card: Dictionary, text: String, seconds: float) -> void:
 	_showcase_shows = card
-	_showcase_text.text = text
+	_showcase_text.text = Signs.text(text)
 	_showcase_until = Time.get_ticks_msec() + int(seconds * 1000)
 	_refresh_showcase()
 	_showcase.pivot_offset = Vector2(_showcase.size.x, 0)
@@ -448,7 +499,7 @@ func _refresh_preview() -> void:
 			lines.append(_shown_card.text)
 	for kind: String in _shown_card.counters:
 		lines.append("%d × %s counter" % [_shown_card.counters[kind], kind])
-	_preview_text.text = "\n".join(lines)
+	_preview_text.text = Signs.text("\n".join(lines))
 
 
 # ---- Lists ----
@@ -527,12 +578,9 @@ func show_cards(title: String, cards: Array, usable: Dictionary, stays := false)
 		b.custom_minimum_size = Vector2(150, 210)
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_stylebox_override("normal", Style.box(Color("0e181e"), 8, Style.GOLD if can else Color("2f4a54"), 5))
-		var face := TextureRect.new()
+		var face := Style.card_picture(Vector2.ZERO)
 		face.texture = faces.picture(c)
-		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
-		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(face)
 		var key := CardFaces.key_of(c)
 		var update := func(changed: String) -> void:
@@ -580,68 +628,20 @@ func _open_options() -> void:
 	_menu = _panel()
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
-	column.add_child(Style.label("Ask me", 14, Style.MINT))
-	var stops := OptionButton.new()
-	var kinds := ["useful", "possible", "always"]
-	for text: String in ["at useful moments", "whenever I can do something", "at every step"]:
-		stops.add_item(text)
-	stops.selected = kinds.find(game_settings.stops)
-	stops.item_selected.connect(func(i: int) -> void: _set_option("stops", kinds[i]))
-	column.add_child(stops)
-	var pay := CheckBox.new()
-	pay.text = "Pay mana for me"
-	pay.button_pressed = game_settings.auto_pay
-	pay.toggled.connect(func(on: bool) -> void: _set_option("auto_pay", on))
-	column.add_child(pay)
-	# Slow to quick. Even the quickest leaves a moment for each thing that happens.
-	_add_slider(column, "Pace", 1.45, 1.5 - game_settings.delay, func(v: float) -> void: _set_option("delay", 1.5 - v))
-	_add_slider(column, "Sounds of the game", 1.0, game_settings.sound, func(v: float) -> void: _set_option("sound", v))
-	_add_slider(column, "Sounds of the room", 1.0, game_settings.room, func(v: float) -> void: _set_option("room", v))
-	for one: Array in [["facing", "Everyone's cards face me"], ["effects", "Blows, sparks and a shaking view"], ["fine", "Fine graphics, for a strong computer"], ["calm", "At most 60 pictures a second"], ["full", "Full screen"]]:
-		var box := CheckBox.new()
-		box.text = one[1]
-		box.button_pressed = game_settings[one[0]]
-		box.toggled.connect(func(on: bool) -> void: _set_option(one[0], on))
-		column.add_child(box)
-	column.add_child(Style.label("Right mouse button: turn the view. Wheel: closer.\nMiddle button or W A S D: move.\n1: my seat, 2: from above, 3 to 5: the others.\nSpace: the main button.", 13, Style.CREAM))
-	column.add_child(Style.button("Save a record of this game", func() -> void: save_wanted.emit()))
+	var list := OptionList.new(game_settings)
+	list.changed.connect(func() -> void: settings_changed.emit())
+	column.add_child(list)
+	column.add_child(Style.label("Right mouse button: turn the view. Wheel: closer.\nMiddle button or W A S D: move.\n1: my seat, 2: from above, 3 to 5: the others.\nSpace: the main button. Arrows and Enter: choose a card.", 13, Style.CREAM))
+	column.add_child(Style.button("Save this game", func() -> void: save_wanted.emit()))
 	if not _over:
-		column.add_child(_careful_button("Give up this game", "Really give up?", func() -> void:
+		column.add_child(Style.careful_button("Give up this game", "Really give up?", func() -> void:
 			close_menu()
 			concede_wanted.emit()))
-	column.add_child(_careful_button("Leave the game", "Leave and lose it?", func() -> void: leave_wanted.emit()))
+	column.add_child(Style.button("Leave the game", func() -> void: leave_wanted.emit()))
 	_menu.add_child(column)
 	_root.add_child(_menu)
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	_menu.position.y = 60
-
-
-## A button for what cannot be undone: it asks once more.
-func _careful_button(text: String, sure: String, pressed: Callable) -> Button:
-	var out := Style.button(text, func() -> void: pass)
-	out.pressed.connect(func() -> void:
-		if out.text == sure or _over:
-			pressed.call()
-		else:
-			out.text = sure)
-	out.mouse_exited.connect(func() -> void: out.text = text)
-	return out
-
-
-func _add_slider(column: Control, title: String, most: float, value: float, changed: Callable) -> void:
-	column.add_child(Style.label(title, 14, Style.MINT))
-	var slider := HSlider.new()
-	slider.max_value = most
-	slider.step = 0.05
-	slider.value = value
-	slider.custom_minimum_size.x = 220
-	slider.value_changed.connect(changed)
-	column.add_child(slider)
-
-
-func _set_option(key: String, value: Variant) -> void:
-	game_settings[key] = value
-	settings_changed.emit()
 
 
 ## Big words over the table that fade by themselves.
@@ -665,7 +665,10 @@ func announce(text: String) -> void:
 
 ## A short message in the middle of the screen.
 func say(text: String) -> void:
-	var note := Style.label(text, 18, Style.GOLD)
+	var note := _panel()
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	note.add_child(Style.label(text, 18, Style.GOLD))
 	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	note.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_root.add_child(note)
 	get_tree().create_timer(3).timeout.connect(note.queue_free)

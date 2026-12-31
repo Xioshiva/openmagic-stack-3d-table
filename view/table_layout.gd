@@ -150,7 +150,8 @@ func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dic
 	var many := clampi(players, 2, 3)
 	var big := clampf(snappedf(fits - 0.02, 0.05), LEAST[many], MOST[many])
 	var deep: float = _zone.back - _zone.front
-	big = minf(big, (deep - GAP) / 2 / (Card3D.WIDTH if across else Card3D.HEIGHT))
+	# Also a card that is turned has to fit between the front and the back.
+	big = minf(big, (deep - GAP) / 2 / Card3D.HEIGHT)
 
 	var lengths: Array[float] = []
 	var total := -GAP
@@ -158,11 +159,12 @@ func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dic
 		var lies_long: bool = group[0].tapped != across
 		lengths.append(((Card3D.HEIGHT if lies_long else Card3D.WIDTH) + mini(group.size() - 1, 5) * sticks_out) * big)
 		total += lengths[-1] + GAP
-	var squeeze := minf(1.0, room / total)
-	total *= squeeze
+	var last := lengths[-1]
+	var squeeze := minf(1.0, (room - last) / maxf(total - last, 0.001))
+	total = (total - last) * squeeze + last
 	# In the middle in front of the player, for as long as there is room.
 	var x: float = clampf(-total / 2, _zone.left, maxf(_zone.left, _zone.right - total))
-	var half := (Card3D.WIDTH if across else Card3D.HEIGHT) * big / 2
+	var half := Card3D.HEIGHT * big / 2
 	var z: float = _zone.front + half if in_front else _zone.back - half
 	var way := _way(seat)
 	# Where cards must overlap, the title of the lower one stays free.
@@ -172,7 +174,7 @@ func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dic
 		var first: Dictionary = group[0]
 		var under: Array = hosts.get(first.id, [])
 		var level := (i if forward else row.size() - 1 - i) % 24 * 0.6 if squeeze < 1 else 0.0
-		var ahead := 0.04 if fighting.has(first.id) else 0.0
+		var ahead := 0.03 if fighting.has(first.id) else 0.0
 		var middle := space * Vector3(x + lengths[i] / 2, TOP, z - ahead)
 		var pile_size := mini(group.size() - 1, 5)
 		for k in group.size():

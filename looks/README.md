@@ -37,7 +37,8 @@ A light with `flicker` is a fire: it also crackles and gives off embers, so put 
 
 **Sounds**: the program makes its own, and a file (`.ogg`, `.mp3` or `.wav`) can take the place of each:
 `slide`, `place`, `tap`, `shuffle`, `cast`, `hit`, `big_hit`, `heal`, `destroy`, `dice`, `click`, `turn`, `win`, `lose` and
-`fire`, which plays over and over.
+`fire`, which plays over and over. `cast_W`, `cast_U`, `cast_B`, `cast_R` and `cast_G` are for spells of one colour, and
+`pluck` and `pad`, both at middle C, are what the music is made of.
 
 **Characters** are glTF files (`.glb`, also `.vrm`), with their seat, already sitting. The origin is
 on the floor under them and they look along +Z. What a model has of this is used:

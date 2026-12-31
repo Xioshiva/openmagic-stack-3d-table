@@ -1,9 +1,8 @@
 extends Node3D
 ## Puts the parts together: the room, the start screen, and a game with its view.
 
-const SETTINGS := "user://settings.cfg"
-const RECORDS := "user://records"
-
+## Where settings are kept. Tests change it.
+var settings_file := "user://settings.cfg"
 ## Off for tests, which must not touch the player's settings.
 var remember := true
 var looks: Array[Look] = []
@@ -15,17 +14,22 @@ var view: TableView
 var hud: Hud
 var start: StartScreen
 
-var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "effects": true, "fine": true, "facing": true, "calm": true, "full": false}
+var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "fine": true, "facing": true, "calm": true, "full": false}
 var _wish := {}
 var _light := WorldEnvironment.new()
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
 var _dice: Dice
 var _sounds := Sounds.new()
+## The faces of all cards of `_pack`.
 var _faces: CardFaces
+var _pack: CardPack3D
 var _book: CardBook
-var _pictures: Pictures
+## What StartScreen said when this game began.
+var _played := {}
+var _saved_turn := -1
 var _time := 0.0
+var _chosen := -1
 
 
 func _ready() -> void:
@@ -57,6 +61,10 @@ func build_room(with_look: Look) -> void:
 	if _world:
 		_world.queue_free()
 	_cast.clear()
+	_chosen = -1
+	if _faces and look != with_look:
+		_faces.queue_free()
+		_faces = null
 	look = with_look
 	_wish.look = look.name
 	_set_quality()
@@ -86,19 +94,18 @@ func person(at: int) -> TableCharacter:
 	return _cast[at]
 
 
-## Puts these characters on the chairs and the rest beside the table, as far as there is room.
-func seat_people(sitting: Array[int]) -> void:
-	var layout := TableLayout.new(sitting.size(), 0)
+## Puts these characters at these sides of the table, and the rest on what is free if `all`.
+func seat_people(sitting: Array[int], turns: Array, all: bool) -> void:
 	var free_sides: Array[float] = []
 	for turn: float in TableLayout.TURNS[4]:
-		if not range(sitting.size()).any(func(s: int) -> bool: return is_equal_approx(layout.turn_of(s), turn)):
+		if not turns.any(func(taken: float) -> bool: return is_equal_approx(taken, turn)):
 			free_sides.append(turn)
 	for at: int in _cast:
 		var one: TableCharacter = _cast[at]
 		one.visible = true
 		if at in sitting:
-			one.global_transform = layout.chair(sitting.find(at))
-		elif free_sides:
+			one.global_transform = TableLayout.side(turns[sitting.find(at)])
+		elif free_sides and all:
 			one.global_transform = TableLayout.side(free_sides.pop_front())
 		else:
 			one.visible = false
@@ -107,14 +114,19 @@ func seat_people(sitting: Array[int]) -> void:
 # ---- Start screen ----
 
 func show_start() -> void:
-	seat_people([0] as Array[int])
 	rig.active = false
 	start = StartScreen.new()
 	start.engine = engine
 	start.looks = looks
 	start.look = look
+	start.faces_of = faces_of
+	start.options = _settings
 	start.wish.merge(_wish, true)
 	start.begun.connect(begin)
+	start.resumed.connect(resume)
+	start.options_changed.connect(_use_settings)
+	start.quit_wanted.connect(func() -> void: get_tree().quit())
+	start.changed.connect(_show_choice)
 	start.look_chosen.connect(func(i: int) -> void:
 		_wish.merge(start.wish, true)
 		start.queue_free()
@@ -122,18 +134,70 @@ func show_start() -> void:
 		await build_room(looks[i])
 		show_start())
 	add_child(start)
+	_show_choice()
+
+
+## Whoever the player is sits where the camera looks, with those who will play at the sides.
+## The side of the camera stays empty: a chair there would hide the table.
+func _show_choice() -> void:
+	var sitting := start.sitting_now()
+	seat_people(sitting.slice(0, 3), [PI, -PI / 2, PI / 2], false)
+	var me: TableCharacter = _cast.get(sitting[0])
+	if me and _chosen != sitting[0]:
+		me.feel("happy", 1.4)
+	_chosen = sitting[0]
+
+
+## The faces for the cards of this pack, which the engine now uses.
+func faces_of(pack: CardPack3D) -> CardFaces:
+	if _pack != null and _pack.name == pack.name and _faces:
+		return _faces
+	if _faces:
+		_faces.queue_free()
+	_pack = pack
+	pack.load_into(engine)
+	# A Callable does not keep its object alive.
+	_book = CardBook.new(engine)
+	_faces = CardFaces.new()
+	_faces.definition = _book.definition
+	_faces.back = look.card_back()
+	if pack.has_pictures:
+		_faces.pictures = Pictures.new()
+		_faces.pictures.printings = pack.printings
+		_faces.add_child(_faces.pictures)
+	add_child(_faces)
+	return _faces
 
 
 func begin(wish: Dictionary) -> void:
 	if not engine.start(wish.setup):
 		start.show_problem(engine.problem)
 		return
+	_close_start()
+	play(wish)
+
+
+## Goes on with a game from the disk.
+func resume(saved: Dictionary) -> void:
+	var packs := CardPack3D.all().filter(func(p: CardPack3D) -> bool: return p.name == saved.pack)
+	if packs.is_empty():
+		start.show_problem("The cards of this game are not here any more.")
+		return
+	faces_of(packs[0])
+	if not engine.start_from_record(saved.record):
+		start.show_problem("This game cannot go on: " + engine.problem)
+		return
+	saved.pack = packs[0]
+	_close_start()
+	play(saved)
+
+
+func _close_start() -> void:
 	_wish.merge(start.wish, true)
 	_wish.look = look.name
 	_write_settings()
 	start.queue_free()
 	start = null
-	play(wish)
 
 
 # ---- A game ----
@@ -141,29 +205,23 @@ func begin(wish: Dictionary) -> void:
 func play(wish: Dictionary) -> void:
 	var sitting: Array[int] = wish.sitting
 	var people: Array[TableCharacter] = []
-	for at in sitting:
-		people.append(person(at))
-	seat_people(sitting)
+	for i in sitting.size():
+		# A saved game may come from a look with more characters.
+		sitting[i] = sitting[i] % look.characters().size()
+		people.append(person(sitting[i]))
+	seat_people(sitting, TableLayout.TURNS[sitting.size()], true)
 	var watchers: Array[TableCharacter] = []
 	for one: TableCharacter in _cast.values():
 		one.feel("", 0)
 		if one.visible and one not in people:
 			watchers.append(one)
 
-	# A Callable does not keep its object alive.
-	_book = CardBook.new(engine)
-	_faces = CardFaces.new()
-	_faces.definition = _book.definition
-	_faces.back = look.card_back()
-	if wish.pack.has_pictures:
-		_pictures = Pictures.new()
-		_pictures.printings = wish.pack.printings
-		_faces.pictures = _pictures
-		add_child(_pictures)
-	add_child(_faces)
-
+	faces_of(wish.pack)
+	_played = wish
+	_saved_turn = -1
 	game = TableGame.new(engine, wish.setup)
 	game.settings = _settings
+	game.changed.connect(func(_events: Array) -> void: _save_by_itself())
 	hud = Hud.new()
 	hud.faces = _faces
 	hud.game_settings = _settings
@@ -180,6 +238,7 @@ func play(wish: Dictionary) -> void:
 	hud.save_wanted.connect(save_record)
 	hud.leave_wanted.connect(leave)
 	hud.concede_wanted.connect(game.concede)
+	hud.again_wanted.connect(play_again)
 	add_child(view)
 	# Whoever comes last hears of the mouse first, and dice lie on top.
 	_world.move_child(_dice, -1)
@@ -189,29 +248,60 @@ func play(wish: Dictionary) -> void:
 	game.run()
 
 
+## "Turn 7 against Loupiote and Minhou", for the list of saved games.
+func _about_game() -> String:
+	var names: Array = game.state.names.duplicate()
+	names.remove_at(game.seat)
+	return "Turn %d against %s" % [game.state.view.turn, " and ".join(PackedStringArray(names))]
+
+
 func save_record() -> void:
-	DirAccess.make_dir_recursive_absolute(RECORDS)
-	var path := RECORDS.path_join("game-%d.json" % game.setup.seed)
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file:
-		file.store_string(engine.record())
-		hud.say("Saved as " + ProjectSettings.globalize_path(path))
+	var name := Time.get_datetime_string_from_system().replace(":", "-")
+	hud.say("Saved. The start screen opens it again." if Saves.write(name, _played, engine.record(), _about_game()) else "The game could not be saved.")
+
+
+## Keeps the last game on the disk, once a turn, for when the program or the computer stops.
+func _save_by_itself(now := false) -> void:
+	if not remember or not game or game.state.view.turn == 0:
+		return
+	if game.is_over():
+		if _saved_turn != 0:
+			Saves.remove(Saves.LAST)
+		_saved_turn = 0
+	elif now or game.state.view.turn != _saved_turn:
+		_saved_turn = game.state.view.turn
+		Saves.write(Saves.LAST, _played, engine.record(), _about_game())
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and game and not game.closed:
+		_save_by_itself(true)
+
+
+## The same players and decks, with other luck.
+func play_again() -> void:
+	_put_away()
+	_played.setup.seed = randi()
+	if engine.start(_played.setup):
+		play(_played)
 	else:
-		hud.say("Could not save the record.")
+		show_start()
 
 
 func leave() -> void:
+	_save_by_itself(true)
+	_put_away()
+	show_start()
+
+
+func _put_away() -> void:
 	game.close()
-	for old: Node in [view, hud, _faces, _pictures]:
-		if old:
-			old.queue_free()
+	for old: Node in [view, hud]:
+		old.queue_free()
 	view = null
 	hud = null
-	_faces = null
-	_pictures = null
 	for one: TableCharacter in _cast.values():
 		one.feel("", 0)
-	show_start()
 
 
 func _process(delta: float) -> void:
@@ -230,7 +320,7 @@ func _process(delta: float) -> void:
 
 func _read_settings() -> void:
 	var file := ConfigFile.new()
-	if not remember or file.load(SETTINGS) != OK:
+	if not remember or file.load(settings_file) != OK:
 		return
 	for key: String in _settings:
 		_settings[key] = file.get_value("play", key, _settings[key])
@@ -292,7 +382,7 @@ func _write_settings() -> void:
 		file.set_value("play", key, _settings[key])
 	for key: String in _wish:
 		file.set_value("start", key, _wish[key])
-	file.save(SETTINGS)
+	file.save(settings_file)
 
 
 func _notice(text: String) -> CanvasLayer:

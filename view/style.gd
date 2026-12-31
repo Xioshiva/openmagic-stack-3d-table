@@ -9,12 +9,14 @@ const GOLD := Color("f2c879")
 const CREAM := Color("f6ecdc")
 const MINT := Color("8fd0bd")
 
+static var _corners: ShaderMaterial
+
 
 static func theme() -> Theme:
 	var out := Theme.new()
 	var font := SystemFont.new()
 	font.font_names = PackedStringArray(["Segoe UI", "Noto Sans", "DejaVu Sans", "sans-serif"])
-	font.allow_system_fallback = true
+	font.fallbacks = [Signs.font()]
 	out.default_font = font
 	out.default_font_size = 16
 	for type: String in ["Label", "Button", "OptionButton", "CheckBox", "LineEdit", "TextEdit", "SpinBox"]:
@@ -53,6 +55,14 @@ static func serif(weight := 700) -> SystemFont:
 	return font
 
 
+## For numbers: every digit as high as the others. It comes with Godot, so it is the same everywhere.
+static func numbers() -> FontVariation:
+	var font := FontVariation.new()
+	font.base_font = ThemeDB.fallback_font
+	font.variation_embolden = 0.7
+	return font
+
+
 static func label(text: String, font_size := 16, color := CREAM, bold := false) -> Label:
 	var out := Label.new()
 	out.text = text
@@ -60,6 +70,28 @@ static func label(text: String, font_size := 16, color := CREAM, bold := false) 
 	out.add_theme_color_override("font_color", color)
 	if bold:
 		out.add_theme_font_override("font", serif())
+	return out
+
+
+## Shows a card's picture without the white corners outside of its round ones.
+static func card_picture(size: Vector2) -> TextureRect:
+	if not _corners:
+		_corners = ShaderMaterial.new()
+		_corners.shader = Shader.new()
+		_corners.shader.code = "
+			shader_type canvas_item;
+			void fragment() {
+				vec2 to_edge = (0.5 - abs(UV - 0.5)) * vec2(5.0, 7.0);
+				float outside = length(max(vec2(0.24) - to_edge, 0.0)) - 0.24;
+				COLOR.a *= 1.0 - smoothstep(-fwidth(outside), 0.0, outside);
+			}"
+	var out := TextureRect.new()
+	out.custom_minimum_size = size
+	out.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	out.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	out.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	out.material = _corners
 	return out
 
 
@@ -78,4 +110,16 @@ static func button(text: String, pressed: Callable, main := false) -> Button:
 		out.add_theme_stylebox_override("normal", box(Color("b9683c"), 8, GOLD, 12))
 		out.add_theme_stylebox_override("hover", box(Color("d17c4a"), 8, GOLD, 12))
 		out.add_theme_font_size_override("font_size", 18)
+	return out
+
+
+## A button for what cannot be undone: it asks once more.
+static func careful_button(text: String, sure: String, pressed: Callable) -> Button:
+	var out := button(text, func() -> void: pass)
+	out.pressed.connect(func() -> void:
+		if out.text == sure:
+			pressed.call()
+		else:
+			out.text = sure)
+	out.mouse_exited.connect(func() -> void: out.text = text)
 	return out

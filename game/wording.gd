@@ -8,7 +8,12 @@ static func title(text: String) -> String:
 	return text.left(1).to_upper() + text.substr(1)
 
 
+## What stands on the button for an option, with signs for mana.
 static func button(game: TableGame, option: Dictionary) -> String:
+	return Signs.text(_button(game, option))
+
+
+static func _button(game: TableGame, option: Dictionary) -> String:
 	var choice := TableGame.parts(option.choice)
 	var view: Dictionary = game.state.view
 	var kind := TableGame.kind_of(game.state.decision)
@@ -48,6 +53,20 @@ static func button(game: TableGame, option: Dictionary) -> String:
 	return title(game.with_names(option.text))
 
 
+const WHY_OUT := {
+	"life": "no life left", "empty_library": "no cards left to draw", "poison": "poison", "commander_damage": "commander damage",
+	"conceded": "gave up", "effect": "a card said so",
+}
+
+
+## "You win!", for the end of the game.
+static func result(game: TableGame) -> String:
+	var result: Variant = game.state.view.result
+	if not result is Dictionary:
+		return "The game is a draw."
+	return "You win!" if result.won == game.seat and not game.is_bot(game.seat) else "%s wins." % game.state.names[result.won]
+
+
 ## Whether this ends a fight without having taken part in it. That should not happen by accident.
 static func gives_up(game: TableGame, option: Dictionary) -> bool:
 	return TableGame.choice_of(option) == "done" and TableGame.kind_of(game.state.decision) in ["declare_attackers", "declare_blockers"] \
@@ -71,7 +90,7 @@ static func question(game: TableGame) -> String:
 			return "Click your creatures to block, or drag them onto an attacker."
 		"mulligan":
 			return "Keep this hand?"
-	return game.with_names(decision.question)
+	return Signs.text(game.with_names(decision.question))
 
 
 ## How many creatures of the viewer attack or block.

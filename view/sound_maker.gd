@@ -8,6 +8,7 @@ const RATE := 44100
 ## All sounds by name. Some have several takes, so that they do not repeat like a machine.
 const NAMES: Array[String] = [
 	"slide", "place", "tap", "shuffle", "cast", "hit", "big_hit", "heal", "destroy", "dice", "click", "turn", "win", "lose", "fire",
+	"cast_W", "cast_U", "cast_B", "cast_R", "cast_G", "pluck", "pad",
 ]
 
 var _chance := RandomNumberGenerator.new()
@@ -17,7 +18,7 @@ var _chance := RandomNumberGenerator.new()
 func make(name: String) -> Array[AudioStreamWAV]:
 	_chance.seed = name.hash()
 	var takes: Array[AudioStreamWAV] = []
-	for i in 3 if name in ["slide", "place", "tap", "dice", "hit"] else 1:
+	for i in 4 if name in ["slide", "place", "tap"] else 3 if name in ["dice", "hit"] else 2 if name in ["shuffle", "big_hit", "destroy"] else 1:
 		takes.append(call("_" + name))
 	return takes
 
@@ -69,6 +70,84 @@ func _cast() -> AudioStreamWAV:
 	for i in notes.size():
 		_bell(out, 0.03 + i * 0.05, notes[i], 0.34 - i * 0.05, 5.5)
 	return _finish(out, 0.2)
+
+
+## White: high and clear.
+func _cast_W() -> AudioStreamWAV:
+	var out := _silence(1.4)
+	_noise(out, 0.0, 0.6, 0.25, 2500, 7000, 0.2, 1.8, 1.3)
+	for i in 4:
+		_bell(out, 0.02 + i * 0.07, [784.0, 987.8, 1174.7, 1568.0][i], 0.3 - i * 0.04, 4.0)
+	return _finish(out, 0.17)
+
+
+## Blue: drops that fall into water.
+func _cast_U() -> AudioStreamWAV:
+	var out := _silence(1.1)
+	_noise(out, 0.0, 0.7, 0.4, 250, 900, 0.25, 1.6, 2.2)
+	for i in 5:
+		var hz: float = [520.0, 700.0, 620.0, 880.0, 780.0][i]
+		_tone(out, 0.05 + i * 0.09, 0.16, 0.5 - i * 0.05, hz * 0.7, hz * 1.35, 2.6)
+	return _finish(out, 0.2)
+
+
+## Black: something low that breathes in.
+func _cast_B() -> AudioStreamWAV:
+	var out := _silence(1.4)
+	_noise(out, 0.0, 1.1, 0.8, 80, 500, 0.6, 1.4, 2.0)
+	_tone(out, 0.0, 1.2, 0.7, 98, 73, 1.6)
+	_tone(out, 0.0, 1.2, 0.45, 103.8, 77.8, 1.6)
+	_bell(out, 0.35, 233.1, 0.3, 3.4)
+	return _finish(out, 0.3)
+
+
+## Red: a flame that flares up.
+func _cast_R() -> AudioStreamWAV:
+	var out := _silence(0.9)
+	_noise(out, 0.0, 0.75, 1.0, 180, 900, 0.07, 1.9, 3.4)
+	for i in 14:
+		_noise(out, _chance.randf_range(0.05, 0.6), 0.012, _chance.randf_range(0.3, 0.9), 1200, 6500, 0.0005, 2.4)
+	_tone(out, 0.0, 0.4, 0.5, 90, 150, 2.0)
+	return _finish(out, 0.28)
+
+
+## Green: wood, one piece after the other.
+func _cast_G() -> AudioStreamWAV:
+	var out := _silence(0.9)
+	_noise(out, 0.0, 0.55, 0.2, 1200, 4200, 0.2, 1.6)
+	for i in 4:
+		var hz: float = [293.7, 370.0, 440.0, 587.3][i]
+		_tone(out, 0.03 + i * 0.075, 0.3, 0.8, hz, hz * 0.995, 4.5)
+		_tone(out, 0.03 + i * 0.075, 0.09, 0.3, hz * 3.9, hz * 3.9, 4.0)
+	return _finish(out, 0.24)
+
+
+## A string at middle C, for the music.
+func _pluck() -> AudioStreamWAV:
+	var out := _silence(2.6)
+	for part: Array in [[1.0, 1.0, 1.7], [2.0, 0.42, 2.6], [3.0, 0.16, 4.0], [4.0, 0.06, 6.0]]:
+		var step: float = TAU * 261.63 * part[0] / RATE
+		var fade := exp(-part[2] / RATE)
+		var strength: float = part[1]
+		for i in out.size():
+			out[i] += sin(step * i) * strength * minf(1.0, i / 90.0)
+			strength *= fade
+	_noise(out, 0.0, 0.02, 0.12, 900, 3500, 0.001, 3.0)
+	return _finish(out, 0.4)
+
+
+## A soft chord tone at middle C that swells and goes, also for the music.
+func _pad() -> AudioStreamWAV:
+	const LENGTH := 8.0
+	var out := _silence(LENGTH)
+	for part: Array in [[1.0, 1.0], [1.004, 0.8], [2.003, 0.25], [2.996, 0.09]]:
+		var step: float = TAU * 261.63 * part[0] / RATE
+		for i in out.size():
+			out[i] += sin(step * i) * part[1]
+	for i in out.size():
+		var t := float(i) / out.size()
+		out[i] *= smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.45, 1.0, t))
+	return _finish(out, 0.3)
 
 
 ## Something is struck.

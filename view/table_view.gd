@@ -283,21 +283,7 @@ func _as_card(item: Dictionary) -> Dictionary:
 	if number == null:
 		var source: Variant = find(item.source)
 		number = source.card if source != null else null
-	var printed: Dictionary = faces.definition.call(number) if number != null else {}
-	var cost: Variant = printed.get("cost")
-	var colors: Array = printed.get("colors", []) if printed.get("colors") else []
-	if colors.is_empty() and cost is String:
-		for c: String in ["W", "U", "B", "R", "G"]:
-			if c in cost:
-				colors.append(c)
-	return {
-		"id": item.id, "card": number if number != null else -1, "owner": item.controller, "mana_cost": cost, "text": item.get("text", printed.get("text", "")), "token": false,
-		"counters": {}, "damage": 0, "sick": false, "tapped": false,
-		"now": {
-			"name": printed.get("name", item.name), "controller": item.controller, "colors": colors, "types": printed.get("types", []),
-			"supertypes": printed.get("supertypes", []), "subtypes": printed.get("subtypes", []), "power": printed.get("power"), "toughness": printed.get("toughness"), "keywords": [],
-		},
-	}
+	return CardBook.as_card(faces.definition.call(number) if number != null else {}, number if number != null else -1, item)
 
 
 func _place_hidden_cards() -> void:
@@ -429,7 +415,8 @@ func _play_along(events: Array) -> void:
 			"spell_cast", "land_played", "ability_activated":
 				people[about.player].reach()
 				if about.type != "land_played":
-					sounds.play("cast", _life_point(about.player))
+					var spells: Array = game.state.view.stack.filter(func(i: Dictionary) -> bool: return i.id == about.get("spell", about.get("item")))
+					sounds.cast(_as_card(spells[0]).now.colors if spells else [], _life_point(about.player))
 			"attackers_declared":
 				if about.attackers:
 					sounds.play("slide", Vector3(0, Look.TABLE_HEIGHT, 0), 4, 0.8)
