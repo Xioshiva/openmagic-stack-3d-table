@@ -356,8 +356,9 @@ func hand_point(seat: int) -> Vector3:
 	return life_point(seat) + Vector3(0, 0.1, 0) if seat == game.seat else people[seat].held_cards().origin
 
 
+## In the flame, so that what points at it does not cover the number.
 func life_point(seat: int) -> Vector3:
-	return _lives[seat].global_position
+	return _lives[seat].global_position + Vector3(0, 0.115, 0)
 
 
 ## The life total on the table. After a blow it waits until that hits.
