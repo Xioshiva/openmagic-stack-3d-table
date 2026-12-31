@@ -13,6 +13,8 @@ var _aim := Vector3.ZERO
 
 
 func _ready() -> void:
+	# The engine lets things sink into each other by a centimetre, which is a third of a die.
+	PhysicsServer3D.space_set_param(get_world_3d().space, PhysicsServer3D.SPACE_PARAM_CONTACT_MAX_ALLOWED_PENETRATION, 0.0004)
 	_draw_numbers()
 	var table := StaticBody3D.new()
 	_wall(table, Vector3(Look.HALF * 2, 0.1, Look.HALF * 2), Vector3(0, Look.TABLE_HEIGHT - 0.05, 0))

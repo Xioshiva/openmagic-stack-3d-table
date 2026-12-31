@@ -43,8 +43,10 @@ func character(index: int) -> TableCharacter:
 	if all.is_empty():
 		return super(index)
 	var model := _model(all[index].file)
-	var out: TableCharacter = SkeletonCharacter.from_model(model) if model else TableCharacter.pawn(Color(all[index].get("color", "#d9a85f")))
+	var out: TableCharacter = SkeletonCharacter.from_model(model, all[index].get("back", 0.0)) if model else TableCharacter.pawn(Color(all[index].get("color", "#d9a85f")))
 	out.temper.merge(all[index].get("temper", {}), true)
+	if out is SkeletonCharacter:
+		out.tucked = all[index].get("tucked", {})
 	return out
 
 

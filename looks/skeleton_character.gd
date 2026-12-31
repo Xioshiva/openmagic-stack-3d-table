@@ -18,6 +18,9 @@ const LOOSE := {
 }
 
 var skeleton: Skeleton3D
+## Bones that are always turned, by so many degrees: forward if the bone points up, back if it hangs. For
+## clothes that would go through the table.
+var tucked := {}
 
 var _faces: Array[Array] = []  # [mesh, {shape name: number}]
 var _rest := {}  # bone name: its resting place in the skeleton
@@ -42,9 +45,11 @@ var _swing := Vector2.ZERO
 var _swing_speed := Vector2.ZERO
 
 
-static func from_model(model: Node3D) -> SkeletonCharacter:
+## `back` is how much further from the table this one sits, for a big belly or a wide robe.
+static func from_model(model: Node3D, back := 0.0) -> SkeletonCharacter:
 	var out := SkeletonCharacter.new()
 	out.add_child(model)
+	model.position.z -= back
 	out._read(model)
 	return out
 
@@ -146,6 +151,8 @@ func animate(delta: float) -> void:
 	if not skeleton:
 		return
 	_bends.clear()
+	for bone: String in tucked:
+		_bend(bone, Vector3.RIGHT, deg_to_rad(tucked[bone]))
 	_animate_body(delta)
 	_apply_bends()
 	_animate_head(delta)
@@ -167,7 +174,7 @@ func _animate_body(delta: float) -> void:
 	_bend("spine", Vector3.UP, 0.025 * lively * sin(time * 0.29 + 1))
 
 	# Forward to the table when a card is played, and back again. Feelings change how one sits.
-	var lean := 0.44 * sin(_gesture * PI)
+	var lean := 0.36 * sin(_gesture * PI)
 	match feeling:
 		"sad":
 			lean += 0.15 * strength
@@ -285,10 +292,10 @@ func _animate_arm() -> void:
 	if _gesture > 0:
 		# Up, forward to the table and back. The gesture runs from 1 to 0.
 		var t := 1 - _gesture
-		goal = Vector3(-0.08, Look.TABLE_HEIGHT + 0.08 + 0.2 * sin(minf(t * 2, 1) * PI), 0.42)
+		goal = Vector3(-0.08, Look.TABLE_HEIGHT + 0.08 + 0.2 * sin(minf(t * 2, 1) * PI), 0.47)
 		weight = smoothstep(0, 0.3, t) * smoothstep(1, 0.6, t)
 	elif feeling == "angry":
-		goal = Vector3(-0.2, Look.TABLE_HEIGHT + 0.05 + 0.13 * absf(sin(time * 6.5)), 0.3)
+		goal = Vector3(-0.2, Look.TABLE_HEIGHT + 0.05 + 0.13 * absf(sin(time * 6.5)), 0.36)
 		weight = strength * minf(1, temper.lively) * 0.85
 	elif feeling == "happy":
 		goal = Vector3(-0.3, 0.95 + 0.05 * sin(time * 8), 0.26)

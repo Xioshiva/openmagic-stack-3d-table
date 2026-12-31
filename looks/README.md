@@ -62,6 +62,9 @@ on the floor under them and they look along +Z. What a model has of this is used
   `lookDown` for the eyes, and `aa`, `oh` and `ee` for the mouth
 - a mesh with `CardFan` in its name, in the hand `hand_L`: the real hand of cards takes its place
 
+If a belly or a robe goes through the table, `"back": 0.05` moves a character that many metres away from it, and
+`"tucked": {"robe_f1_L": 50}` always turns a bone by so many degrees, so that what hangs from it goes back.
+
 `temper` makes them different: `pace` is how quickly one moves, `lively` how much, and `tilt` how far the head leans.
 
 Git ignores folders in here, so your models are not published by accident. To

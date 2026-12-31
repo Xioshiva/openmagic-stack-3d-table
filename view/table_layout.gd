@@ -64,7 +64,7 @@ func chair(seat: int) -> Transform3D:
 
 ## The same for any side of the table.
 static func side(turn: float) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO) * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, Look.HALF + Look.FRAME + 0.15))
+	return Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO) * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, Look.HALF + Look.FRAME + 0.2))
 
 
 ## A point on the table in this seat's own space, as a point in the world.
