@@ -288,7 +288,7 @@ func poke(from: Vector3, way: Vector3) -> void:
 	var hit: Variant = Plane(Vector3.UP, global_position.y + 0.0075).intersects_ray(from, way)
 	if hit != null and to_local(hit).length() < WIDE + 0.02:
 		_drop(to_local(hit).limit_length(WIDE * 0.95))
-	sounded.emit("cast_U", -8.0, randf_range(1.3, 1.6))
+	sounded.emit("splash", 3.0, randf_range(0.9, 1.1))
 	for i in _fish.size():
 		if _jump[i] >= 1:
 			_leap(i)
@@ -336,7 +336,7 @@ func _process(delta: float) -> void:
 			nose = -cos(t * PI) * 1.05
 			if _jump[i] >= 1:
 				_splash(at)
-				sounded.emit("cast_U", -14.0, 1.9)
+				sounded.emit("jump", 0.0, randf_range(0.9, 1.1))
 		_fish[i].position = at + Vector3(0, up, 0)
 		_fish[i].basis = (Basis(Vector3.UP, _along[i] + PI) * Basis(Vector3.RIGHT, nose) * Basis(Vector3.UP, 0.12 * sin(_time * 9 + i))).scaled(Vector3.ONE * 1.9)
 		_tails[i].rotation.y = 0.5 * sin(_time * 9 + i - 1)

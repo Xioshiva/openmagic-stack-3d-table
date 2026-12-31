@@ -4,7 +4,7 @@ extends Node3D
 ## and a dragon goes from one to the next, to whoever's turn it is. Look says what the cloth is made of.
 ## Nothing of this means anything to the rules, and nothing of it reaches over the cloth.
 
-## Something here makes a sound: a name from SoundMaker, where, how loud and how high.
+## Something here makes a sound: a name from Sounds, where, how loud and how high.
 signal sounded(name: String, at: Vector3, louder: float, pitch: float)
 ## Somebody clicked something here.
 signal poked(at: Vector3)
@@ -267,7 +267,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if dragon.touched(from, way):
 		dragon.roar()
-		sounded.emit("cast_R", dragon.to_global(dragon.head()), 0.0, 0.6)
+		sounded.emit("roar", dragon.to_global(dragon.head()), 0.0, 1.0)
 		poked.emit(dragon.to_global(dragon.head()))
 	elif hit:
 		hit.collider.poke(from, way)

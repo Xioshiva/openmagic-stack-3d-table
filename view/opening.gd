@@ -133,19 +133,20 @@ func _show(t: float) -> void:
 	_board.around.spread(smoothstep(0, 1, (t - 0.9) / 1.5))
 	for i in _board.realms.size():
 		_board.grow(i, _ease_over(clampf((t - WORLDS - i * APART) / GROW, 0, 1)))
-	_at(0.05, "ring", func() -> void: _sounds.play("cast_U", null, -2, 0.55))
-	_at(0.45, "rise", func() -> void:
-		_sounds.play("big_hit", null, 0, 0.45)
-		_rig.shake(0.7))
+	# This one is loudest when the island is up.
+	_at(0.05, "ring", func() -> void: _sounds.play("rise"))
+	_at(0.45, "rise", func() -> void: _rig.shake(0.7))
 	for i in _board.realms.size():
 		_at(WORLDS + i * APART + 0.25, "world%d" % i, func() -> void: _wake(i))
 	_at(RISE - 0.05, "up", func() -> void:
-		_sounds.play("hit", null, 0, 0.6)
+		_sounds.play("arrive")
 		_rig.shake(0.45)
 		_view.visible = true)
 	for i in _seats.size():
 		_at(_shown_at(i) + (0.1 if i == 0 else TURN * 0.6), "seat%d" % i, func() -> void: _present(_seats[i]))
-	_at(_home_at(), "home", func() -> void: _board.dragon.roar())
+	_at(_home_at(), "home", func() -> void:
+		_board.dragon.roar()
+		_sounds.play("roar", _board.dragon.to_global(_board.dragon.head())))
 	_at(_home_at() + HOME * 0.55, "deal", func() -> void:
 		_view.sleep(false)
 		_dealt = true
@@ -169,7 +170,7 @@ static func _ease_over(t: float) -> float:
 func _wake(i: int) -> void:
 	var realm := _board.realms[i]
 	realm.stir(1.0)
-	_sounds.play({Island.FIRE: "cast_R", Island.WATER: "cast_U", Island.CRYSTAL: "cast_B", Island.SKY: "cast_W"}[realm.world], realm.global_position, -3, 0.9)
+	_sounds.play({Island.FIRE: "cast_R", Island.WATER: "cast_U", Island.CRYSTAL: "cast", Island.SKY: "cast_W"}[realm.world], realm.global_position, -3)
 	if i == _board.realms.size() - 1:
 		_board.garden.bloom(1)
 
@@ -181,7 +182,7 @@ func _present(seat: int) -> void:
 	who.create_tween().tween_callback(who.feel.bind("happy" if randf() < 0.5 else "angry", 0.75)).set_delay(0.45)
 	_view.wake_life(seat)
 	_view.attention.turn_to(seat, func() -> Variant: return _rig.camera.global_position, 0.09, SHOWN)
-	_sounds.play("cast_R", _view.life_point(seat), -4, 1.15)
+	_sounds.play("ignite", _view.life_point(seat))
 	var color := _view.color_of(seat)
 	var name := Style.label(_view.game.state.names[seat], 74, Style.CREAM, true)
 	name.add_theme_constant_override("outline_size", 18)

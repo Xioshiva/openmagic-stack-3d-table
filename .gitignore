@@ -5,3 +5,5 @@ build/
 /.cargo/
 # Looks with their models and pictures stay on your computer, unless you add them on purpose.
 /looks/*/
+# What sounds/recipe/build.py writes.
+/sounds/recipe/table.sfx.json

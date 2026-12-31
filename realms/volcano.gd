@@ -188,7 +188,7 @@ func _bombs() -> GPUParticles3D:
 
 
 func poke(_from: Vector3, _way: Vector3) -> void:
-	sounded.emit("cast_R", -2.0, randf_range(0.75, 0.9))
+	sounded.emit("ember", 0.0, randf_range(0.9, 1.1))
 	stir(0.8)
 
 
