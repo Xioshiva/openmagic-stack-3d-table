@@ -147,13 +147,14 @@ static func type_line(now: Dictionary, token := false) -> String:
 
 static func strength(card: Dictionary) -> String:
 	var now: Dictionary = card.now
+	var out := PackedStringArray()
 	if "creature" in now.types:
-		return "%s/%s" % [now.power, now.toughness]
+		out.append("%s/%s" % [now.power, now.toughness])
 	if "planeswalker" in now.types and card.counters.has("loyalty"):
-		return "♦%s" % card.counters.loyalty
+		out.append("♦%s" % card.counters.loyalty)
 	if "battle" in now.types and card.counters.has("defense"):
-		return "▼%s" % card.counters.defense
-	return ""
+		out.append("▼%s" % card.counters.defense)
+	return " ".join(out)
 
 
 ## The same for a card that is not in play, from the engine's definition of it.

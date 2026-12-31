@@ -24,6 +24,8 @@ func _init() -> void:
 
 func _run() -> void:
 	_test_layout()
+	_test_tapped()
+	_test_names()
 	_test_hand()
 	_test_choices()
 	_test_signs()
@@ -123,6 +125,41 @@ func _test_battles() -> void:
 				_check(not _area(places[a * 10].place).grow(-0.004).intersects(_area(places[b * 10].place)), "two battles lie on each other")
 
 
+## A tapped card lies on its side, and before nobody it stands on its head.
+func _test_tapped() -> void:
+	for facing: bool in [true, false]:
+		var layout := TableLayout.new(4, 0)
+		layout.facing = facing
+		var view := {"battlefield": [], "combat": []}
+		for seat in 4:
+			view.battlefield.append(_permanent(seat * 2, seat, "land"))
+			view.battlefield.append(_permanent(seat * 2 + 1, seat, "land", true))
+		var places := layout.battlefield(view)
+		for seat in 4:
+			var up: Vector3 = -places[seat * 2].place.basis.z.normalized()
+			var tapped: Vector3 = -places[seat * 2 + 1].place.basis.z.normalized()
+			var away := -layout.seat_space(seat).basis.z
+			_check(absf(up.dot(tapped)) < 0.01, "a tapped card of seat %d does not lie on its side" % seat)
+			_check(up.is_equal_approx(Vector3.FORWARD if facing else away), "a card of seat %d is turned wrongly" % seat)
+			if facing:
+				_check(tapped.dot(away) > -0.01, "a tapped card stands on its head before seat %d" % seat)
+			_check(not _area(places[seat * 2].place).grow(-0.004).intersects(_area(places[seat * 2 + 1].place)), "cards of seat %d lie on each other" % seat)
+
+
+## Names that would cover each other go to the nearest free place.
+func _test_names() -> void:
+	var free := Rect2(8, 8, 1584, 764)
+	var corner: Array[Rect2] = [Rect2(1450, 0, 150, 60), Rect2(0, 0, 200, 66)]
+	_check(Hud.free_place(Rect2(700, 20, 120, 50), corner, free) == Vector2(700, 20), "a name moves without a reason")
+	for at: Vector2 in [Vector2(1500, 10), Vector2(-90, -40), Vector2(760, 300), Vector2(3000, 3000), Vector2(1400, 30)]:
+		var taken := corner.duplicate()
+		for i in 3:
+			var place := Rect2(Hud.free_place(Rect2(at + Vector2(i * 30, i * 9), Vector2(120, 50)), taken, free), Vector2(120, 50))
+			_check(free.encloses(place), "a name at %s leaves the screen" % at)
+			_check(not taken.any(func(one: Rect2) -> bool: return one.intersects(place)), "a name at %s covers something" % at)
+			taken.append(place.grow(4))
+
+
 func _test_hand() -> void:
 	var camera := Camera3D.new()
 	root.add_child(camera)
@@ -190,6 +227,9 @@ func _test_choices() -> void:
 	_check(Wording.strength(siege) == "▼4", "a battle does not show its defense")
 	_check("Cy protects it" in " ".join(Wording.about(siege, ["Ann", "Bo", "Cy"], 0)), "does not say who protects a battle")
 	_check("You protect it" in " ".join(Wording.about(siege, ["Ann", "Bo", "Cy"], 2)), "does not say that we protect a battle")
+	var both := siege.duplicate(true)
+	both.now.types = ["battle", "creature"]
+	_check(Wording.strength(both) == "1/1 ▼4", "a battle that is a creature hides something: " + Wording.strength(both))
 	siege.erase("protector")
 	var asks := _game("precombat_main", 0, {"choose": {"source": 9, "topic": "player"}}, [{"player": 1}, {"player": 2}])
 	asks.state.view.battlefield = [siege]
