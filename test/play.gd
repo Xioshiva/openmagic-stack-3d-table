@@ -28,8 +28,68 @@ func _run() -> void:
 				var seats: Array = [{"name": "Ann", "deck": decks[i]}] + bots.call(1)
 				await _play(engine, {"format": "sixty_card", "seed": 7 + i, "seats": seats}, {"stops": stops, "auto_pay": i % 2 == 0, "delay": 0.0})
 		await _play(engine, {"format": "open", "seed": 3, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(3)}, {"stops": "useful", "auto_pay": true, "delay": 0.0})
+		await _test_stops(engine, {"format": "sixty_card", "seed": 5, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(1)})
 	_check(_attacks > 5, "too few attacks")
 	_end()
+
+
+## In whole games where Ann does nothing, so that all questions come from her settings.
+func _test_stops(engine: RefCounted, setup: Dictionary) -> void:
+	var all := {"mine": ["upkeep", "end_combat", "end"], "theirs": ["upkeep", "begin_combat", "end"]}
+	for skipping: bool in [false, true]:
+		var turns := await _watch(engine, setup, all, false, skipping)
+		_check(turns.size() > 3, "too few turns with stops: %d" % turns.size())
+		for turn: Dictionary in turns:
+			for step: String in all[turn.whose]:
+				_check(turn.steps.has(step), "no question at the stop %s, %s" % [step, turn])
+	for turn: Dictionary in await _watch(engine, setup, Stops.none(), false, true):
+		_check(not turn.steps.has("upkeep") and not turn.steps.has("begin_combat"), "a question where no stop is: %s" % turn)
+	for turn: Dictionary in await _watch(engine, setup, Stops.none(), true, true):
+		for step: String in ["upkeep", "precombat_main", "begin_combat", "end_combat", "postcombat_main", "end"]:
+			_check(turn.steps.has(step), "full control does not ask at %s, %s" % [step, turn])
+
+
+## Which steps Ann was asked in, for each turn that was over before the game was: [{whose, steps}].
+func _watch(engine: RefCounted, setup: Dictionary, stop_at: Dictionary, full: bool, skipping: bool) -> Array:
+	var out := []
+	if not engine.start(setup):
+		_check(false, engine.problem)
+		return out
+	var game := TableGame.new(engine, setup)
+	game.settings = {"stops": "useful", "stop_at": stop_at.duplicate(true), "auto_pay": true, "delay": 0.0}
+	game.full_control = full
+	await game.run()
+	var turn := 0
+	var step := 0
+	while not game.is_over() and game.my_turn_to_choose() and step < 3000 and not _failed:
+		var view: Dictionary = game.state.view
+		if view.turn > turn:
+			for i in view.turn - turn:
+				out.append({"whose": "mine" if view.active == 0 else "theirs", "steps": {}})
+			turn = view.turn
+		if turn > 0:
+			out[-1].steps[view.step] = true
+		if skipping and TableGame.kind_of(game.state.decision) == "priority":
+			await game.skip_to()
+			if full:
+				await _pass(game)
+		else:
+			await _pass(game)
+		_check(game.problem == "", game.problem)
+		step += 1
+		_asked += 1
+	out.pop_back()
+	return out
+
+
+func _pass(game: TableGame) -> void:
+	var options: Array = game.state.decision.options
+	for name: String in ["pass", "done", "keep"]:
+		for o: Dictionary in options:
+			if TableGame.choice_of(o) == name:
+				await game.choose(o)
+				return
+	await game.choose(options[0])
 
 
 func _play(engine: RefCounted, setup: Dictionary, settings: Dictionary) -> void:

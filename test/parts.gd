@@ -10,8 +10,10 @@ var _failed := false
 class Still extends RefCounted:
 	var problem := ""
 	var state := {}
+	var asked := 0
 
-	func handle(_seat: int, _request: Dictionary) -> Dictionary:
+	func handle(_seat: int, request: Dictionary) -> Dictionary:
+		asked += int(request.type == "choose")
 		return state
 
 	func waiting_for() -> int:
@@ -29,6 +31,7 @@ func _run() -> void:
 	_test_names()
 	_test_hand()
 	_test_choices()
+	await _test_stops()
 	_test_sickness()
 	_test_signs()
 	_test_saves()
@@ -211,6 +214,79 @@ func _test_hand() -> void:
 	camera.free()
 
 
+## Stops ask on an empty stack, in the turns that they are for, also on the way to somewhere else.
+func _test_stops() -> void:
+	var stop_at := {"mine": ["upkeep", "declare_attackers", "combat_damage"], "theirs": ["draw", "end"]}
+	var at := func(step: String, active := 0, stack := [], kind: Variant = "priority", choices := ["pass"]) -> TableGame:
+		var game := _game(step, active, kind, choices, stack)
+		game.settings.stop_at = stop_at
+		return game
+	for skip: Dictionary in [{}, {"turn": 3, "step": ""}]:
+		for one: Array in [["upkeep", 0, "ask"], ["draw", 0, "pass"], ["draw", 1, "ask"], ["upkeep", 1, "pass"], ["first_strike_damage", 0, "ask"], ["cleanup", 1, "ask"]]:
+			var game: TableGame = at.call(one[0], one[1])
+			game.skip = skip.duplicate()
+			_check(_taken(game) == one[2], "a stop for %s, skipping %s" % [one, skip])
+		var answered: TableGame = at.call("upkeep", 0, [{"controller": 0, "name": "Shock"}])
+		answered.skip = skip.duplicate()
+		_check(_taken(answered) == "pass", "a stop waits for an empty stack")
+	var fight := ["done", {"attack": {"attacker": 7, "defender": {"player": 1}}}]
+	var attack: TableGame = at.call("declare_attackers", 0, [], "declare_attackers", fight)
+	attack.skip = {"turn": 3, "step": ""}
+	_check(_taken(attack) == "ask", "a stop at the attackers asks who attacks")
+	attack.settings.stop_at = Stops.none()
+	_check(_taken(attack) == "done", "without it nobody attacks on the way to the next turn")
+
+	# Full control asks everything but how to pay.
+	for one: Array in [["untap", "declare_blockers", "done", "ask"], ["draw", "priority", "pass", "ask"], ["precombat_main", {"pay_mana": {"life": 0}}, "auto_pay", "auto_pay"]]:
+		var game: TableGame = at.call(one[0], 0, [], one[1], [one[2]])
+		_check(_taken(game) == one[2], "nobody is asked without it: %s" % [one])
+		game.full_control = true
+		_check(_taken(game) == one[3], "full control: %s" % [one])
+	var game: TableGame = at.call("draw")
+	game.skip = {"turn": 3, "step": ""}
+	game.set_full_control(true)
+	_check(game.skip.is_empty(), "full control ends the way to somewhere else")
+	await game.skip_to()
+	_check(game.skip.is_empty() and game.engine.asked == 0, "and starts no other one")
+	game.set_full_control(false)
+	_check(game.engine.asked == 0, "switching it off does not answer the question")
+
+	_check(Wording.question(at.call("first_strike_damage", 1)) == "Bo's turn, combat damage. You can use nothing now.", "the question says where the game is")
+	_check(Wording.question(at.call("upkeep")) == "Your turn, upkeep step. You can use nothing now.", "also in one's own turn")
+
+	_check(Stops.known(null) == Stops.none(), "no stops at first")
+	_check(Stops.known({"mine": ["end", "untap", 7, "upkeep"], "theirs": "draw"}) == {"mine": ["upkeep", "end"], "theirs": []}, "nonsense in the settings is left out")
+	for step in TableGame.STEPS:
+		_check(step == "untap" or Stops.NAMES.has(Stops.SHARES.get(step, step)), "%s has a mark" % step)
+
+	# The marks on the screen.
+	Style.theme()
+	var hud: Hud = load("res://view/hud.tscn").instantiate()
+	hud.game_settings = OPTIONS.duplicate()
+	root.add_child(hud)
+	game = _game("draw", 0, "priority", ["pass"])
+	game.settings.stop_at = {"mine": ["draw"], "theirs": []}
+	hud.offer_stops(game)
+	var marks: StopMarks = hud.get_children().filter(func(n: Node) -> bool: return n is StopMarks)[0]
+	var saved := [0]
+	marks.changed.connect(func() -> void: saved[0] += 1)
+	_check(marks._marks.size() == Stops.NAMES.size() * 2, "two marks for every step where somebody can act")
+	_check(marks._marks.filter(func(m: Button) -> bool: return m.button_pressed).size() == 1, "marks from earlier games are shown")
+	marks._marks[0].button_pressed = true
+	marks._marks[3].button_pressed = true
+	_check(game.settings.stop_at == {"mine": ["draw", "upkeep"], "theirs": ["draw"]}, "a click sets a stop: %s" % game.settings.stop_at)
+	marks._marks[0].button_pressed = false
+	_check(game.settings.stop_at.mine == ["draw"] and saved[0] == 3, "another one takes it away")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_F
+	key.pressed = true
+	marks._unhandled_input(key)
+	_check(game.full_control and marks.full_control.button_pressed, "a key switches full control on")
+	marks.full_control.button_pressed = false
+	_check(not game.full_control, "a click switches it off")
+	hud.free()
+
+
 func _test_sickness() -> void:
 	var card := Card3D.new()
 	root.add_child(card)
@@ -382,7 +458,7 @@ func _test_saves() -> void:
 # ---- The screens ----
 
 func _test_keys() -> void:
-	for one: Array in [["table_next", KEY_RIGHT], ["table_previous", KEY_LEFT], ["table_use", KEY_ENTER], ["table_main", KEY_SPACE], ["table_back", KEY_ESCAPE], ["view_home", KEY_1], ["view_above", KEY_2], ["full_screen", KEY_F11]]:
+	for one: Array in [["table_next", KEY_RIGHT], ["table_previous", KEY_LEFT], ["table_use", KEY_ENTER], ["table_main", KEY_SPACE], ["table_back", KEY_ESCAPE], ["view_home", KEY_1], ["view_above", KEY_2], ["full_control", KEY_F], ["full_screen", KEY_F11]]:
 		var e := InputEventKey.new()
 		e.physical_keycode = one[1]
 		e.pressed = true
@@ -413,6 +489,7 @@ func _test_screens() -> void:
 		hud.game_settings = OPTIONS.duplicate()
 		hud.by_keys = true
 		screen.add_child(hud)
+		hud.offer_stops(_game("upkeep", 0, "priority", ["pass"]))
 		hud.back()
 		await _look_inside(hud, size)
 		_check(screen.gui_get_focus_owner() != null, "a gamepad finds something in the menu of the game")

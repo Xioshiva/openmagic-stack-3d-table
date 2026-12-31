@@ -107,6 +107,14 @@ custom_minimum_size = Vector2(88, 0)
 theme_type_variation = &"StepButton"
 tooltip_text = "Go on to this step"
 
+[node name="EndCombat" type="Button" parent="Root/Turn/Steps"]
+layout_mode = 2
+focus_mode = 0
+text = "End combat"
+custom_minimum_size = Vector2(88, 0)
+theme_type_variation = &"StepButton"
+tooltip_text = "Go on to this step"
+
 [node name="Main2" type="Button" parent="Root/Turn/Steps"]
 layout_mode = 2
 focus_mode = 0
@@ -137,8 +145,8 @@ layout_mode = 1
 anchors_preset = 4
 anchor_top = 0.5
 anchor_bottom = 0.5
-offset_left = 134.0
-offset_right = 134.0
+offset_left = 160.0
+offset_right = 160.0
 grow_vertical = 2
 mouse_filter = 2
 

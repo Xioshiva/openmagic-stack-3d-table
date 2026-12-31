@@ -25,9 +25,8 @@ const GAME_MENU := preload("res://view/game_menu.tscn")
 ## The steps of a turn in the order of the buttons in the scene.
 const PHASES := [
 	["Untap", "untap"], ["Upkeep", "upkeep"], ["Draw", "draw"], ["Main 1", "precombat_main"], ["Combat", "begin_combat"],
-	["Attack", "declare_attackers"], ["Block", "declare_blockers"], ["Damage", "combat_damage"], ["Main 2", "postcombat_main"], ["End", "end"],
+	["Attack", "declare_attackers"], ["Block", "declare_blockers"], ["Damage", "combat_damage"], ["End combat", "end_combat"], ["Main 2", "postcombat_main"], ["End", "end"],
 ]
-const PHASE_OF := {"first_strike_damage": "combat_damage", "end_combat": "combat_damage", "cleanup": "end"}
 ## From this many choices on, there is a box to search in.
 const MANY := 12
 ## How big the pictures beside the table are.
@@ -93,19 +92,28 @@ func _ready() -> void:
 
 # ---- Following the game ----
 
+## Lets the player say where the game has to wait for them. Whoever only watches has nothing to say.
+func offer_stops(game: TableGame) -> void:
+	if game.is_bot(game.seat):
+		return
+	var marks := StopMarks.new(game, _phases, PHASES)
+	marks.changed.connect(settings_changed.emit)
+	add_child(marks)
+
+
 func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Array) -> void:
 	var view: Dictionary = game.state.view
 	_names = game.state.names
 	_fight = game
 	_me = game.seat
-	var step: String = PHASE_OF.get(view.step, view.step)
+	var step: String = Stops.SHARES.get(view.step, view.step)
 	var mine: bool = game.my_turn_to_choose()
 	for i in PHASES.size():
 		var pill: Button = _phases.get_child(i)
-		pill.disabled = not mine or i <= PHASES.map(func(p: Array) -> String: return p[1]).find(step)
+		pill.disabled = not mine or game.full_control or i <= PHASES.map(func(p: Array) -> String: return p[1]).find(step)
 		pill.modulate = Color(1.5, 1.25, 0.9) if PHASES[i][1] == step else Color.WHITE
 		pill.add_theme_color_override("font_disabled_color", Style.GOLD if PHASES[i][1] == step else Color("8fa3a8"))
-	(_phases.get_child(-1) as Button).disabled = not mine
+	(_phases.get_child(-1) as Button).disabled = not mine or game.full_control
 	_turn.text = "Turn %d\n%s" % [view.turn, game.state.names[view.active]] if view.turn else "Opening\nhands"
 	_show_question(game, plain, by_player)
 	_show_plates(game, by_player)

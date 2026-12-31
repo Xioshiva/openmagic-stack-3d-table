@@ -23,7 +23,7 @@ var view: TableView
 var hud: Hud
 var start: StartScreen
 
-var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "quality": "high", "face_me": false, "calm": true, "full": false}
+var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "quality": "high", "face_me": false, "calm": true, "full": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
@@ -310,6 +310,7 @@ func play(wish: Dictionary, short := false) -> void:
 	for at in sitting:
 		hud.colors.append(look.characters()[at].color)
 	add_child(hud)
+	hud.offer_stops(game)
 	view = TableView.new(game, look, rig, hud, _faces, _sounds, people)
 	view.watchers = watchers
 	hud.player_picked.connect(view.pick_player)
@@ -424,6 +425,7 @@ func _read_settings() -> void:
 	for key: String in _settings:
 		_settings[key] = file.get_value("play", key, _settings[key])
 	_settings.delay = maxf(_settings.delay, 0.05)
+	_settings.stop_at = Stops.known(_settings.stop_at)
 	# What it was called before there were three levels.
 	if not file.get_value("play", "fine", true) and not file.has_section_key("play", "quality"):
 		_settings.quality = "low"

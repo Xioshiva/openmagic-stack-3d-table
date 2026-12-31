@@ -20,6 +20,7 @@ var setup: Dictionary
 ## The seat we look from.
 var seat := 0
 ## stops: "useful", "possible" or "always", see auto_choice.
+## stop_at: steps where the player always wants to be asked, see Stops.
 ## auto_pay: let the engine pay mana costs, unless it costs life.
 ## delay: the pause after each visible event, in seconds. At 0 there is still one picture for each.
 var settings := {"stops": "useful", "auto_pay": true, "delay": 0.55}
@@ -29,6 +30,8 @@ var log: Array[String] = []
 var problem := ""
 ## {turn, step}: where the player wants to go on to. Without `step`, to the next turn.
 var skip := {}
+## Everything is asked, except how to pay mana. Off when a game begins.
+var full_control := false
 var running := false
 var closed := false
 ## Who or what a click on a creature attacks, if there is a choice: one of `defenders`.
@@ -217,7 +220,8 @@ func choose(option: Dictionary) -> void:
 	if not my_turn_to_choose():
 		return
 	var acts := kind_of(state.decision) == "priority" and choice_of(option) != "pass"
-	if acts or _way_to_skip() == "there":
+	# Whoever attacks on the way to somewhere else wants to see how it goes.
+	if acts or choice_of(option) == "attack" or _way_to_skip() == "there":
 		skip = {}
 	ask({"type": "choose", "revision": state.revision, "option": option.index})
 	await run()
@@ -255,6 +259,7 @@ func attacks() -> Array:
 func attack_with_all() -> void:
 	var whom := defender()
 	var left := attacks()
+	skip = {}
 	while not left.is_empty() and aim_of(left[0]) == whom:
 		ask({"type": "choose", "revision": state.revision, "option": left[0].index})
 		if problem:
@@ -269,11 +274,30 @@ func take_back() -> void:
 		await run()
 
 
-## Passes until this step, or until the next turn. Stops for anything the player can answer.
+## Passes until this step, or until the next turn, starting with the question on the table. Stops for anything
+## the player can answer, and where they marked a stop.
 func skip_to(step := "") -> void:
-	if my_turn_to_choose():
-		skip = {"turn": state.view.turn, "step": step}
-		await run()
+	if not my_turn_to_choose() or full_control:
+		return
+	skip = {"turn": state.view.turn, "step": step}
+	if _way_to_skip() == "before":
+		var on: Variant = _find(state.decision.options, {"priority": "pass", "declare_attackers": "done"}.get(kind_of(state.decision), ""))
+		if on != null:
+			ask({"type": "choose", "revision": state.revision, "option": on.index})
+	await run()
+
+
+## Counts from the next question on: switching it off does not answer the one on the table.
+func set_full_control(on: bool) -> void:
+	full_control = on
+	if on:
+		skip = {}
+	changed.emit([])
+
+
+## The steps where the player always wants to be asked, to read and to change.
+func stops() -> Dictionary:
+	return settings.get_or_add("stop_at", Stops.none())
 
 
 func concede() -> void:
@@ -356,7 +380,10 @@ func auto_choice() -> Variant:
 	if kind == "pay_mana":
 		var costs_life: bool = details_of(decision).get("life", 0) > 0
 		return _find(options, "auto_pay") if settings.auto_pay and not costs_life else null
-	if kind == "declare_attackers" and skipping:
+	if full_control:
+		return null
+	var stop := Stops.here(stops(), view, seat)
+	if kind == "declare_attackers" and skipping and not stop:
 		return _find(options, "done")
 	if kind != "priority":
 		return options[0] if options.size() == 1 and choice_of(options[0]) == "done" else null
@@ -366,6 +393,9 @@ func auto_choice() -> Variant:
 	var top: Variant = view.stack[-1] if view.stack else null
 	var me := whose()
 	var theirs: bool = top != null and top.controller != me
+	# No step ends before everybody has passed on an empty stack, so this misses none.
+	if stop and top == null:
+		return null
 	if skipping:
 		return null if theirs and can_act else pass_on
 	if settings.stops == "always" or way == "there":
