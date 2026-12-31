@@ -36,6 +36,7 @@ func _run() -> void:
 	await _test_screens()
 	_test_idle()
 	_test_bodies()
+	_test_arms()
 	await _test_seats()
 	await _test_opening()
 	await _test_picking()
@@ -470,16 +471,45 @@ func _test_idle() -> void:
 		idle._next_habit = 100.0
 		var before := idle.right.at
 		var fastest := 0.0
+		var turns := [idle.left._turn(), idle.right._turn()]
+		var turning := 0.0
 		for i in 60 * (roundi(Idle.HABITS[what][1]) + 1 if Idle.HABITS.has(what) else 3):
 			idle.step(1.0 / 60, temper, false, false, true, true)
 			fastest = maxf(fastest, idle.right.at.distance_to(before) * 60 if i else 0.0)
 			before = idle.right.at
+			for k in 2:
+				var now: Basis = [idle.left, idle.right][k]._turn()
+				turning = maxf(turning, rad_to_deg(now.get_rotation_quaternion().angle_to(turns[k].get_rotation_quaternion())) * 60 if i else 0.0)
+				turns[k] = now
 			for hand: Idle.Hand in [idle.left, idle.right]:
 				if not hand.at.is_finite() or not is_equal_approx(hand.along.length(), 1) or not is_equal_approx(hand.out.length(), 1) or hand.at.z > 0.2 and hand.at.y < Look.TABLE_HEIGHT + 0.03:
 					_check(false, "%s: a hand is somewhere impossible, %s" % [what, hand.at])
 					break
 		_check(fastest < 4, "%s: hands do not jump, %.1f m/s" % [what, fastest])
+		_check(turning < 700, "%s: hands do not snap around, %d degrees a second" % [what, turning])
 		_check(idle.habit == "", "%s ends by itself" % what)
+	# Hands that want to go where the body is lie still on it.
+	for what: String in Idle.POSES:
+		idle.pose = what
+		var shaken := 0.0
+		for i in 60 * 6:
+			var before := [idle.left.at, idle.right.at]
+			idle._next_pose = 100.0
+			idle._next_habit = 100.0
+			idle.step(1.0 / 60, temper, false, false, true, true)
+			if i > 60 * 4:
+				shaken = maxf(shaken, maxf(idle.left.at.distance_to(before[0]), idle.right.at.distance_to(before[1])) * 60)
+		_check(shaken < 0.03, "%s: resting hands do not tremble, %.3f m/s" % [what, shaken])
+	# Few pictures per second do not make them swing.
+	var hand := Idle.Hand.new()
+	var goal := Idle.Hand.new()
+	goal.at = Vector3(0.3, 0.7, 0.2)
+	goal.along = Vector3.UP
+	goal.out = Vector3.BACK
+	for i in 30:
+		hand.follow(goal, 45, 0.1)
+		hand.keep(hand._place, 1)
+	_check(hand.at.distance_to(goal.at) < 0.001 and hand.along.dot(goal.along) > 0.999, "a hand arrives with ten pictures per second too")
 	idle.begin("doze")
 	for i in 60 * 4:
 		idle.step(1.0 / 60, temper, false, false, true, true)
@@ -506,6 +536,59 @@ func _test_idle() -> void:
 		idle.likes.get_or_add(what, 0.0)
 	for i in 20:
 		_check(idle._pick(Idle.HABITS.keys().reduce(func(all: Dictionary, what: String) -> Dictionary: all[what] = 1.0; return all, {})) == "doze", "a look says what somebody likes to do")
+
+
+## A left arm that hangs down a little, with fingers. `begin` says where they begin, from the wrist (0) to the tips (1).
+func _arm(begin: float) -> Arm:
+	var skeleton := Skeleton3D.new()
+	var add := func(bone: String, parent: String, at: Vector3) -> void:
+		var i := skeleton.add_bone(bone)
+		var from := Vector3.ZERO
+		if parent:
+			skeleton.set_bone_parent(i, skeleton.find_bone(parent))
+			from = skeleton.get_bone_global_rest(skeleton.find_bone(parent)).origin
+		skeleton.set_bone_rest(i, Transform3D(Basis.IDENTITY, at - from))
+	add.call("shoulder_L", "", Vector3(0.05, 1, 0))
+	add.call("upper_arm_L", "shoulder_L", Vector3(0.15, 1, 0))
+	add.call("lower_arm_L", "upper_arm_L", Vector3(0.35, 0.9, 0))
+	add.call("hand_L", "lower_arm_L", Vector3(0.53, 0.82, 0.06))
+	var way := Vector3(0.18, -0.08, 0.06).normalized()
+	for k in 4:
+		for j in 3:
+			var far := lerpf(begin, 1.0, j / 2.0) * 0.1
+			add.call("%s%d_L" % [Arm.FINGERS[k], j + 1], "%s%d_L" % [Arm.FINGERS[k], j] if j else "hand_L", Vector3(0.53, 0.82, 0.06) + way * far + Vector3(0, 0, 0.03 - 0.02 * k))
+	for j in 3:
+		add.call("thumb%d_L" % (j + 1), "thumb%d_L" % j if j else "hand_L", Vector3(0.53, 0.82, 0.06) + way * 0.015 * (j + 1) + Vector3(0, 0, 0.03 + 0.012 * j))
+	skeleton.reset_bone_poses()
+	root.add_child(skeleton)
+	return Arm.find(skeleton, "_L")
+
+
+## Wherever a hand goes and however it should turn, the wrist stays one that a body could have.
+func _test_arms() -> void:
+	for begin: float in [0.6, -0.05]:
+		var arm := _arm(begin)
+		var about := "fingers from the wrist: " if begin < 0 else "fingers from the knuckles: "
+		_check(arm != null and arm.fingers.size() == 4 and arm.palm.x.dot(Vector3(0.18, -0.08, 0.06).normalized()) > 0.95, about + "the hand points where the fingers end")
+		var bend := 0.0
+		var twist := 0.0
+		var missed := 0.0
+		for i in 200:
+			arm.skeleton.reset_bone_poses()
+			var turn := i * 2.4
+			var goal := Vector3(0.15, 1, 0) + Vector3(sin(turn), -0.8 + 0.6 * sin(i * 0.7), 1.2 + 0.4 * cos(turn)).normalized() * (0.26 + 0.09 * sin(i * 1.3))
+			arm.bring(goal, 1, Basis.from_euler(Vector3(i * 0.9, i * 1.7, i * 0.4)), Vector3(0.7, -0.75, -0.1))
+			var at: Array = arm.bones.map(func(b: int) -> Transform3D: return arm.skeleton.get_bone_global_pose(b))
+			var way: Vector3 = (at[3].origin - at[2].origin).normalized()
+			var hinge: Vector3 = (at[2].origin - at[1].origin).cross(way)
+			var easy: Basis = Arm._frame(way, hinge) * arm._built[2]
+			bend = maxf(bend, way.angle_to(at[3].basis * arm.palm.x))
+			twist = maxf(twist, absf(Arm.twist_of(at[3].basis.orthonormalized() * easy.inverse(), way)))
+			missed = maxf(missed, at[3].origin.distance_to(goal))
+		_check(missed < 0.03, about + "the hand gets there, but for %.3f m" % missed)
+		_check(bend < Arm.BEND + 0.02, about + "no wrist folds, %d degrees" % rad_to_deg(bend))
+		_check(twist < Arm.TWIST + 0.02, about + "and none wrings, %d degrees" % rad_to_deg(twist))
+		arm.skeleton.free()
 
 
 ## Models with other names for their bones, and fur that never gets too much for the graphics card.

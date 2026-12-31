@@ -49,7 +49,10 @@ var hold := {}
 
 var _left: Arm
 var _right: Arm
+var _free: Idle.Hand  # the right hand on its way
+var _busy_at := -10.0  # when it did something else than `idle` says
 var _hold := Transform3D.IDENTITY  # where the left hand is while it holds cards, in this node's space
+var _hold_at := Vector3.INF  # where it is now, or INF while there are no cards
 var _fan := Transform3D.IDENTITY  # the cards in the space of that hand
 var _faces: Array[Array] = []  # [mesh, {shape name: number}]
 var _rest := {}  # bone name: its resting place in the skeleton
@@ -155,6 +158,10 @@ func _read(model: Node3D) -> void:
 		fan.hide()
 	_left = Arm.find(skeleton, "_L")
 	_right = Arm.find(skeleton, "_R")
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for arm: Arm in [_left, _right]:
+			if arm and mesh.skin and mesh != fan:
+				arm.read_skin(mesh.skin)
 	if _left:
 		_read_hold()
 
@@ -261,7 +268,7 @@ func animate(delta: float) -> void:
 	_apply_bends()
 	_animate_head(delta)
 	_hold_cards(delta)
-	_animate_arm()
+	_animate_arm(delta)
 	_animate_face(delta)
 
 
@@ -498,6 +505,7 @@ func _hold_cards(delta: float) -> void:
 	_grip = move_toward(_grip, 1.0 if holding > 0 else 0.0, delta * 1.6)
 	var weight := smoothstep(0, 1, _grip)
 	if weight <= 0:
+		_hold_at = Vector3.INF
 		_left.close(0, idle.left.curl, idle.left.drum, _time)
 		return
 	var time: float = _time * temper.pace
@@ -505,45 +513,77 @@ func _hold_cards(delta: float) -> void:
 	var at := _hold.origin.lerp(_moved_by("chest") * _hold.origin, 0.6)
 	at.y = maxf(at.y, _hold.origin.y - 0.015) + 0.004 * sin(time * 0.9) + 0.012 * lifted
 	at.x += 0.003 * sin(time * 0.53)
+	# Softly, so that the cards do not shake when somebody jumps or laughs.
+	_hold_at = _hold_at.lerp(at, 1 - exp(-9 * delta)) if _hold_at != Vector3.INF else at
+	# The elbow stays bent, also when the body jumps back.
+	var shoulder := (_outward * skeleton.get_bone_global_pose(_left.bones[1])).origin
+	at = shoulder + (_hold_at - shoulder).limit_length(_left.length * _outward.basis.get_scale().x * 0.93)
 	var turned := Basis.from_euler(Vector3(0.03 * sin(time * 0.7) - 0.1 * lifted, 0.04 * sin(time * 0.41), 0.03 * sin(time * 0.6))) * _hold.basis
 	var inward := _outward.affine_inverse()
 	_left.bring(inward * at, weight, (inward.basis.orthonormalized() * turned).orthonormalized(), inward.basis * Vector3(0.7, -0.75, -0.1))
 	_left.close(weight, idle.left.curl)
 
 
-## Where the free hand goes, in this node's space, and how much it wants to be there.
-func _animate_arm() -> void:
+## The free hand does what `idle` says, or takes a card, plays it, or shows a feeling. It goes from one to the next
+## without a jump.
+func _animate_arm(delta: float) -> void:
 	if not _right:
 		return
-	_rest_hand(_right, idle.right)
-	_right.close(0, idle.right.curl, idle.right.drum, _time)
 	var time: float = _time * temper.pace
-	var goal := Vector3.ZERO
-	var weight := 0.0
-	if _gesture > 0:
-		# To the cards, forward to the table and back. The gesture runs from 1 to 0.
-		var t := 1 - _gesture
-		goal = Vector3(-0.08, Look.TABLE_HEIGHT + 0.08 + 0.2 * sin(minf(t * 2, 1) * PI), 0.47)
-		if holding > 0:
-			goal = _beside_cards().lerp(goal, smoothstep(0.12, 0.42, t))
-		weight = smoothstep(0, 0.16, t) * smoothstep(1, 0.6, t)
-	elif lifted > 0 and holding > 0:
-		goal = _beside_cards()
-		weight = smoothstep(0, 0.7, lifted) * 0.95
-	elif feeling == "angry":
-		goal = Vector3(-0.2, Look.TABLE_HEIGHT + 0.05 + 0.13 * absf(sin(time * 6.5)), 0.36)
-		weight = strength * minf(1, temper.lively) * 0.85
-	elif feeling == "happy":
-		goal = Vector3(-0.3, 0.95 + 0.05 * sin(time * 8), 0.26)
-		weight = strength * minf(1, temper.lively) * 0.8
-	if weight >= 0.01:
-		_right.bring(_outward.affine_inverse() * goal, weight)
+	var to := Idle.Hand.new()
+	to.copy(idle.right)
+	var quick := 22.0
+	# The gesture runs from 1 to 0: to the cards, forward to the table and back.
+	var played := 1 - _gesture if _gesture > 0 else 1.0
+	if played < 0.7:
+		quick = 12.0
+		if holding > 0 and played < 0.22:
+			_take_card(to)
+		else:
+			_aim(to, Vector3(-0.08, Look.TABLE_HEIGHT + 0.075, 0.45), Vector3(0.15, -0.25, 1), Vector3(0, -1, -0.25), 0.2)
+	elif lifted > 0 and holding > 0 and _time < _lift_until:
+		quick = 9.0
+		_take_card(to)
+	elif strength > 0 and temper.lively > 0.5 and feeling == "angry":
+		quick = 10.0
+		_aim(to, Vector3(-0.17, Look.TABLE_HEIGHT + 0.07, 0.3), Vector3(0.2, -0.15, 1), Vector3(0.3, -1, 0), 0.95)
+		to.by = Vector3(0, 0.09 * absf(sin(time * 6.5)) * strength * minf(1, temper.lively), 0)
+	elif strength > 0 and temper.lively > 0.5 and feeling == "happy":
+		quick = 9.0
+		_aim(to, idle.shoulder * Vector3(-1, 1, 1) + Vector3(-0.12, 0.06, 0.13), Vector3(-0.1, 1, 0.1), Vector3(0.5, 0, 1), 0.9)
+		to.by = Vector3(0, 0.03 * sin(time * 8) * strength * minf(1, temper.lively), 0)
+	elif _time - _busy_at > 0.6:
+		quick = 40.0
+	if quick < 20:
+		_busy_at = _time
+	elif _time - _busy_at <= 0.6:
+		quick = 9.0
+	if _free:
+		_free.follow(to, quick * lerpf(1.0, temper.pace, 0.4), minf(delta, 0.04))
+	else:
+		_free = Idle.Hand.new()
+		_free.jump(to)
+	_free.keep(idle.outside(_free, -1), 1 - exp(-25 * delta))
+	_rest_hand(_right, _free)
+	_right.close(0, _free.curl, _free.drum, _time)
 
 
-## Where the free hand can take a card, in this node's space.
-func _beside_cards() -> Vector3:
+static func _aim(hand: Idle.Hand, at: Vector3, along: Vector3, out: Vector3, curl: float) -> void:
+	hand.at = at
+	hand.along = along.normalized()
+	hand.out = out.normalized()
+	hand.elbow = Vector3(-1, -0.8, -0.1)
+	hand.curl = curl
+	hand.by = Vector3.ZERO
+	hand.drum = 0
+	hand.chest = 0
+	hand.head = 0
+
+
+## Next to the held cards, with the fingers at the outermost one.
+func _take_card(hand: Idle.Hand) -> void:
 	var fan := global_transform.affine_inverse() * held_cards()
-	return fan * Vector3(-0.07, 0.015, -0.045)
+	_aim(hand, fan * Vector3(-0.095, -0.005, -0.03), Vector3(0.75, 0.55, 0.3), Vector3(0.3, -0.1, -1), 0.35)
 
 
 # ---- Face ----

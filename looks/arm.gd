@@ -5,6 +5,9 @@ extends RefCounted
 ## the cards: the fingers behind them, the thumb in front. All places are in the space of the skeleton.
 
 const FINGERS: Array[String] = ["index", "middle", "ring", "little"]
+## No wrist bends further than this, in radians, and none twists further. What goes beyond that stays undone.
+const BEND := 0.95
+const TWIST := 1.9
 
 var skeleton: Skeleton3D
 var side := ""
@@ -20,6 +23,8 @@ var palm := Basis.IDENTITY
 var reach := 0.0
 ## Where cards are held in it, in the same space.
 var grip := Vector3.ZERO
+## How the bones lie around their own direction and the hinge of the elbow, as the model was built.
+var _built: Array[Basis] = []
 
 
 ## The arm of this side, "_L" or "_R", or null if the skeleton has none.
@@ -39,7 +44,40 @@ static func find(of: Skeleton3D, side: String) -> Arm:
 			out.fingers.append(three)
 	out.thumb.assign(out._three("thumb", side))
 	out._read_hand()
+	out._read_build(out.bones.map(func(i: int) -> Transform3D: return of.get_bone_global_rest(i)))
 	return out
+
+
+## The model was built around this skin. That says better than the pose it sits in how its arm lies without a
+## twist.
+func read_skin(skin: Skin) -> void:
+	var places: Array = [null, null, null, null]
+	for i in skin.get_bind_count():
+		var bone := skin.get_bind_bone(i)
+		var at := bones.find(bone if bone >= 0 else skeleton.find_bone(skin.get_bind_name(i)))
+		if at >= 0:
+			places[at] = skin.get_bind_pose(i).affine_inverse()
+	if not null in places.slice(1):
+		_read_build(places)
+
+
+## `places` are those of the four bones.
+func _read_build(places: Array) -> void:
+	var upper: Transform3D = places[1]
+	var lower: Transform3D = places[2]
+	var hand: Transform3D = places[3]
+	var first := (lower.origin - upper.origin).normalized()
+	var second := (hand.origin - lower.origin).normalized()
+	var ahead := second - first * second.dot(first)
+	if ahead.length() < 0.17:
+		# A straight arm. It bends to where the thumb is.
+		ahead = hand.basis.orthonormalized() * palm.y
+	var hinge := first.cross(ahead)
+	_built = [
+		_frame(first, hinge).inverse() * upper.basis.orthonormalized(),
+		_frame(second, hinge).inverse() * lower.basis.orthonormalized(),
+		_frame(second, hinge).inverse() * hand.basis.orthonormalized(),
+	]
 
 
 func _three(finger: String, side: String) -> Array:
@@ -64,11 +102,13 @@ func _read_hand() -> void:
 	for finger in fingers:
 		knuckles += place.call(finger[0]) / fingers.size()
 		tips += place.call(finger[2]) / fingers.size()
-	palm = _frame(knuckles, place.call(fingers[0][0]) - place.call(fingers[-1][0]))
+	var long := tips.distance_to(knuckles)
+	# Feathers begin at the wrist, so there only their ends say where they point.
+	var feathers := knuckles.length() < long * 0.5
+	palm = _frame(tips if feathers else knuckles, place.call(fingers[0][0]) - place.call(fingers[-1][0]))
 	if side == "_R":
 		palm.z = -palm.z
-	var long := tips.distance_to(knuckles)
-	grip = knuckles + palm.x * long * 0.35 + palm.y * long * 0.25 + palm.z * long * 0.5
+	grip = knuckles + palm.x * long * 0.35 + palm.y * long * (0.75 if feathers else 0.25) + palm.z * long * 0.5
 
 
 ## A wing or a paw has no fingers that say where it points, but its shape does. `points` are in the space of its bone.
@@ -106,7 +146,8 @@ static func _frame(along: Vector3, up: Vector3) -> Basis:
 
 
 ## Moves the hand to a place, by how much `weight` says, and turns it as well if `turned` says how. The elbow
-## bends to the side of `elbow`, or stays on the side where it is.
+## bends to the side of `elbow`, or stays on the side where it is. The forearm shares the twist of the hand, as
+## the two bones in it do.
 func bring(goal: Vector3, weight: float, turned: Variant = null, elbow := Vector3.ZERO) -> void:
 	var shoulder := skeleton.get_bone_global_pose(bones[0])
 	var upper := skeleton.get_bone_global_pose(bones[1])
@@ -117,7 +158,12 @@ func bring(goal: Vector3, weight: float, turned: Variant = null, elbow := Vector
 	var a := upper.origin.distance_to(lower.origin)
 	var b := lower.origin.distance_to(hand.origin)
 	var way := goal - upper.origin
-	var far := clampf(way.length(), absf(a - b) + 0.001, (a + b) * 0.995)
+	# Arms never get quite straight. The last part comes slowly, or the elbow would snap.
+	var far := way.length()
+	const EASY := 0.86
+	if far > (a + b) * EASY:
+		far = (a + b) * (0.97 - (0.97 - EASY) * exp(-(far / (a + b) - EASY) / (0.97 - EASY)))
+	far = maxf(far, absf(a - b) + 0.001)
 	way = way.normalized()
 	goal = upper.origin + way * far
 	var aside := lower.origin - upper.origin
@@ -127,18 +173,34 @@ func bring(goal: Vector3, weight: float, turned: Variant = null, elbow := Vector
 	var along := (a * a - b * b + far * far) / (2 * far)
 	var bent := upper.origin + way * along + aside * sqrt(maxf(0, a * a - along * along))
 
-	var first := Quaternion((lower.origin - upper.origin).normalized(), (bent - upper.origin).normalized())
-	var new_upper := Basis(first) * upper.basis.orthonormalized()
-	var old_way := first * (hand.origin - lower.origin)
-	var second := Quaternion(old_way.normalized(), (goal - bent).normalized())
-	var new_lower := Basis(second * first) * lower.basis.orthonormalized()
-	# The hand itself keeps its direction, if it needs no other.
+	var hinge := aside.cross(way)
+	var forearm := _frame(goal - bent, hinge)
+	var easy := forearm * _built[2]
 	var new_hand := hand.basis.orthonormalized()
 	if turned != null:
 		new_hand = new_hand.slerp(turned, weight)
+	new_hand = _as_far_as_it_goes(new_hand, forearm.x, easy)
+	var new_upper := _frame(bent - upper.origin, hinge) * _built[0]
+	var new_lower := Basis(forearm.x, twist_of(new_hand * easy.inverse(), forearm.x) / 2) * forearm * _built[1]
 	_set_turn(bones[1], shoulder.basis, new_upper)
 	_set_turn(bones[2], new_upper, new_lower)
 	_set_turn(bones[3], new_lower, new_hand)
+
+
+## `way` is where the forearm points, and `easy` how the hand lies if the wrist does nothing.
+func _as_far_as_it_goes(hand: Basis, way: Vector3, easy: Basis) -> Basis:
+	var points := hand * palm.x
+	var angle := way.angle_to(points)
+	if angle > BEND and angle < PI - 0.001:
+		hand = Basis(points.cross(way).normalized(), angle - BEND) * hand
+	var twist := twist_of(hand * easy.inverse(), way)
+	return Basis(way, clampf(twist, -TWIST, TWIST) - twist) * hand
+
+
+## How much of a turn goes around this axis.
+static func twist_of(turn: Basis, axis: Vector3) -> float:
+	var q := turn.get_rotation_quaternion()
+	return wrapf(2 * atan2(Vector3(q.x, q.y, q.z).dot(axis), q.w), -PI, PI)
 
 
 func _set_turn(bone: int, parent: Basis, turned: Basis) -> void:
