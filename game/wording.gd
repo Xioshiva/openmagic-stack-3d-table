@@ -43,10 +43,15 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 					return "Attack with %d" % fighting if fighting else "No attack"
 				"declare_blockers":
 					return "Confirm blocks" if fighting else "No blocks"
+				"form_bands":
+					return "No more bands" if view.combat.any(func(a: Dictionary) -> bool: return a.get("band") != null) else "No band"
 				"choose_copy":
 					return "Copy nothing"
 				"search":
 					return "Take nothing"
+		"band":
+			var with := TableGame.band_of(view, choice[1].with)
+			return "%s with %s" % [_name(game, choice[1].creature), " and ".join((with if with else [choice[1].with]).map(func(id: int) -> String: return _name(game, id)))]
 		"keep":
 			return "Keep this hand"
 		"mulligan":
@@ -92,6 +97,8 @@ static func question(game: TableGame) -> String:
 			return "Click your creatures to attack."
 		"declare_blockers":
 			return "Click your creatures to block, or drag them onto an attacker."
+		"form_bands":
+			return "Do some attack as a band? Whoever blocks one of them blocks them all. Click a creature, or drag it onto another one."
 		"mulligan":
 			return "Keep this hand?"
 		"choose":
@@ -110,9 +117,21 @@ static func target(game: TableGame, target: Dictionary) -> String:
 	return words if game.state.names.size() == 2 else "%s (%s)" % [words, game.state.names[TableLayout.side_of(card)]]
 
 
-## What is special about a permanent now, beyond its own words. `me` is the seat that reads it.
-static func about(card: Dictionary, names: Array, me: int) -> PackedStringArray:
+static func _name(game: TableGame, id: int) -> String:
+	return game.permanent(id).get("now", {}).get("name", "?")
+
+
+## The names of the others in its band.
+static func mates(game: TableGame, id: int) -> Array:
+	return TableGame.band_of(game.state.view, id).filter(func(other: int) -> bool: return other != id).map(func(other: int) -> String: return _name(game, other))
+
+
+## What is special about a permanent now, beyond its own words. `me` is the seat that reads it, and `band`
+## holds the names of those it attacks with.
+static func about(card: Dictionary, names: Array, me: int, band := []) -> PackedStringArray:
 	var out := PackedStringArray()
+	if band:
+		out.append("In a band with %s: whoever blocks one of them blocks them all." % " and ".join(band))
 	if card.has("phased_out"):
 		out.append("Phased out: for now it is as if it were not there.")
 	var protector: Variant = card.get("protector")

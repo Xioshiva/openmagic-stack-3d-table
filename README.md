@@ -42,6 +42,8 @@ inside, which `tools/licences.py` collects.
 - To attack or block, click your creatures. Arrows show who fights whom and what a spell is aimed at.
 - If there is more than one thing to attack, first say which: click a name, a character, a planeswalker, a battle or
   a button. Or drag a creature onto it. A spell from your hand can be dragged onto its target too.
+- After an attack with creatures that have banding, click one, or drag it onto another one, to form a band. Those who
+  fight together lie side by side, with a yellow arrow.
 - A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.
 - A card that phased out stays at its place, but is faded.
 - To aim at a player, click their name, their character or their button.

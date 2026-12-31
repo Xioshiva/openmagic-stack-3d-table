@@ -86,6 +86,8 @@ static func object_of(option: Dictionary) -> int:
 			return choice[1].attacker
 		"block":
 			return choice[1].blocker
+		"band":
+			return choice[1].creature
 		"target":
 			return choice[1].get("object", -1)
 	return -1
@@ -110,11 +112,26 @@ static func aim_of(option: Dictionary) -> Dictionary:
 			return choice[1].defender
 		"block":
 			return {"object": choice[1].attacker}
+		"band":
+			return {"object": choice[1].with}
 		"target":
 			return choice[1]
 		"player":
 			return {"player": choice[1]}
 	return {}
+
+
+## Whether people want to read this. The engine also counts each mana that was spent, for cards that look at it.
+static func tells(event: Dictionary) -> bool:
+	return not String(event.get("word", "")).begins_with("expends ")
+
+
+## The attackers that fight as one group with this one, itself included, or nobody.
+static func band_of(view: Dictionary, id: int) -> Array:
+	for a: Dictionary in view.combat:
+		if a.attacker == id and a.get("band") != null:
+			return view.combat.filter(func(b: Dictionary) -> bool: return b.get("band") == a.band).map(func(b: Dictionary) -> int: return b.attacker)
+	return []
 
 
 func is_bot(at: int) -> bool:
@@ -167,7 +184,7 @@ func ask(request: Dictionary, tell := true) -> bool:
 	_seen = answer.seen
 	var visible := false
 	for e: Dictionary in answer.events:
-		if e.text:
+		if e.text and tells(e.event):
 			visible = true
 			log.append(with_names(e.text) if e.event.type != "player_lost" else "%s is out: %s" % [state.names[e.event.player], Wording.WHY_OUT.get(e.event.reason, "")])
 		_count(e.event)
