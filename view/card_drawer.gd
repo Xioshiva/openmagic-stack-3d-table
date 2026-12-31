@@ -12,18 +12,11 @@ const INK := Color("1e1a22")
 
 ## Kept, because letters vanish with their font before they are drawn.
 static var _serif := Style.serif()
-static var _plain := _with_signs()
 static var _digits := Style.numbers()
 static var _signs := {}  # "R": its picture
+static var _finder: RegEx
 
 var card := {}
-
-
-static func _with_signs() -> FontVariation:
-	var out := FontVariation.new()
-	out.base_font = ThemeDB.fallback_font
-	out.fallbacks = [Signs.font()]
-	return out
 
 
 static func paint_of(now: Dictionary) -> Color:
@@ -58,7 +51,7 @@ func _draw() -> void:
 		room -= _draw_cost(cost, Vector2(474, 54)) + 8
 	_draw_line_in(_serif, name_text, Vector2(40, 64), room, 30)
 	_draw_line_in(_serif, Wording.type_line(now, card.get("token", false)), Vector2(40, 425), 436, 23)
-	_draw_rules(_plain, Signs.text(card.get("text", "")), Rect2(46, 456, 420, 206))
+	_draw_rules(ThemeDB.fallback_font, card.get("text", ""), Rect2(46, 456, 420, 206))
 	var strength := Wording.strength(card)
 	if strength:
 		draw_style_box(_box(Color("17141b"), 14), Rect2(376, 644, 112, 48))
@@ -68,18 +61,18 @@ func _draw() -> void:
 
 ## A board that is lighter at its top, with a bright line there and a dark one around it.
 func _draw_panel(area: Rect2, top: Color, bottom: Color, radius: int) -> void:
-	draw_style_box(_box(Color(0.06, 0.05, 0.08, 0.85), radius + 2), area.grow(2))
-	draw_style_box(_box(bottom, radius), area)
-	const STEPS := 24
-	for i in STEPS:
-		var part := Rect2(area.position + Vector2(0, area.size.y * i / STEPS), Vector2(area.size.x, area.size.y / STEPS + 1))
-		# Not over the round corners
-		var inset := 0.0
-		for y: float in [part.position.y - area.position.y, area.end.y - part.end.y + 1]:
-			if y < radius:
-				inset = maxf(inset, radius - sqrt(maxf(0, radius * radius - (radius - y) * (radius - y))))
-		draw_rect(part.grow_individual(-inset, 0, -inset, 0).intersection(area), top.lerp(bottom, float(i) / STEPS))
-	draw_line(area.position + Vector2(radius, 1), Vector2(area.end.x - radius, area.position.y + 1), top.lightened(0.5), 1.5, true)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for corner in 4:
+		var center: Vector2 = area.position + Vector2.ONE * radius + (area.size - Vector2.ONE * radius * 2) * [Vector2(1, 1), Vector2(0, 1), Vector2(0, 0), Vector2(1, 0)][corner]
+		for i in 9:
+			var at := center + Vector2.from_angle((corner + i / 8.0) * PI / 2) * radius
+			points.append(at)
+			colors.append(top.lerp(bottom, (at.y - area.position.y) / area.size.y))
+	draw_polygon(points, colors)
+	points.append(points[0])
+	draw_polyline(points, Color(0.06, 0.05, 0.08, 0.9), 2.5, true)
+	draw_line(area.position + Vector2(radius, 2), Vector2(area.end.x - radius, area.position.y + 2), top.lightened(0.5), 1.5, true)
 
 
 func _box(color: Color, radius: int) -> StyleBoxFlat:
@@ -95,11 +88,44 @@ func _draw_line_in(font: Font, text: String, at: Vector2, width: float, font_siz
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, INK)
 
 
+## Words with signs between them. The signs keep their own colours, so they are drawn on their own.
 func _draw_rules(font: Font, text: String, area: Rect2) -> void:
 	var font_size := 25
-	while font_size > 11 and font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x, font_size).y > area.size.y:
+	var signs := {}
+	var words := _paragraph(font, text, area.size.x, font_size, signs)
+	while font_size > 11 and words.get_size().y > area.size.y:
 		font_size -= 1
-	draw_multiline_string(font, area.position + Vector2(0, font.get_ascent(font_size)), text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x, font_size, -1, INK)
+		words = _paragraph(font, text, area.size.x, font_size, signs)
+	words.draw(get_canvas_item(), area.position, INK)
+	for line in words.get_line_count():
+		for key: int in words.get_line_objects(line):
+			var place := words.get_line_object_rect(line, key)
+			draw_texture_rect(_sign(signs[key]), Rect2(place.position + area.position, place.size), false)
+
+
+## `signs` gets what is drawn where: {number: "R"}.
+func _paragraph(font: Font, text: String, width: float, font_size: int, signs: Dictionary) -> TextParagraph:
+	var out := TextParagraph.new()
+	out.width = width
+	signs.clear()
+	var from := 0
+	if not _finder:
+		_finder = RegEx.create_from_string("\\{([0-9A-Z]{1,3}(?:/[0-9A-Z]){0,2})\\}")
+	for found in _finder.search_all(text):
+		out.add_string(text.substr(from, found.get_start() - from), font, font_size)
+		signs[signs.size()] = found.get_string(1)
+		out.add_object(signs.size() - 1, Vector2.ONE * font_size * 0.98, INLINE_ALIGNMENT_CENTER)
+		from = found.get_end()
+	out.add_string(text.substr(from), font, font_size)
+	return out
+
+
+static func _sign(what: String) -> Texture2D:
+	if not _signs.has(what):
+		var image := Signs.picture(what)
+		image.generate_mipmaps()
+		_signs[what] = ImageTexture.create_from_image(image)
+	return _signs[what]
 
 
 ## Draws "{2}{G}" as circles that end at this point. Returns the width.
@@ -109,12 +135,8 @@ func _draw_cost(cost: String, right: Vector2) -> float:
 	for i in signs.size():
 		var s := signs[i]
 		var center := right - Vector2(step * (signs.size() - i) - step / 2, 0)
-		if not _signs.has(s):
-			var image := Signs.picture(s)
-			image.generate_mipmaps()
-			_signs[s] = ImageTexture.create_from_image(image)
 		draw_circle(center + Vector2(0, 1.5), step * 0.47, Color(0.06, 0.05, 0.08, 0.7), true, -1, true)
-		draw_texture_rect(_signs[s], Rect2(center - Vector2.ONE * step * 0.47, Vector2.ONE * step * 0.94), false)
+		draw_texture_rect(_sign(s), Rect2(center - Vector2.ONE * step * 0.47, Vector2.ONE * step * 0.94), false)
 	return step * signs.size()
 
 
