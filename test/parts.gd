@@ -37,6 +37,7 @@ func _run() -> void:
 	_test_interface()
 	_test_sickness()
 	_test_turns()
+	_test_stack()
 	_test_cut_off()
 	_test_volumes()
 	_test_signs()
@@ -891,6 +892,56 @@ func _test_acting_for() -> void:
 	var said: Array = range(3).map(func(seat: int) -> String: return Wording.new_turn(turn, seat))
 	turn.state.view.players = [{"controlled_by": 2}]
 	_check(said + [Wording.new_turn(turn, 0)] == ["Your turn", "You play Bo's turn", "", "Cy plays your turn"], "says the wrong thing about a new turn: %s" % [said])
+
+
+## What becomes of spells that answer each other.
+func _test_stack() -> void:
+	# A spell on the stack that counters another one, or does something else.
+	var spell := func(id: int, at := -1, effect: Variant = {"counter": {"target": 0}}, text := "") -> Dictionary:
+		var aims := [{"object": at}] if at >= 0 else []
+		return {"id": id, "name": "Spell %d" % id, "controller": id % 2, "text": text, "targets": aims, "parts": [{"effects": [effect], "targets": [aims]}]}
+	var draw := {"draw": 1}
+	var fates := func(stack: Array, battlefield := []) -> Array:
+		var fate := Forecast.of({"stack": stack, "battlefield": battlefield})
+		return stack.map(func(i: Dictionary) -> int: return fate[i.id])
+	const YES := Forecast.RESOLVES
+	const NO := Forecast.COUNTERED
+	const GONE := Forecast.NO_TARGET
+	const OPEN := Forecast.OPEN
+	_check(fates.call([]) == [] and fates.call([spell.call(1, -1, draw)]) == [YES], "a lonely spell resolves")
+	_check(fates.call([spell.call(1, -1, draw), spell.call(2, 1)]) == [NO, YES], "a counterspell counters")
+	_check(fates.call([spell.call(1, -1, draw), spell.call(2, 1), spell.call(3, 2)]) == [YES, NO, YES], "one that is countered does not")
+	_check(fates.call([spell.call(1, -1, draw), spell.call(2, 1), spell.call(3, 1)]) == [NO, GONE, YES], "the second one against the same spell has no target")
+	_check(fates.call([spell.call(1, -1, draw), spell.call(2, 1), spell.call(3, 2), spell.call(4, 3), spell.call(5, 1)]) == [NO, GONE, NO, YES, YES], "a long chain")
+	_check(fates.call([spell.call(1, -1, draw), spell.call(2, 1, {"counter_unless_pays": {"what": {"target": 0}, "cost": "{3}"}})]) == [OPEN, YES], "who can pay is not foretold")
+	_check(fates.call([spell.call(1, -1, draw, "This spell can't be countered."), spell.call(2, 1)]) == [OPEN, YES], "nor what cannot be countered")
+	_check(fates.call([spell.call(1, -1, draw), spell.call(2, 1)], [{"id": 9, "text": "Green spells can't be countered."}]) == [OPEN, YES], "also because of a permanent")
+	_check(fates.call([spell.call(1, -1, draw), spell.call(2, 1, {"if": {"then": [{"counter": {"target": 0}}]}}), spell.call(3, 1)]) == [NO, GONE, YES], "what is countered for sure is not open")
+	_check(fates.call([spell.call(1, -1, draw), spell.call(2, 1), spell.call(3, 2, {"if": {}})]) == [OPEN, OPEN, YES], "what hangs on something open is open as well")
+	_check(not Forecast.matters({"stack": [spell.call(1, -1, draw), spell.call(2, -1, draw)], "battlefield": []}), "that everything resolves goes without saying")
+	_check(fates.call([spell.call(1, 7, draw)]) == [GONE] and fates.call([spell.call(1, 7, draw)], [{"id": 7}]) == [YES], "a target that left the table")
+
+	var game := _game("upkeep", 0, "priority", ["pass", {"cast": 5}], [spell.call(2, -1, draw), spell.call(1, 2)])
+	_check(Wording.question(game) == "Bo is using Spell 1. If nobody answers, your Spell 2 is countered. Respond?", "the question says what will happen: " + Wording.question(game))
+
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.fov = 42
+	camera.look_at_from_position(Vector3(0, 2.4, 2), Vector3(0, Look.TABLE_HEIGHT, 0))
+	for which: Array in [[2, false], [3, false], [4, false], [4, true]]:
+		for count: int in [1, 2, 5, 8, 14]:
+			var players: int = which[0]
+			var layout := TableLayout.new(players, 0)
+			layout.in_fight = which[1]
+			var at: Array = range(count).map(func(i: int) -> Vector3: return camera.global_transform.affine_inverse() * layout.stack(camera, i, count).origin)
+			var half := layout.stack(camera, 0, count).basis.x.length() * Card3D.WIDTH / 2
+			var high: float = 2 * tan(deg_to_rad(camera.fov) / 2) * -at[0].z
+			_check(absf(half * 2.8 / high - layout.stack_high) < 0.02, "a card on the stack is as high as it should be, %d of %d players" % [count, players])
+			_check((at[-1].x - at[0].x + 2 * half) / high < TableLayout.STACK_WIDE[1] + 0.03, "the stack is too wide, %d of %d players" % [count, players])
+			for i in count - 1:
+				_check(at[i + 1].x > at[i].x and at[i + 1].z > at[i].z, "what comes later is further right and in front")
+	camera.free()
+	_check([1, 2, 3, 4, 11, 12, 13, 21, 22].map(StackTag.ordinal) == ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"], "numbers in words")
 
 
 ## A turn is over when everybody at the table had theirs.
