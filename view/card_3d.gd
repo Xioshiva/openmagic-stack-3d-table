@@ -44,6 +44,7 @@ var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
 var _shade: MeshInstance3D
 var _zzz: Zzz
+var _tag: StackTag
 var _bump := 0.0
 var _hop := 0.03
 var _raise := 0.0
@@ -310,6 +311,20 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	_fit_plate(_badge_plate, _badge)
 	_fit_plate(_notes_plate, _notes)
 	_turn_words()
+
+
+## What is to be known of it while it is on the stack, see StackTag.
+func tag(order: int, who: String, color: Color, fate: int, seen: float) -> void:
+	if not _tag:
+		_tag = StackTag.new()
+		add_child(_tag)
+	_tag.show()
+	_tag.write(order, who, color, fate, seen, TableLayout.is_wide(data))
+
+
+func untag() -> void:
+	if _tag:
+		_tag.hide()
 
 
 ## Only half there, for a card that phased out. It can still be read.

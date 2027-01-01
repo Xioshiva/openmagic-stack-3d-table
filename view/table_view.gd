@@ -253,11 +253,6 @@ func _place_cards() -> void:
 		_put_pile(wanted, p.graveyard, p.id, "graveyard")
 		_put_pile(wanted, _command(p), p.id, "command")
 		_put_pile(wanted, view.exile.filter(func(c: Dictionary) -> bool: return c.owner == p.id), p.id, "exile")
-	for i in view.stack.size():
-		var item: Dictionary = view.stack[i]
-		_put(wanted, as_card(item), _layout.stack(rig.camera, i, view.stack.size(), TableLayout.is_wide(as_card(item))), false)
-		cards[item.id].set_meta("stack", [i, view.stack.size()])
-	var being_cast: Variant = view.announcing
 	_choose_hand()
 	for p: Dictionary in view.players:
 		var hand := _hand_of(p.id)
@@ -268,15 +263,29 @@ func _place_cards() -> void:
 			# One's own cards wait below the edge while another hand is open.
 			cards[c.id].set_meta("hand" if before_us else "held", [i, hand.size(), p.id])
 			cards[c.id].quick = before_us
-	if being_cast != null and being_cast.card != null and not wanted.has(being_cast.source):
-		var c := as_card({"id": being_cast.source, "card": being_cast.card, "name": being_cast.name, "text": being_cast.text, "controller": being_cast.controller})
-		_put(wanted, c, _layout.stack(rig.camera, 0, 1, TableLayout.is_wide(c)), false)
-		cards[being_cast.source].set_meta("stack", [view.stack.size(), view.stack.size() + 1])
+	_place_stack(wanted)
 	for id: int in cards.keys():
 		if not wanted.has(id):
 			_send_away(cards[id])
 			cards.erase(id)
 	_came_from.clear()
+
+
+## Everything on the stack, and what is being cast just now.
+func _place_stack(wanted: Dictionary) -> void:
+	var view: Dictionary = game.state.view
+	_layout.stack_high = 0.15 if _combat() else 0.21
+	var items: Array = view.stack.map(as_card)
+	var being_cast: Variant = view.announcing
+	if being_cast != null and being_cast.card != null and not wanted.has(being_cast.source):
+		items.append(as_card({"id": being_cast.source, "card": being_cast.card, "name": being_cast.name, "text": being_cast.text, "controller": being_cast.controller}))
+	var fate := Forecast.of(view)
+	for i in items.size():
+		var c: Dictionary = items[i]
+		_put(wanted, c, _layout.stack(rig.camera, i, items.size(), TableLayout.is_wide(c)), false)
+		var card: Card3D = cards[c.id]
+		card.set_meta("stack", [i, items.size()])
+		card.tag(items.size() - i, game.state.names[c.now.controller], color_of(c.now.controller).lightened(0.45), fate.get(c.id, Forecast.OPEN), _layout.stack_seen(items.size()) if i < items.size() - 1 else 1.0)
 
 
 ## Whoever decides for somebody else sees their hand instead of the own one. It stays open until there is
@@ -325,6 +334,7 @@ func _forget_place(card: Card3D) -> void:
 	for place: String in ["hand", "held", "stack", "pile"]:
 		if card.has_meta(place):
 			card.remove_meta(place)
+	card.untag()
 
 
 func _put_pile(wanted: Dictionary, pile: Array, seat: int, which: String) -> void:
@@ -460,11 +470,17 @@ func _draw_arrows() -> void:
 		if c.get("paired_with") != null and c.id < c.paired_with:
 			_arrows.link(_point_of({"object": c.id}), _point_of({"object": c.paired_with}), Color("ff9fd0"))
 	var items: Array = view.stack.duplicate()
+	var fate := Forecast.of(view)
 	if view.announcing != null:
 		items.append(view.announcing.merged({"id": view.announcing.source}))
 	for item: Dictionary in items:
 		for t: Dictionary in item.targets:
-			_arrows.add(_point_of({"object": item.id}), _point_of(t), Color("e8b02a"))
+			# What does nothing any more has a faint arrow.
+			var strong := 0.3 if fate.get(item.id) in [Forecast.COUNTERED, Forecast.NO_TARGET] else 1.0
+			if view.stack.any(func(other: Dictionary) -> bool: return {"object": other.id} == t):
+				_arrows.hop(_over_card(item.id, -1), _over_card(t.object, 1), color_of(item.controller).lightened(0.35), strong)
+			else:
+				_arrows.add(_point_of({"object": item.id}), _point_of(t), Color("e8b02a"), strong)
 
 
 ## Where the arrow of a picked creature ends: at the mouse, or at whom it could fight there. While the mouse is
@@ -513,6 +529,20 @@ func _point_of(target: Dictionary) -> Callable:
 	return func() -> Vector3:
 		var card: Variant = cards.get(target.object)
 		return card.global_position + Vector3(0, 0.01, 0) if card else Vector3(0, Look.TABLE_HEIGHT + 0.1, 0)
+
+
+## On the upper edge of a card on the stack, in the part of it that can be seen. Arrows begin on one side of that and
+## end on the other, so that they do not cross.
+func _over_card(id: int, side: int) -> Callable:
+	return func() -> Vector3:
+		var card: Card3D = cards.get(id)
+		if not card or not card.has_meta("stack"):
+			return _point_of({"object": id}).call()
+		var at: Array = card.get_meta("stack")
+		var seen := _layout.stack_seen(at[1]) if at[0] < at[1] - 1 else 1.0
+		var half := Vector2(Card3D.WIDTH, Card3D.HEIGHT) / 2
+		var along := half.x * (seen - 1) + side * half.x * seen * 0.3
+		return card.global_transform * (Vector3(half.y, 0.002, along) if TableLayout.is_wide(card.data) else Vector3(along, 0.002, -half.y))
 
 
 func hand_point(seat: int) -> Vector3:
