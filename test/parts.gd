@@ -959,24 +959,32 @@ func _test_own_places() -> void:
 		for players in range(2, TableShape.MOST + 1):
 			var layout := TableLayout.new(players, 0)
 			rig.shape = layout.shape
-			rig.go_home(true)
-			var life := layout.life(0)
-			var command := layout.pile(0, "command")
-			var left := minf(camera.unproject_position(life - camera.global_basis.x * 0.075).x, camera.unproject_position(command * Vector3(-Card3D.WIDTH / 2, 0, Card3D.HEIGHT / 2)).x)
-			var hand := camera.unproject_position(TableLayout.hand(camera, 3, 7, false) * Vector3(0, Card3D.HEIGHT / 2, 0)).y
-			_check(left > TableLayout.PLATE - 10, "with %d players at %s, the steps cover our own life or commander: %d" % [players, size, left])
-			_check(camera.unproject_position(life).y < hand, "with %d players at %s, the hand covers our own life" % [players, size])
-			# Nor does the text that says how much damage is coming, for whoever it is.
-			var words := AttackWords._new_label()
-			words.text = "24 damage\n12 of 14 blocked"
-			var large := AttackWords.size_of(words)
-			for seat in players:
-				var at := AttackWords.in_sight(camera, layout.life(seat) + Vector3(0, AttackWords.UP, 0), large)
-				var corner := camera.unproject_position(at - camera.global_basis.x * large.x / 2 + camera.global_basis.y * large.y / 2)
-				var other := camera.unproject_position(at + camera.global_basis.x * large.x / 2 - camera.global_basis.y * large.y / 2)
-				var seen := camera.get_viewport().get_visible_rect().size
-				_check(corner.x > AttackWords.LIST - 1 and corner.y > 0 and other.x < seen.x and other.y < seen.y, "with %d players at %s, the coming damage of seat %d is covered: %s to %s" % [players, size, seat, corner, other])
-			words.free()
+			for from_above: bool in [false, true]:
+				if from_above:
+					rig.go_above(true)
+				else:
+					rig.go_home(true)
+				var about := "with %d players at %s, %s" % [players, size, "from above" if from_above else "from the own seat"]
+				var life := layout.life(0)
+				var command := layout.pile(0, "command")
+				var left := minf(camera.unproject_position(life - camera.global_basis.x * 0.075).x, camera.unproject_position(command * Vector3(-Card3D.WIDTH / 2, 0, Card3D.HEIGHT / 2)).x)
+				var hand := camera.unproject_position(TableLayout.hand(camera, 3, 7, false) * Vector3(0, Card3D.HEIGHT / 2, 0)).y
+				_check(left > TableLayout.PLATE - 10, "%s, the steps cover our own life or commander: %d" % [about, left])
+				_check(camera.unproject_position(life).y < hand, "%s, the hand covers our own life" % about)
+				# Nor does the text that says how much damage is coming, for whoever it is.
+				var words := AttackWords._new_label()
+				words.text = "24 damage\n12 of 14 blocked"
+				var large := AttackWords.size_of(words)
+				for seat in players:
+					var at := AttackWords.in_sight(camera, AttackWords.beside(camera, layout.life(seat)), large)
+					var corner := camera.unproject_position(at - camera.global_basis.x * large.x / 2 + camera.global_basis.y * large.y / 2)
+					var other := camera.unproject_position(at + camera.global_basis.x * large.x / 2 - camera.global_basis.y * large.y / 2)
+					var seen := camera.get_viewport().get_visible_rect().size
+					_check(corner.x > AttackWords.LIST - 1 and corner.y > 0 and other.x < seen.x and other.y < seen.y, "%s, the coming damage of seat %d is covered: %s to %s" % [about, seat, corner, other])
+					if from_above:
+						var total := camera.unproject_position(layout.life(seat))
+						_check(corner.y > total.y + 10, "%s, the coming damage of seat %d covers their life: %d and %d" % [about, seat, corner.y, total.y])
+				words.free()
 	rig.free()
 
 
