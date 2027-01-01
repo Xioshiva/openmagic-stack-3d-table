@@ -35,8 +35,11 @@ var skip := {}
 var full_control := false
 var running := false
 var closed := false
-## Who or what a click on a creature attacks, if there is a choice: one of `defenders`.
-var against := {}
+## What the player plans while they have to say who attacks or blocks.
+var fight: FightPlan:
+	get:
+		_fight.follow(state.decision if my_turn_to_choose() else null, state.get("revision", -1))
+		return _fight
 ## Whoever shows the game can ask for a longer pause after an event, so that there is time to
 ## read it. Counts in pauses of the usual length.
 var hold := 0.0
@@ -45,6 +48,7 @@ var rush := false
 ## What each seat did so far: {spells, damage: taken, out: why it lost}.
 var tally: Array[Dictionary] = []
 
+var _fight := FightPlan.new()
 var _seen := 0
 var _hurried := false
 
@@ -233,45 +237,60 @@ func choose(option: Dictionary) -> void:
 	await run()
 
 
-## Every attack that can be declared now.
-func _all_attacks() -> Array:
-	if not my_turn_to_choose():
-		return []
-	return state.decision.options.filter(func(o: Dictionary) -> bool: return choice_of(o) == "attack")
-
-
-## Everyone and everything that can be attacked now.
-func defenders() -> Array:
-	var out := []
-	for o: Dictionary in _all_attacks():
-		if aim_of(o) not in out:
-			out.append(aim_of(o))
-	return out
-
-
-## What the next attacker attacks: the last choice, for as long as that is possible.
-func defender() -> Dictionary:
-	var all := defenders()
-	return against if against in all else all[0] if all else {}
-
-
-## The attacks on `defender` that are left to declare.
-func attacks() -> Array:
-	var whom := defender()
-	return _all_attacks().filter(func(o: Dictionary) -> bool: return aim_of(o) == whom)
-
-
-## Everyone who can attacks `defender`. The engine ends the declaration when no attacker is left.
-func attack_with_all() -> void:
-	var whom := defender()
-	var left := attacks()
-	skip = {}
-	while not left.is_empty() and aim_of(left[0]) == whom:
-		ask({"type": "choose", "revision": state.revision, "option": left[0].index})
+## Tells the engine who fights whom as planned, and that this is all. If the rules want something else, the player
+## goes on with what is left.
+func confirm_fight() -> void:
+	var plan := fight
+	if not plan.is_on():
+		return
+	var alone := _blocked_alone()
+	if alone:
+		# The engine would ask for a second one, but not take the first one back.
+		plan.note = Wording.needs_more(self, alone)
+		changed.emit([])
+		return
+	var kind := plan.kind
+	var me := whose()
+	var steps := plan.steps()
+	# Whoever comes from a way to a later step may want to use something after a fight.
+	if steps or _way_to_skip() == "there":
+		skip = {}
+	var left_out: Array[int] = []
+	var used: Array[int] = []
+	for step: Array in steps:
+		var ways: Array = state.decision.options.filter(func(o: Dictionary) -> bool: return object_of(o) == step[0] and aim_of(o) == step[1]) \
+			if _still_asks(kind, me) else []
+		if ways.is_empty():
+			left_out.append(step[0])
+			continue
+		ask({"type": "choose", "revision": state.revision, "option": ways[0].index})
 		if problem:
 			break
-		left = attacks()
+		used.append(step[0])
+	if not problem and _still_asks(kind, me):
+		var done: Variant = _find(state.decision.options, "done")
+		# Few creatures can block twice. The player hears of it once.
+		var again: Array = used.filter(func(id: int) -> bool: return state.decision.options.any(func(o: Dictionary) -> bool: return object_of(o) == id))
+		if done != null and left_out.is_empty() and again.is_empty():
+			ask({"type": "choose", "revision": state.revision, "option": done.index})
+		else:
+			fight.note = Wording.unfinished(self, left_out, again)
 	await run()
+
+
+## An attacker that has to be blocked by two together, while the plan is to block it with one, or 0.
+func _blocked_alone() -> int:
+	if fight.attacks():
+		return 0
+	for a: Dictionary in fight.combat(state.view.combat):
+		if a.blockers.size() == 1 and "menace" in permanent(a.attacker).get("now", {}).get("keywords", []):
+			return a.attacker
+	return 0
+
+
+## Whether this player still has to say who attacks or blocks.
+func _still_asks(kind: String, me: int) -> bool:
+	return state.decision != null and kind_of(state.decision) == kind and whose() == me
 
 
 func take_back() -> void:
@@ -284,7 +303,7 @@ func take_back() -> void:
 ## they chose to fight and the end of that choice, because the whole fight would be passed.
 func can_skip() -> bool:
 	return my_turn_to_choose() and not full_control \
-		and (kind_of(state.decision) not in ["declare_attackers", "declare_blockers"] or Wording.fighters(state.view, whose()) == 0)
+		and (kind_of(state.decision) not in FightPlan.KINDS or Wording.fighters(state.view, whose()) + fight.size() + fight.picked.size() == 0)
 
 
 ## Passes until this step, or until the next turn, starting with the question on the table. Stops for anything

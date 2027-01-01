@@ -10,7 +10,7 @@ const HEIGHT := 0.14
 const THICKNESS := 0.0012
 
 const GLOW := {
-	"none": Color(0, 0, 0, 0), "usable": Color("ffd76b"), "attack": Color("ff5b3d"), "block": Color("5bb8ff"), "hover": Color("fff4d0"),
+	"none": Color(0, 0, 0, 0), "usable": Color("ffd76b"), "attack": Color("ff5b3d"), "block": Color("5bb8ff"), "hover": Color("fff4d0"), "picked": Color("fffbe8"),
 }
 
 ## How far the glow reaches beyond the card.
@@ -330,7 +330,7 @@ func shine(how: String) -> void:
 	_glow.visible = how != "none"
 	if how != "none":
 		_glow.set_instance_shader_parameter("color", GLOW[how])
-		_glow.set_instance_shader_parameter("pace", 5.0 if how in ["attack", "block"] else 2.2)
+		_glow.set_instance_shader_parameter("pace", 5.0 if how in ["attack", "block", "picked"] else 2.2)
 
 
 ## A small hop, when something happens to it.

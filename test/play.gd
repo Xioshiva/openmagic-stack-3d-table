@@ -4,7 +4,7 @@ extends SceneTree
 
 var _asked := 0
 var _attacks := 0
-var _fights := 0
+var _blocks := 0
 var _failed := false
 
 
@@ -31,7 +31,7 @@ func _run() -> void:
 		await _play(engine, {"format": "open", "seed": 3, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(3)}, {"stops": "useful", "auto_pay": true, "delay": 0.0})
 		await _test_stops(engine, {"format": "sixty_card", "seed": 5, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(1)})
 	_check(_attacks > 5, "too few attacks")
-	_check(_fights > 5, "too few chosen creatures: %d" % _fights)
+	_check(_blocks > 5, "too few blocks: %d" % _blocks)
 	_end()
 
 
@@ -110,20 +110,10 @@ func _play(engine: RefCounted, setup: Dictionary, settings: Dictionary) -> void:
 		for o: Dictionary in options:
 			_check(Wording.button(game, o) != "", "an option without words")
 		_check(Wording.question(game) != "", "a decision without a question")
-		var fighters := Wording.fighters(game.state.view, 0)
-		if fighters and TableGame.kind_of(game.state.decision) in ["declare_attackers", "declare_blockers"]:
-			_fights += 1
-			var revision: int = game.state.revision
-			await game.skip_to()
-			_check(game.state.revision == revision and Wording.fighters(game.state.view, 0) == fighters, "going on forgets who fights")
 		if game.state.can_take_back and step % 5 == 0:
 			await game.take_back()
-		elif TableGame.kind_of(game.state.decision) in ["declare_attackers", "declare_blockers"] and step % 2:
-			# One creature after the other
-			await game.choose(options.filter(func(o: Dictionary) -> bool: return options.size() == 1 or TableGame.choice_of(o) != "done")[0])
-		elif game.attacks() and step % 3:
-			_attacks += 1
-			await game.attack_with_all()
+		elif TableGame.kind_of(game.state.decision) in FightPlan.KINDS and step % 5:
+			await _fight(game, step)
 		elif step % 97 == 96:
 			await game.skip_to("" if step % 2 else TableGame.STEPS[step % TableGame.STEPS.size()])
 		else:
@@ -134,6 +124,35 @@ func _play(engine: RefCounted, setup: Dictionary, settings: Dictionary) -> void:
 		_asked += 1
 	var log := "\n".join(PackedStringArray(game.log))
 	_check("Ann" in log and "Player 1" not in log, "names are missing in the log")
+
+
+## Plans a fight as a player does, each creature against somebody else, and begins it.
+func _fight(game: TableGame, step: int) -> void:
+	var plan := game.fight
+	if step % 3:
+		plan.pick_rest()
+	else:
+		plan.pick(plan.rest()[0] if plan.rest() else -1)
+	var turn := step
+	while plan.picked:
+		var whom := plan.targets_of(plan.picked[0])
+		turn += 1
+		plan.aim(whom[turn % whom.size()], plan.picked[0])
+	_attacks += int(plan.attacks() and plan.size() > 0)
+	_blocks += int(not plan.attacks() and plan.size() > 0)
+	var planned := plan.steps()
+	var before: int = game.state.revision
+	if planned:
+		await game.skip_to()
+		_check(game.state.revision == before and game.fight.steps() == planned, "going on forgets who fights")
+	_check(Wording.question(game) != "" and (planned.is_empty() or str(planned.size() + Wording.fighters(game.state.view, game.whose())) in Wording.fight_button(game)), "the plan has no words")
+	await game.confirm_fight()
+	if game.my_turn_to_choose() and game.fight.note:
+		# What the rules do not allow together is left out, with a reason, and what is left can be chosen.
+		_check(Wording.question(game) == game.fight.note, "the reason is not shown")
+		var ends: Array = game.state.decision.options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "done")
+		await game.choose(ends[0] if ends else game.state.decision.options[0])
+	_check(planned.is_empty() and not plan.may_end or game.state.revision != before or game.problem != "", "a fight that was planned does not begin")
 
 
 func _check(good: bool, what: String) -> void:
