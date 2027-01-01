@@ -340,14 +340,10 @@ func _join_game() -> void:
 	if not start or online.status != OnlineClient.Status.SEATED:
 		return
 	var packs := CardPack3D.all()
-	# What the server does not know of a game that we come back to.
-	var kept := OnlineSeat.kept()
-	if kept.get("game") != online.update.game:
-		kept = {}
 	_keep_picture()
 	_close_start()
-	play({"online": true, "pack": packs[0 if online.welcome.get("card_set") == "all" else 1], "sitting": _sitting_online(),
-		"times": kept.get("times"), "answers": kept.get("answers")}, online.update.view.turn > 0)
+	play({"online": true, "pack": packs[0 if online.welcome.get("card_set") == "all" else 1], "sitting": _sitting_online()},
+		online.update.view.turn > 0)
 
 
 ## Which character sits where, the same at everybody's table: the one that each player chose, if this look has it, and
@@ -384,7 +380,7 @@ func _keep_seat(now: bool) -> void:
 		OnlineSeat.forget(online)
 	elif online.room.get("phase") == "playing" and (now or game.state.view.turn != _saved_turn):
 		_saved_turn = game.state.view.turn
-		OnlineSeat.keep(online, {"game": (game as OnlineGame).number, "times": game.journal.times, "answers": game.answers.all})
+		OnlineSeat.keep(online, (game as OnlineGame).to_keep())
 
 
 func _close_start() -> void:
@@ -426,7 +422,8 @@ func play(wish: Dictionary, short := false) -> void:
 	if wish.has("online"):
 		# The server may count its cards in another way than the engine here.
 		_faces.definition = online.cards.definition
-		game = OnlineGame.new(online, wish.get("times"))
+		# With what the server does not know, if we come back to this game.
+		game = OnlineGame.new(online, OnlineSeat.kept())
 	else:
 		game = TableGame.new(engine, wish.setup, wish.get("times"), wish.get("seen"))
 	game.settings = _settings
