@@ -628,11 +628,11 @@ func _process(delta: float) -> void:
 		who.busy = seat == thinks
 		for i in count:
 			_hands[seat][i].goal = TableLayout.held(fan, i, count, who.lifted if i == who.lifted_card % count else 0.0)
-	# One's own character would sit in front of the camera.
+	# One's own character would sit in front of the camera, or cover a corner of the view from the next chair.
 	var own := people[game.seat]
 	var there := camera.global_position - own.global_position
 	var from_above := camera.global_basis.z.y > 0.9
-	own.visible = filming or not from_above and Vector2(there.x, there.z).length() > 1.0 and camera.global_position.z < own.global_position.z - 0.2
+	own.visible = filming or not from_above and Vector2(there.x, there.z).length() > 1.3 and camera.global_position.z < own.global_position.z - 0.2
 	_face_words(camera, delta)
 	hud.place_plates(camera, people, game.seat)
 	hud.fade_showcase(_may_answer(), delta)
