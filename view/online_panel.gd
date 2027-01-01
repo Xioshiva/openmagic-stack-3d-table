@@ -36,6 +36,7 @@ func _ready() -> void:
 	client.said.connect(func(_seat: int, _who: String, _text: String) -> void: _fill())
 	client.ended.connect(func(_why: String, message: String) -> void: _complain(message))
 	start.changed.connect(_send_figure)
+	start.changed.connect(_send_format)
 	_fill()
 
 
@@ -47,6 +48,8 @@ func _complain(text: String) -> void:
 func _fill() -> void:
 	for old in _shows.get_children():
 		old.queue_free()
+	var seated := client.status == OnlineClient.Status.SEATED and not client.room.is_empty()
+	start.play_in(_format_of_room() if seated else "", not seated or client.room.host == client.seat)
 	_write.visible = client.status == OnlineClient.Status.SEATED
 	match client.status:
 		OnlineClient.Status.SEATED:
@@ -137,6 +140,8 @@ func _show_room() -> void:
 	var bots := OnlineMessage.list(client.welcome, "bots")
 	var me: Dictionary = room.seats[client.seat]
 	_add_line([Style.label("Room %s" % room.room, 24, Style.GOLD, true), Style.button("Copy the code", func() -> void: DisplayServer.clipboard_set(room.room))])
+	var format := start.format_called(_format_of_room())
+	_add_line([Style.label("Format: %s" % format.get("name", _format_of_room().left(40)))])
 	for i: int in room.seats.size():
 		var one: Dictionary = room.seats[i]
 		var parts: Array = [Style.label(_words_for(one, i), 17, Style.CREAM if one.get("connected", true) else Color(Style.CREAM, 0.5))]
@@ -177,3 +182,17 @@ func _be_ready(now: bool) -> void:
 func _send_figure() -> void:
 	if client.status == OnlineClient.Status.SEATED and client.room and client.room.seats[client.seat].figure != start.figure():
 		client.tell({"type": "figure", "figure": start.figure()})
+
+
+func _format_of_room() -> String:
+	return client.room.get("options", {}).get("format", "")
+
+
+## The host chose another format at the left.
+func _send_format() -> void:
+	if client.status == OnlineClient.Status.SEATED and client.room and client.room.host == client.seat and start.wish.format != _format_of_room():
+		if _busy:
+			# The server is still answering something else, so the format stays.
+			_fill.call_deferred()
+			return
+		_ask({"type": "options", "options": {"format": start.wish.format}})
