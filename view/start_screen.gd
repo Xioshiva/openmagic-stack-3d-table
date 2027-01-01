@@ -16,6 +16,9 @@ signal changed
 const GAME_MENU := preload("res://view/game_menu.tscn")
 const OWN := "My own list"
 const SURPRISE := "Something different each time"
+const SAME := "The same as yours"
+## Before the names of the player's saved decks, so that they are never mistaken for ready ones.
+const SAVED := "Saved: "
 const DECK_PICTURE := Vector2(92, 128)
 ## What the engine's bots are called here.
 const BOTS := {"rules": "play well", "random": "play anything they can"}
@@ -31,7 +34,7 @@ var portraits: Array[Texture2D] = []
 var faces_of: Callable
 var options := {}
 ## What was chosen the last time. Changes while the player chooses.
-var wish := {"who": 0, "name": "", "opponents": 1, "pack": 0, "deck": "", "theirs": SURPRISE, "format": "sixty_card", "watch": false, "bot": "", "list": "", "their_list": "", "leader": "", "more": false}
+var wish := {"who": 0, "name": "", "opponents": 1, "pack": 0, "deck": "", "bot_decks": [], "format": "sixty_card", "watch": false, "bot": "", "list": "", "deck_name": "", "changing": "", "leader": "", "more": false}
 
 var _packs := CardPack3D.all()
 var _book: CardBook
@@ -40,8 +43,13 @@ var _saved: Array[Dictionary] = []
 ## What the lists of choices hold now.
 var _decks: Array = []
 var _formats: Array = []
-## The ready decks for the format, by name.
+## The decks that can be played in the format, by name.
 var _lists := {}
+## The names of those that came with the table.
+var _ready_made: Array = []
+var _shelf: Array[Dictionary] = []
+## For each opponent, what they are called and the choice of their deck.
+var _bot_rows: Array[Array] = []
 ## Full names of cards by their first halves, for the cards that the engine has now.
 var _names := {}
 ## The host of a room chooses the format for everybody in it.
@@ -56,6 +64,7 @@ var _format_is_fixed := false
 
 func _ready() -> void:
 	_saved = Saves.list()
+	_shelf = SavedDecks.all()
 	var who := look.characters()
 	for i in who.size():
 		var b := _one_of(who[i].name, "who", i)
@@ -85,12 +94,32 @@ func _ready() -> void:
 	(%GoOn as Button).pressed.connect(func() -> void: resumed.emit(_last()))
 	(%YourName as LineEdit).text_changed.connect(func(text: String) -> void: wish.name = text)
 	(%Pack as OptionButton).item_selected.connect(func(i: int) -> void: _change("pack", i))
-	(%YourDeck as OptionButton).item_selected.connect(func(i: int) -> void: _change("deck", (_decks + [OWN])[i]))
-	(%Theirs as OptionButton).item_selected.connect(func(i: int) -> void: _change("theirs", ([SURPRISE] + _decks + [OWN])[i]))
+	(%YourDeck as OptionButton).item_selected.connect(func(i: int) -> void: _choose_deck((%YourDeck as OptionButton).get_item_metadata(i)))
+	for i in range(TableShape.MOST - 1):
+		var row := HBoxContainer.new()
+		var who_plays := Style.label("", 15)
+		who_plays.custom_minimum_size.x = 110
+		who_plays.clip_text = true
+		who_plays.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var plays := deck_choice(i)
+		row.add_child(who_plays)
+		row.add_child(plays)
+		%Theirs.add_child(row)
+		_bot_rows.append([who_plays, plays])
+	(%DeckName as LineEdit).text_changed.connect(func(text: String) -> void:
+		wish.deck_name = text
+		_name_keep())
+	(%DeckName as LineEdit).text_submitted.connect(func(_text: String) -> void: _keep())
+	(%Keep as Button).pressed.connect(_keep)
+	(%Keep as Button).mouse_exited.connect(_name_keep)
+	(%Keep as Button).focus_exited.connect(_name_keep)
+	(%ChangeDeck as Button).pressed.connect(_change_saved)
+	(%ChangeDeck as Button).mouse_exited.connect(_name_change)
+	(%ChangeDeck as Button).focus_exited.connect(_name_change)
+	Style.ask_again(%DeleteDeck, "Sure?", _delete_saved)
 	(%OwnList as TextEdit).text_changed.connect(func() -> void:
 		wish.list = (%OwnList as TextEdit).text
 		_show_deck())
-	(%TheirList as TextEdit).text_changed.connect(func() -> void: wish.their_list = (%TheirList as TextEdit).text)
 	(%Leader as OptionButton).item_selected.connect(func(i: int) -> void:
 		wish.leader = (%Leader as OptionButton).get_item_text(i)
 		_show_deck())
@@ -140,19 +169,32 @@ func _fill() -> void:
 	wish.pack = clampi(wish.pack, 0, _packs.size() - 1)
 	var pack := _packs[wish.pack]
 	(%Pack as OptionButton).select(wish.pack)
-	_lists = pack.decks_for(format)
+	_lists = pack.decks_for(format).duplicate()
+	_ready_made = _lists.keys()
+	for one in _shelf:
+		if _fits(one) or _format_is_fixed:
+			_lists[SAVED + one.name] = one.list
 	_decks = _lists.keys()
 	if not wish.deck in _decks + [OWN]:
 		wish.deck = (_decks + [OWN])[0]
-	if not wish.theirs in _decks + [SURPRISE, OWN]:
-		wish.theirs = SURPRISE
-	_offer(%YourDeck, _decks + [OWN], wish.deck)
-	_offer(%Theirs, [SURPRISE] + _decks + [OWN], wish.theirs)
+	_offer_decks(%YourDeck, [], wish.deck)
+	var sitting := sitting_now()
+	var names := [player_name()]
+	for i in _bot_rows.size():
+		(_bot_rows[i][0] as Label).get_parent().visible = i < wish.opponents
+		if i < wish.opponents:
+			names.append(not_taken(look.about(sitting[i + 1]).name, names))
+			(_bot_rows[i][0] as Label).text = names[-1]
+			_offer_decks(_bot_rows[i][1], [SURPRISE, SAME], _deck_of_bot(i))
 	%OwnList.visible = wish.deck == OWN
-	%TheirList.visible = wish.theirs == OWN
-	for one: Array in [[%OwnList, wish.list], [%TheirList, wish.their_list]]:
-		if (one[0] as TextEdit).text != one[1]:
-			(one[0] as TextEdit).text = one[1]
+	if (%OwnList as TextEdit).text != wish.list:
+		(%OwnList as TextEdit).text = wish.list
+	%KeepRow.visible = wish.deck == OWN
+	if (%DeckName as LineEdit).text != wish.deck_name:
+		(%DeckName as LineEdit).text = wish.deck_name
+	_name_keep()
+	%SavedRow.visible = String(wish.deck).begins_with(SAVED)
+	_name_change()
 	%LeaderRow.visible = wish.deck == OWN and format.commander
 
 	if not wish.bot in _bots:
@@ -188,6 +230,9 @@ func _take_format(format: Dictionary) -> void:
 ## In a room, its format counts, and only the host can change it. Without a format, the player's own choice counts.
 func play_in(format: String, may_change: bool) -> void:
 	var known := format_called(format)
+	# In a room, each free seat has the choice for its bot.
+	%TheirsTitle.visible = format.is_empty()
+	%Theirs.visible = format.is_empty()
 	if _format_is_fixed == not may_change and (known.is_empty() or format == wish.format):
 		return
 	_format_is_fixed = not may_change
@@ -233,6 +278,144 @@ func _offer(list: OptionButton, names: Array, chosen: Variant = null) -> void:
 		list.add_item(text)
 	if chosen != null:
 		list.select(names.find(chosen))
+
+
+# ---- The choice of decks ----
+
+## Offers these, then the ready decks and the saved ones. For the player also those of other formats, and a list of their own.
+func _offer_decks(where: OptionButton, first: Array, chosen: String) -> void:
+	where.clear()
+	# Long names are cut there. They must not make the whole panel wider.
+	where.fit_to_longest_item = false
+	var add := func(text: String, key: String) -> void:
+		where.add_item(text)
+		where.set_item_metadata(where.item_count - 1, key)
+		if key == chosen:
+			where.select(where.item_count - 1)
+	for key: String in first + _ready_made:
+		add.call(key, key)
+	var saved := _decks.slice(_ready_made.size())
+	var others := _shelf.filter(func(one: Dictionary) -> bool: return not SAVED + one.name in saved) if first.is_empty() else []
+	if saved or others:
+		where.add_separator("Your saved decks")
+	for key: String in saved:
+		add.call(key.trim_prefix(SAVED), key)
+	for one: Dictionary in others:
+		add.call("%s (%s)" % [one.name, format_called(one.format, {"name": one.pack}).name], SAVED + one.name)
+	if first.is_empty():
+		where.add_separator()
+		add.call(OWN, OWN)
+
+
+## The choice of a deck for one of the opponents, counted from 0. They play bots, so a list of their own has to be saved first.
+func deck_choice(opponent: int) -> OptionButton:
+	var out := OptionButton.new()
+	out.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	out.clip_text = true
+	out.item_selected.connect(func(i: int) -> void:
+		while wish.bot_decks.size() <= opponent:
+			wish.bot_decks.append(SURPRISE)
+		wish.bot_decks[opponent] = out.get_item_metadata(i)
+		_fill()
+		changed.emit())
+	_offer_decks(out, [SURPRISE, SAME], _deck_of_bot(opponent))
+	return out
+
+
+func _deck_of_bot(opponent: int) -> String:
+	var chosen: String = wish.bot_decks[opponent] if opponent < wish.bot_decks.size() else SURPRISE
+	return chosen if chosen in _decks + [SAME] else SURPRISE
+
+
+## Whether this saved deck belongs to the format and the cards that are chosen. Without a format, a deck fits everywhere.
+func _fits(one: Dictionary) -> bool:
+	var format_fits: bool = one.format == wish.format or wish.format == "open" or format_called(one.format).is_empty()
+	return format_fits and (one.pack == _packs[wish.pack].name or _pack_called(one.pack) < 0)
+
+
+func _pack_called(name: String) -> int:
+	return _packs.find_custom(func(p: CardPack3D) -> bool: return p.name == name)
+
+
+## A saved deck of another format brings its format along.
+func _choose_deck(key: String) -> void:
+	wish.deck = key
+	if key == OWN:
+		wish.changing = ""
+		wish.deck_name = ""
+	for one in _shelf:
+		if SAVED + one.name == key and not _fits(one) and not _format_is_fixed:
+			var pack := _pack_called(one.pack)
+			wish.pack = pack if pack >= 0 else wish.pack
+			_take_format(format_called(one.format, _format()))
+	_fill()
+	changed.emit()
+
+
+# ---- Saved decks ----
+
+const REPLACE := "Replace the old one?"
+const DROP := "Your unsaved list goes. Sure?"
+
+
+func _name_keep() -> void:
+	(%Keep as Button).text = "Save changes" if wish.changing else "Save deck"
+	(%DeckName as LineEdit).placeholder_text = "Name (%s)" % _free_deck_name()
+
+
+func _name_change() -> void:
+	(%ChangeDeck as Button).text = "Change or rename"
+
+
+## What a deck is called if the player does not say so.
+func _free_deck_name() -> String:
+	if wish.changing:
+		return wish.changing
+	var leader: String = (%Leader as OptionButton).text if %LeaderRow.visible and not (%Leader as OptionButton).disabled else ""
+	return SavedDecks.free_name(leader.left(SavedDecks.LONGEST_NAME - 4) if leader else "My deck", _shelf.map(func(one: Dictionary) -> String: return one.name))
+
+
+func _keep() -> void:
+	_problem.hide()
+	if not String(wish.list).strip_edges():
+		show_problem("There are no cards in your list yet.")
+		return
+	var problems := PackedStringArray()
+	_read(wish.list, "Your deck", problems)
+	if problems:
+		show_problem("\n".join(problems))
+		return
+	var named: String = wish.deck_name.strip_edges() if wish.deck_name.strip_edges() else _free_deck_name()
+	var taken: bool = named.nocasecmp_to(wish.changing) != 0 and not SavedDecks.find(named).is_empty()
+	if taken and (%Keep as Button).text != REPLACE:
+		(%Keep as Button).text = REPLACE
+		return
+	if not SavedDecks.write(named, wish.format, _packs[wish.pack].name, own_deck(), wish.changing):
+		show_problem("The deck could not be saved. Is there room on the disk?")
+		return
+	# Bots keep a deck that has another name now.
+	for i: int in wish.bot_decks.size():
+		if wish.changing and wish.bot_decks[i] == SAVED + wish.changing:
+			wish.bot_decks[i] = SAVED + named
+	_shelf = SavedDecks.all()
+	wish.merge({"list": "", "leader": "", "changing": "", "deck_name": ""}, true)
+	_change("deck", SAVED + named)
+
+
+func _change_saved() -> void:
+	var own := String(wish.list).strip_edges()
+	if own and not _shelf.any(func(one: Dictionary) -> bool: return one.list == own) and (%ChangeDeck as Button).text != DROP:
+		(%ChangeDeck as Button).text = DROP
+		return
+	var named := String(wish.deck).trim_prefix(SAVED)
+	wish.merge({"list": _lists[wish.deck], "leader": "", "changing": named, "deck_name": named}, true)
+	_change("deck", OWN)
+
+
+func _delete_saved() -> void:
+	SavedDecks.remove(String(wish.deck).trim_prefix(SAVED))
+	_shelf = SavedDecks.all()
+	_change("deck", "")
 
 
 # ---- What is in a deck ----
@@ -372,12 +555,23 @@ func own_deck() -> String:
 	return _with_leader(wish.list, wish.leader) if wish.deck == OWN else _lists[wish.deck]
 
 
-func deck_of_others() -> String:
-	if wish.theirs == OWN:
-		return _with_leader(wish.their_list, "") if wish.their_list.strip_edges() else _with_leader(wish.list, wish.leader)
-	if _decks.is_empty():
-		return own_deck()
-	return _lists[_decks.pick_random() if wish.theirs == SURPRISE else wish.theirs]
+## What the others get to know about it.
+func deck_name() -> String:
+	return String(wish.deck).trim_prefix(SAVED)
+
+
+## The list for one of the opponents, counted from 0. `pile` are the ready decks for those who play something different each time.
+func deck_of(opponent: int, pile := _mixed()) -> String:
+	var chosen := _deck_of_bot(opponent)
+	if chosen == SURPRISE and pile:
+		return _lists[pile[opponent % pile.size()]]
+	return own_deck() if chosen in [SURPRISE, SAME] else String(_lists[chosen])
+
+
+func _mixed() -> Array:
+	var out := _ready_made.filter(func(n: String) -> bool: return n != wish.deck)
+	out.shuffle()
+	return out
 
 
 func _change(key: String, value: Variant) -> void:
@@ -408,12 +602,10 @@ func _begin() -> void:
 	if wish.watch:
 		me.bot = wish.bot
 	var seats: Array = [me]
-	var pile := _decks.filter(func(n: String) -> bool: return n != wish.deck)
-	pile.shuffle()
+	var pile := _mixed()
 	for i: int in wish.opponents:
 		var named := not_taken(look.about(sitting[i + 1]).name, seats.map(func(one: Dictionary) -> String: return one.name))
-		var list: String = _lists[pile[i % pile.size()]] if wish.theirs == SURPRISE and pile else deck_of_others()
-		seats.append({"name": named, "deck": _deck(list, "%s's deck" % named, problems), "bot": wish.bot})
+		seats.append({"name": named, "deck": _deck(deck_of(i, pile), "%s's deck" % named, problems), "bot": wish.bot})
 	if problems:
 		show_problem("\n".join(problems))
 		return

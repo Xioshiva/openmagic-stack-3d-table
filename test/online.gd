@@ -115,7 +115,7 @@ func _check_places(what: Control) -> void:
 
 func _sit_down() -> bool:
 	var start: StartScreen = _main.start
-	start.wish.merge({"name": "Ann [b]", "who": 1, "format": "open", "pack": 0, "deck": StartScreen.OWN, "list": DECK, "theirs": StartScreen.SURPRISE, "server": "ws://127.0.0.1:%d" % PORT}, true)
+	start.wish.merge({"name": "Ann [b]", "who": 1, "format": "open", "pack": 0, "deck": StartScreen.OWN, "list": DECK, "bot_decks": [], "server": "ws://127.0.0.1:%d" % PORT}, true)
 	start._fill()
 	_press("With others")
 	await create_timer(0.5).timeout

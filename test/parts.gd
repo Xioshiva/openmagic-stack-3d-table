@@ -66,6 +66,7 @@ func _run() -> void:
 	await _test_opening()
 	await _test_picking()
 	await _test_pictures()
+	await _test_saved_decks()
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
 
@@ -1617,13 +1618,6 @@ func _test_formats() -> void:
 	start.wish.leader = "Krenko, Mob Boss"
 	var turned := start._read(start.own_deck(), "", PackedStringArray())
 	_check(turned.commanders == ["Krenko, Mob Boss"] and turned.main == [["Forest", 98], ["Ezuri, Renegade Leader", 1]], "the old commander goes into the deck: %s" % turned)
-	# The bots can have a list of their own.
-	start.wish.theirs = StartScreen.OWN
-	_check(start.deck_of_others() == start.own_deck(), "without a list, the bots play the player's")
-	start.wish.their_list = "1 Krenko, Mob Boss\n99 Mountain"
-	_check(start.deck_of_others() == "Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain", "the bots have their own list")
-	start._fill()
-	_check(start.get_node("%OwnList").visible and start.get_node("%TheirList").visible and start.get_node("%TheirList").text == start.wish.their_list, "both lists can be changed")
 	start.wish.list = "60 Forest"
 	start._fill()
 	_check(leader.disabled and start.own_deck() == "60 Forest", "nobody can lead forests")
@@ -1633,6 +1627,102 @@ func _test_formats() -> void:
 	start.play_in("", true)
 	_check(not rules.disabled, "the player decides again")
 	start.free()
+
+
+## The player's own decks stay on the disk, and everybody at the table can have another one.
+func _test_saved_decks() -> void:
+	var usual := SavedDecks.folder
+	SavedDecks.folder = "user://test-decks"
+	for file in DirAccess.get_files_at(SavedDecks.folder) if DirAccess.dir_exists_absolute(SavedDecks.folder) else PackedStringArray():
+		DirAccess.remove_absolute(SavedDecks.folder.path_join(file))
+	_check(SavedDecks.all().is_empty(), "begins without decks")
+	_check(SavedDecks.write("What/is: this?", "sixty_card", "", "60 Forest") and SavedDecks.write("What?is: this/", "sixty_card", "", "60 Island"), "names can have any sign in them")
+	_check(SavedDecks.all().map(func(one: Dictionary) -> String: return one.name + one.list) == ["What?is: this/60 Island", "What/is: this?60 Forest"], "both are there: %s" % [SavedDecks.all()])
+	_check(SavedDecks.write("what/IS: this?", "open", "", "9 Forest") and SavedDecks.all().size() == 2 and SavedDecks.find("What/is: this?").list == "9 Forest", "the same name takes its place")
+	_check(SavedDecks.write("con", "", "", "1 Forest", "What?is: this/") and SavedDecks.all().map(func(one: Dictionary) -> String: return one.name) == ["con", "what/IS: this?"], "gets another name")
+	var file := FileAccess.open(SavedDecks.folder.path_join("From a friend.txt"), FileAccess.WRITE)
+	file.store_string("4 Shock\r\n56 Mountain\r\n")
+	file.close()
+	_check(SavedDecks.find("From a friend").list == "4 Shock\n56 Mountain" and SavedDecks.find("From a friend").format == "", "reads a list that somebody put there")
+	for name: String in ["con", "what/IS: this?"]:
+		SavedDecks.remove(name)
+
+	var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
+	start.engine = ClassDB.instantiate("RulesEngine")
+	start.look = Look.new()
+	start.looks = [start.look]
+	start.options = OPTIONS.duplicate()
+	start.faces_of = func(pack: CardPack3D) -> CardFaces:
+		pack.load_into(start.engine)
+		return null
+	start.wish.merge({"opponents": 3, "list": "1 Krenko, Mob Boss\n99 Mountain", "deck": StartScreen.OWN, "format": "commander"}, true)
+	root.add_child(start)
+	await process_frame
+	var offered := func(list: OptionButton) -> Array: return range(list.item_count).filter(func(i: int) -> bool: return not list.is_item_separator(i)).map(list.get_item_text)
+	var choose := func(list: OptionButton, text: String) -> void:
+		list.select(range(list.item_count).map(list.get_item_text).find(text))
+		list.item_selected.emit(list.selected)
+	var mine: OptionButton = start.get_node("%YourDeck")
+	var keep: Button = start.get_node("%Keep")
+	_check("From a friend" in offered.call(mine) and mine.get_item_metadata(mine.selected) == StartScreen.OWN and start.get_node("%KeepRow").visible and not start.get_node("%SavedRow").visible, "a deck without a format is for every format: %s" % [offered.call(mine)])
+	_check(start.get_node("%DeckName").placeholder_text == "Name (Krenko, Mob Boss)", "proposes a name: %s" % start.get_node("%DeckName").placeholder_text)
+	keep.pressed.emit()
+	_check(start.wish.deck == "Saved: Krenko, Mob Boss" and start.wish.list == "" and start.get_node("%SavedRow").visible and not start.get_node("%OwnList").visible, "saves it, and plays it")
+	_check(SavedDecks.find("krenko, mob boss").format == "commander" and start.own_deck() == "Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain" and start.deck_name() == "Krenko, Mob Boss", "with its format and its commander")
+	# A second list with the name of the first one.
+	choose.call(mine, StartScreen.OWN)
+	start.wish.merge({"list": "1 Krenko, Mob Boss\n98 Mountain\n1 Shock", "deck_name": "Krenko, mob boss"}, true)
+	start._fill()
+	keep.pressed.emit()
+	_check(keep.text == StartScreen.REPLACE and SavedDecks.find("Krenko, Mob Boss").list.ends_with("99 Mountain"), "asks before it takes the place of another one")
+	start.get_node("%DeckName").text_changed.emit("Goblins")
+	keep.pressed.emit()
+	_check(start.wish.deck == "Saved: Goblins" and start._shelf.size() == 3, "there are two now")
+	# Every opponent has a deck of their own.
+	var bots: Array = start._bot_rows.map(func(row: Array) -> OptionButton: return row[1])
+	_check(bots.size() == TableShape.MOST - 1 and bots.filter(func(b: OptionButton) -> bool: return b.is_visible_in_tree()).size() == 3, "three opponents, three choices")
+	_check(offered.call(bots[0]).slice(0, 2) == [StartScreen.SURPRISE, StartScreen.SAME] and offered.call(bots[0]).slice(-3) == ["From a friend", "Goblins", "Krenko, Mob Boss"], "saved decks are for bots, too: %s" % [offered.call(bots[0])])
+	choose.call(bots[1], "Krenko, Mob Boss")
+	choose.call(bots[2], StartScreen.SAME)
+	_check(start.deck_of(1).ends_with("99 Mountain") and start.deck_of(2).ends_with("1 Shock") and start.deck_of(0) in start._ready_made.map(func(n: String) -> String: return start._lists[n]), "everybody gets what was chosen for them")
+	var began := []
+	start.begun.connect(func(wish: Dictionary) -> void: began.append(wish.setup.seats))
+	start._begin()
+	_check(began.size() == 1 and began[0].size() == 4 and began[0][2].deck.main == [["Mountain", 99]] and began[0][3].deck.main == began[0][0].deck.main and began[0][1].deck.main.size() > 20, "the game begins with these decks: %s" % start._problem.text)
+	# Changing a deck, and giving it another name.
+	choose.call(mine, "Krenko, Mob Boss")
+	start.get_node("%ChangeDeck").pressed.emit()
+	_check(start.get_node("%OwnList").text.ends_with("99 Mountain") and start.get_node("%DeckName").text == "Krenko, Mob Boss" and keep.text == "Save changes", "a saved deck can be changed")
+	start.get_node("%DeckName").text_changed.emit("The boss")
+	keep.pressed.emit()
+	_check(start._shelf.map(func(one: Dictionary) -> String: return one.name) == ["From a friend", "Goblins", "The boss"] and start._deck_of_bot(1) == "Saved: The boss", "the bot keeps the deck under its new name")
+	# What is not saved yet does not get lost without a question.
+	choose.call(mine, StartScreen.OWN)
+	start.wish.list = "1 Forest"
+	choose.call(mine, "Goblins")
+	start.get_node("%ChangeDeck").pressed.emit()
+	_check(start.wish.deck == "Saved: Goblins" and start.get_node("%ChangeDeck").text == StartScreen.DROP, "asks before a list goes")
+	start.get_node("%ChangeDeck").pressed.emit()
+	_check(start.wish.deck == StartScreen.OWN and start.wish.changing == "Goblins", "and goes on after that")
+	# In another format, the deck still stands there with its own. Choosing it goes back to that.
+	choose.call(mine, "Goblins")
+	start._take_format(start.format_called("sixty_card"))
+	_check(start.wish.deck in start._ready_made and "Goblins (Commander)" in offered.call(mine) and not "Goblins" in offered.call(bots[0]), "a deck of another format: %s" % [offered.call(mine)])
+	choose.call(mine, "Goblins (Commander)")
+	_check(start.wish.format == "commander" and start.wish.deck == "Saved: Goblins", "brings its format along")
+	start.play_in("sixty_card", false)
+	choose.call(mine, "Goblins")
+	_check(start.wish.format == "sixty_card" and start.wish.deck == "Saved: Goblins" and not start.get_node("%Theirs").visible, "but not in somebody else's room")
+	start.play_in("", true)
+	choose.call(mine, "Goblins (Commander)")
+	start.get_node("%DeleteDeck").pressed.emit()
+	start.get_node("%DeleteDeck").pressed.emit()
+	_check(SavedDecks.find("Goblins").is_empty() and start.wish.deck in start._ready_made, "a deck can go")
+	start.free()
+	for file_name in DirAccess.get_files_at(SavedDecks.folder):
+		DirAccess.remove_absolute(SavedDecks.folder.path_join(file_name))
+	DirAccess.remove_absolute(SavedDecks.folder)
+	SavedDecks.folder = usual
 
 
 # ---- Who sits at the table, and what they do there ----

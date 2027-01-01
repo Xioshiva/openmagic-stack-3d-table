@@ -161,6 +161,38 @@ layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 
+[node name="KeepRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
+visible = false
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="DeckName" type="LineEdit" parent="Root/Panel/All/Scroll/Lines/KeepRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+max_length = 40
+
+[node name="Keep" type="Button" parent="Root/Panel/All/Scroll/Lines/KeepRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Save deck"
+
+[node name="SavedRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
+visible = false
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ChangeDeck" type="Button" parent="Root/Panel/All/Scroll/Lines/SavedRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Change or rename"
+
+[node name="DeleteDeck" type="Button" parent="Root/Panel/All/Scroll/Lines/SavedRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Delete"
+
 [node name="KeyCards" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -171,28 +203,16 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Quiet"
 
-[node name="TheirsRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
+[node name="TheirsTitle" type="Label" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
-
-[node name="Words" type="Label" parent="Root/Panel/All/Scroll/Lines/TheirsRow"]
-custom_minimum_size = Vector2(110, 0)
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
+theme_type_variation = &"Heading"
 text = "Their decks"
 
-[node name="Theirs" type="OptionButton" parent="Root/Panel/All/Scroll/Lines/TheirsRow"]
+[node name="Theirs" type="VBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-clip_text = true
-
-[node name="TheirList" type="TextEdit" parent="Root/Panel/All/Scroll/Lines"]
-visible = false
-custom_minimum_size = Vector2(0, 160)
-unique_name_in_owner = true
-layout_mode = 2
-placeholder_text = "The bots' cards, one per line. If this is empty, they play your list."
+theme_override_constants/separation = 4
 
 [node name="More" type="Button" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true

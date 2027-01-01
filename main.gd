@@ -101,7 +101,7 @@ func _ready() -> void:
 ## has no other way to show that everything is in it.
 func _check_itself() -> void:
 	_settings.delay = 0.0
-	start.wish.merge({"watch": true, "opponents": 1, "format": "sixty_card", "theirs": StartScreen.SURPRISE, "deck": ""}, true)
+	start.wish.merge({"watch": true, "opponents": 1, "format": "sixty_card", "bot_decks": [], "deck": ""}, true)
 	start._fill()
 	start._begin()
 	while game and not game.is_over() and not game.problem:
