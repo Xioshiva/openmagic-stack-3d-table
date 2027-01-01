@@ -173,7 +173,11 @@ impl RulesEngine {
     /// The names of all tokens that these cards can make, and of what they can meld into.
     #[func]
     fn tokens_of(&self, names: PackedStringArray) -> PackedStringArray {
-        let mut todo: Vec<CardId> = names.as_slice().iter().filter_map(|n| self.db.find(&n.to_string())).collect();
+        let mut todo: Vec<CardId> = names
+            .as_slice()
+            .iter()
+            .filter_map(|n| self.db.find(&n.to_string()))
+            .collect();
         let mut found = BTreeMap::new();
         while let Some(id) = todo.pop() {
             let Ok(card) = self.db.read(id) else {
@@ -182,13 +186,17 @@ impl RulesEngine {
             let mut texts = vec![];
             collect_tokens(&serde_json::to_value(&**card).expect("plain data"), false, &mut texts);
             for text in texts {
-                if let Some(id) = self.db.find(&text).filter(|id| self.db.is_token(*id) && !found.contains_key(id)) {
+                if let Some(id) = self
+                    .db
+                    .find(&text)
+                    .filter(|id| self.db.is_token(*id) && !found.contains_key(id))
+                {
                     found.insert(id, text);
                     todo.push(id);
                 }
             }
         }
-        found.values().map(|name| GString::from(name)).collect()
+        found.values().map(GString::from).collect()
     }
 
     /// The deck as a text list.
