@@ -536,6 +536,8 @@ func play_again() -> void:
 	_put_away()
 	_played.setup.seed = randi()
 	_played.erase("times")
+	# Answers to triggers are for one game. A game from the disk brought its own.
+	_played.erase("answers")
 	if engine.start(_played.setup):
 		play(_played, true)
 	else:
