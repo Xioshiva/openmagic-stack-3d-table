@@ -38,14 +38,14 @@ class Scrying extends RefCounted:
 	## Something else is asked between the two questions.
 	var interrupts := false
 
-	func begin(kind: String, ids: Array[int]) -> void:
+	func begin(kind: Variant, ids: Array[int]) -> void:
 		left = ids.duplicate()
 		heard.clear()
 		_ask(kind)
 
 	func _ask(kind: Variant) -> void:
 		var choices: Array = left.map(func(id: int) -> Variant: return {"object": id})
-		if kind != "order_top":
+		if TableGame.parts(kind)[0] != "order_top":
 			choices.append("done")
 		state = {
 			"type": "update", "seen": 0, "revision": state.get("revision", 0) + 1, "events": [], "can_take_back": false, "names": ["Ann", "Bo"],
@@ -61,7 +61,7 @@ class Scrying extends RefCounted:
 			return state
 		if request.revision != state.revision:
 			return {"type": "error", "message": "too late"}
-		var kind: String = state.decision.kind
+		var kind := TableGame.kind_of(state.decision)
 		var choice: Variant = state.decision.options[request.option].choice
 		if choice is Dictionary and kind != "something":
 			left.erase(choice.object)
@@ -73,18 +73,18 @@ class Scrying extends RefCounted:
 				if interrupts:
 					_ask("something")
 				elif left.size() > 1:
-					_ask("order_top")
+					_ask({"order_top": {"bottom": false}})
 				else:
 					_end()
 			else:
-				_ask(kind)
+				_ask(state.decision.kind)
 		elif kind == "something":
-			_ask("order_top")
+			_ask({"order_top": {"bottom": false}})
 		elif left.size() == 1:
 			heard.append(left.pop_back())
 			_end()
 		else:
-			_ask(kind)
+			_ask(state.decision.kind)
 		return state
 
 	func _end() -> void:
@@ -1578,7 +1578,7 @@ func _test_choices() -> void:
 
 # ---- Putting cards into order ----
 
-func _scry(kind: String, ids: Array[int]) -> TableGame:
+func _scry(kind: Variant, ids: Array[int]) -> TableGame:
 	var engine := Scrying.new()
 	engine.begin(kind, ids)
 	return TableGame.new(engine, {"seats": [{"name": "Ann"}, {"name": "Bo", "bot": "rules"}]})
@@ -1624,12 +1624,18 @@ func _test_order() -> void:
 	_check(game.order.kind == "order_top" and game.order.top == [3, 2], "the order is forgotten in between: %s" % [game.order.top])
 
 	game = _scry("order_top", [5, 6, 7])
-	_check(game.order.is_on() and not game.order.has_two_sides() and game.order.surely_on_top, "cards cannot go back in any order")
+	_check(game.order.is_on() and not game.order.has_two_sides() and not game.order.to_the_bottom and "Top of your library" in Wording.order_sides(game.order, ""), "cards cannot go back in any order")
 	game.order.turn(7)
 	game.order.put(5, true, 0)
 	_check(game.order.top == [7, 5, 6], "a click does not put a card first: %s" % [game.order.top])
 	await game.confirm_order()
 	_check(game.engine.library == [7, 5, 6], "the cards go back in another order: %s" % [game.engine.library])
+
+	game = _scry({"order_top": {"bottom": true}}, [5, 6, 7])
+	_check(game.order.is_on() and game.order.to_the_bottom and Wording.order_sides(game.order, "") == PackedStringArray(["Bottom of your library"]) and Wording.order_place(game.order, 0, 3, false, true) == "Highest", "says that they go to the bottom")
+	game.order.turn(7)
+	await game.confirm_order()
+	_check(game.engine.library == [7, 5, 6], "the last one that the engine hears of lies highest at the bottom, too: %s" % [game.engine.library])
 
 	var hand := _scry("to_bottom", [1, 2])
 	hand.engine.state.view.looking_at = []
