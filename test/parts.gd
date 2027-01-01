@@ -1593,6 +1593,8 @@ func _test_order_view() -> void:
 					cards[id] = {}
 				hud._show_order(game, cards)
 				await _look_inside(hud._order, size)
+				# It comes closer while it appears.
+				hud._order.scale = Vector2.ONE
 				_check(hud._order.get_global_rect().end.x < size.x - TableLayout.QUESTION + 1, "the cards lie over the question: %s" % hud._order.get_global_rect())
 				_check(hud.buttons().size() >= many + 1, "a player without a mouse does not find all the cards")
 				screen.free()
