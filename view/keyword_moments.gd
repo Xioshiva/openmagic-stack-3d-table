@@ -744,7 +744,7 @@ func wall(card: Card3D, wait := 0.0) -> void:
 	if way.dot(card.goal.origin) > 0:
 		way = -way
 	out.basis = Basis(Vector3.UP, atan2(way.x, way.z)).scaled(Vector3.ONE * big)
-	out.position = Vector3(card.goal.origin.x, Look.TABLE_HEIGHT, card.goal.origin.z) + way * (Card3D.HEIGHT / 2 + 0.010) * big
+	out.position = Vector3(card.goal.origin.x, Look.TABLE_HEIGHT, card.goal.origin.z) + way * (Card3D.HEIGHT / 2 + 0.011) * big
 	_play(out, 1.7, wait, 0.0, 0.01)
 	_later(out, wait + 0.15, func() -> void: effects.puff(out.position, 0.02 * big, 0.3))
 
@@ -878,7 +878,7 @@ static func _stone_wall() -> ArrayMesh:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		# As wide as a card, and lower than the edge around its picture, seen from where we sit.
-		const SIZE := Vector3(0.0122, 0.0075, 0.008)
+		const SIZE := Vector3(0.0122, 0.0075, 0.011)
 		var number := 0
 		for row in 3:
 			for i in 8 if row != 1 else 9:
