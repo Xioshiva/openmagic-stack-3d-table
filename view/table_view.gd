@@ -638,6 +638,7 @@ func _process(delta: float) -> void:
 			var at: Array = card.get_meta("stack")
 			card.goal = _layout.stack(camera, at[0], at[1], TableLayout.is_wide(card.data))
 		card.raised = 0.012 if card == hovered and card.lies() and not card.has_meta("pile") else 0.0
+		card.pointed_at = card == hovered
 	var state: Dictionary = game.state.view
 	var thinks: int = state.waiting_for if state.waiting_for != null else state.active
 	for seat in _hands.size():

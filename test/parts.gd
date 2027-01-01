@@ -2630,6 +2630,17 @@ func _test_picking() -> void:
 	input._process(0.1)
 	_check(range(4).filter(func(seat: int) -> bool: return main.hud._plates[seat].wanted) == [2], "but the name of whoever is under the mouse is")
 	input.at = Vector2(-1, -1)
+	input._process(0.1)
+	# The table tells the card under the mouse, because it then says in words what its letters mean.
+	var one: Card3D = view.cards.values().filter(func(c: Card3D) -> bool: return c.has_meta("hand"))[0]
+	input.at = on_screen.call(one.global_position)
+	input._process(0.1)
+	view._process(0.01)
+	_check(input.hovered and input.hovered.pointed_at and view.cards.values().filter(func(c: Card3D) -> bool: return c.pointed_at).size() == 1, "the card under the mouse does not know it")
+	input.at = Vector2(-1, -1)
+	input._process(0.1)
+	view._process(0.01)
+	_check(not view.cards.values().any(func(c: Card3D) -> bool: return c.pointed_at), "a card thinks that the mouse is still on it")
 	var place: Vector3 = view.people[3].global_position
 	view.people[3].global_position = view._lives[3].global_position.lerp(main.rig.camera.global_position, 0.3) - Vector3(0, 0.7, 0)
 	for i in 3:
