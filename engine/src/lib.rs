@@ -71,10 +71,13 @@ impl RulesEngine {
         } else {
             rules_cards::build_db(&[&CardPack::new(text)])
         };
-        let db = self.note(db);
+        let Some(db) = self.note(db) else {
+            return false;
+        };
+        self.db = Arc::new(db);
         self.formats = builtin();
         self.index = None;
-        db.map(|db| self.db = Arc::new(db)).is_some()
+        true
     }
 
     /// The names of all cards and tokens. The position is the `card` number in views and events.

@@ -250,7 +250,7 @@ func _show_turn() -> void:
 		colors.append(color_of(seat))
 		_lives[seat].active = seat == game.state.view.active
 	var piles: Array[String] = ["library", "graveyard", "exile"]
-	if game.setup.get("format") == "commander" or game.state.view.players.any(func(p: Dictionary) -> bool: return _command(p) or p.get("attractions_left")):
+	if game.state.view.players.any(func(p: Dictionary) -> bool: return p.get("commanders") or _command(p) or p.get("attractions_left")):
 		piles.append("command")
 	_places.show_for(_layout, colors, piles, game.state.view.active)
 

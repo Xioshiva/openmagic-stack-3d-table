@@ -138,6 +138,7 @@ func _run() -> void:
 	await _test_told()
 	await _test_room_to_start()
 	await _test_formats()
+	await _test_card_finder()
 	_test_idle()
 	_test_few_characters()
 	_test_unseen()
@@ -2542,6 +2543,85 @@ func _test_formats() -> void:
 	start.play_in("", true)
 	_check(not rules.disabled, "the player decides again")
 	start.free()
+
+
+## Finding cards, and putting them into a deck.
+func _test_card_finder() -> void:
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var deck: Dictionary = engine.import_deck("4 Shock\n20 Mountain").deck
+	deck.commanders = []
+	DeckBuilder.add(deck, "Shock")
+	DeckBuilder.add(deck, "Krenko, Mob Boss")
+	_check(DeckBuilder.count(deck, "Shock") == 5 and DeckBuilder.size(deck) == 26, "adds cards: %s" % deck)
+	DeckBuilder.lead(deck, "Krenko, Mob Boss")
+	_check(deck.commanders == ["Krenko, Mob Boss"] and DeckBuilder.size(deck) == 26, "one of them leads the deck")
+	DeckBuilder.lead(deck, "Ezuri, Renegade Leader")
+	_check(deck.commanders == ["Ezuri, Renegade Leader"] and DeckBuilder.count(deck, "Krenko, Mob Boss") == 1 and DeckBuilder.size(deck) == 27, "another one does, and the first one stays in the deck")
+	DeckBuilder.take(deck, "Ezuri, Renegade Leader")
+	DeckBuilder.take(deck, "Krenko, Mob Boss")
+	DeckBuilder.take(deck, "Not in it")
+	_check(engine.write_deck(deck) == "5 Shock\n20 Mountain\n", "takes them out again: %s" % engine.write_deck(deck))
+
+	for room: Vector2 in [Vector2(860, 700), Vector2(1450, 700), Vector2(400, 300), Vector2(0, 0)]:
+		var plan := CardFinder.lay_out(room)
+		_check(plan.across >= 1 and plan.down >= 1 and (room.x < 300 or plan.across * (plan.size.x + CardFinder.GAP) <= room.x + CardFinder.GAP + 1 and plan.down * (plan.size.y + CardFinder.GAP) <= room.y + CardFinder.GAP + 1), "the cards have room in %s: %s" % [room, plan])
+
+	var format: Dictionary = engine.formats().filter(func(f: Dictionary) -> bool: return f.id == "commander")[0]
+	var finder: CardFinder = load("res://view/card_finder.tscn").instantiate()
+	root.add_child(finder)
+	finder.size = Vector2(1600, 900)
+	var said: Array[String] = []
+	finder.list_changed.connect(func(list: String) -> void: said.append(list))
+	finder.open(engine, null, format, "About\nName Elves\n\nDeck\n1 Forest", "Elves")
+	while not finder._ready_to_search:
+		await process_frame
+	await process_frame
+	var words: LineEdit = finder.get_node("%Words")
+	var search := func(text: String) -> Array:
+		words.text = text
+		finder._find()
+		return finder._found.cards.map(func(c: Dictionary) -> String: return c.name)
+	_check(finder._found.total > 20000 and finder._room.get_child_count() == finder._per_page and finder._per_page > 5, "all cards are there, one page of them: %s" % finder._per_page)
+	var first: Array = search.call("")
+	finder._turn(1)
+	_check(finder._skip == finder._per_page and finder._found.cards[0].name not in first and not finder.get_node("%Before").disabled, "the next page")
+	finder._turn(-1)
+	finder._turn(-1)
+	_check(finder._skip == 0 and finder._found.cards[0].name == first[0], "and back to the first one, where it stops")
+	_check(search.call("llanowar elves")[0] == "Llanowar Elves", "finds a name")
+	words.text_submitted.emit(words.text)
+	_check(DeckBuilder.count(finder.deck, "Llanowar Elves") == 1 and said[-1] == "About\nName Elves\n\n1 Forest\n1 Llanowar Elves", "Enter adds it, and the deck keeps its name: %s" % said[-1].c_escape())
+	# Somebody has to lead the deck.
+	(finder.get_node("%Leads") as CheckBox).button_pressed = true
+	_check(search.call("ezuri")[0].begins_with("Ezuri") and not "Llanowar Elves" in search.call(""), "only cards that can be a commander")
+	search.call("Ezuri, Renegade Leader")
+	finder._use("Ezuri, Renegade Leader")
+	_check(finder.deck.commanders == ["Ezuri, Renegade Leader"] and not (finder.get_node("%Leads") as CheckBox).button_pressed and finder.colors_of_leaders() == ["G"], "a click makes it the commander")
+	_check("Shock" not in search.call("shock") and finder.get_node("%Fits").visible, "then only cards in its colours are offered")
+	(finder.get_node("%Fits") as CheckBox).button_pressed = false
+	_check("Shock" in search.call("shock"), "unless the player wants the others")
+	finder._choose_color("R")
+	_check(finder.wanted().colors == ["R"] and finder.get_node("%Match").visible and "Shock" in search.call("shock"), "red cards")
+	finder._choose_color("")
+	_check(finder.wanted().colors == [] and "Shock" not in search.call("shock") and not finder.get_node("%Match").visible, "colourless cards")
+	finder._choose_color("")
+	(finder.get_node("%Mana") as OptionButton).select(CardFinder.MOST_MANA + 1)
+	_check(finder.wanted().min_mana_value == 7 and not finder.wanted().has("max_mana_value"), "for seven mana or more")
+	(finder.get_node("%Mana") as OptionButton).select(0)
+	for kind in CardFinder.TYPES.size():
+		(finder.get_node("%Type") as OptionButton).select(kind)
+		search.call("")
+		_check(finder._found.total > 200, "there are cards of every type: %s" % CardFinder.TYPES[kind])
+	(finder.get_node("%Type") as OptionButton).select(0)
+	search.call("nobody has this name")
+	_check(finder._found.total == 0 and finder.get_node("%Told").text == "Nothing was found" and finder.get_node("%After").disabled, "says so if there is nothing")
+	# In a room, the host chooses another format.
+	finder.take_format(engine.formats().filter(func(f: Dictionary) -> bool: return f.id == "open")[0])
+	_check(not finder.wanted().has("format") and not finder.wanted().has("identity") and not finder.get_node("%Leads").visible, "the format changes")
+	finder._take("Ezuri, Renegade Leader")
+	_check(finder.deck.commanders.is_empty() and engine.problem == "", "takes the commander out: %s" % engine.problem)
+	finder.free()
 
 
 ## The player's own decks stay on the disk, and everybody at the table can have another one.
