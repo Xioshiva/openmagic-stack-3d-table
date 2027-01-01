@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://view/hud.gd" id="1"]
+[ext_resource type="Script" path="res://view/view_menu.gd" id="2"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1")
@@ -315,9 +316,17 @@ mouse_filter = 2
 layout_mode = 2
 alignment = 2
 
+[node name="Views" type="VBoxContainer" parent="Root/Corner/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(178, 0)
+layout_mode = 2
+theme_override_constants/separation = 4
+script = ExtResource("2")
+
 [node name="CardsButton" type="Button" parent="Root/Corner/Row"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 0
 focus_mode = 0
 text = "Cards"
 tooltip_text = "Everything that one player has on the table, flat and large"
@@ -325,11 +334,13 @@ tooltip_text = "Everything that one player has on the table, flat and large"
 [node name="LogButton" type="Button" parent="Root/Corner/Row"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 0
 focus_mode = 0
 text = "Journal"
 
 [node name="OptionsButton" type="Button" parent="Root/Corner/Row"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 0
 focus_mode = 0
 text = "Options"

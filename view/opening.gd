@@ -120,7 +120,7 @@ func finish() -> void:
 	if not _dealt:
 		_view.deal()
 	_rig.active = true
-	_rig.go_home(_time > _home_at() + HOME)
+	_rig.go_usual(_time > _home_at() + HOME)
 	done.emit()
 	queue_free()
 
@@ -217,7 +217,7 @@ func _present(seat: int) -> void:
 
 func _film(t: float) -> void:
 	var from := {"target": Vector3(0, 0.42, 0), "turn": 0.62 - 0.2 * t, "height": 0.3 + 0.07 * t, "distance": 2.85 - 0.1 * t, "fov": 52.0}
-	var home := _rig.home()
+	var home := _rig.usual_place()
 	if _seats.is_empty() or t < _shown_at(0):
 		if _seats.is_empty():
 			from = _between(from, home, smoothstep(0, 1, (t - _home_at()) / HOME))

@@ -298,6 +298,9 @@ static func _creatures(count: int) -> String:
 
 
 static func needs_more(game: TableGame, attacker: int) -> String:
+	for a: Dictionary in game.state.view.combat:
+		if a.attacker == attacker and a.get("min_blockers", 1) > 1:
+			return "%s can only be blocked by %d or more creatures together." % [_name(game, attacker), a.min_blockers]
 	return "%s can only be blocked by more creatures together." % _name(game, attacker)
 
 

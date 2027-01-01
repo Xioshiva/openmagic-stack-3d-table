@@ -5,7 +5,7 @@ use godot::prelude::*;
 use rules_bots::Agent;
 use rules_cards::{CardPack, JsonCards};
 use rules_core::*;
-use rules_formats::{builtin, Deck, DeckRules, Format};
+use rules_formats::{builtin, CardIndex, CardSearch, Deck, DeckRules, Format};
 use rules_session::{Record, Seat, Session};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -37,6 +37,8 @@ struct RulesEngine {
     db: Arc<CardDb>,
     #[init(val = builtin())]
     formats: Vec<DeckRules>,
+    /// For finding cards, as soon as somebody does.
+    index: Option<CardIndex>,
     game: Option<Running>,
 }
 
@@ -47,6 +49,7 @@ impl RulesEngine {
     fn use_starter_cards(&mut self) {
         self.db = rules_cards::starter_db();
         self.formats = builtin();
+        self.index = None;
     }
 
     /// The real Magic cards that the engine can play: names and rules, no text or pictures. They bring the formats with
@@ -56,6 +59,7 @@ impl RulesEngine {
         self.db = rules_cards::full_db();
         let formats = rules_formats::formats(rules_cards::MAGIC_FORMATS, rules_cards::MAGIC_POOLS);
         self.formats = self.note(formats).unwrap_or_else(builtin);
+        self.index = None;
     }
 
     /// Your own cards: a JSON list as in the engine's `docs/CARD_FORMAT.md`, or a text with one card per line.
@@ -67,9 +71,13 @@ impl RulesEngine {
         } else {
             rules_cards::build_db(&[&CardPack::new(text)])
         };
-        let db = self.note(db);
+        let Some(db) = self.note(db) else {
+            return false;
+        };
+        self.db = Arc::new(db);
         self.formats = builtin();
-        db.map(|db| self.db = Arc::new(db)).is_some()
+        self.index = None;
+        true
     }
 
     /// The names of all cards and tokens. The position is the `card` number in views and events.
@@ -162,6 +170,61 @@ impl RulesEngine {
         self.note(led).unwrap_or_default()
     }
 
+    /// The names of all tokens that these cards can make, and of what they can meld into.
+    #[func]
+    fn tokens_of(&self, names: PackedStringArray) -> PackedStringArray {
+        let mut todo: Vec<CardId> = names
+            .as_slice()
+            .iter()
+            .filter_map(|n| self.db.find(&n.to_string()))
+            .collect();
+        let mut found = BTreeMap::new();
+        while let Some(id) = todo.pop() {
+            let Ok(card) = self.db.read(id) else {
+                continue;
+            };
+            let mut texts = vec![];
+            collect_tokens(&serde_json::to_value(&**card).expect("plain data"), false, &mut texts);
+            for text in texts {
+                if let Some(id) = self
+                    .db
+                    .find(&text)
+                    .filter(|id| self.db.is_token(*id) && !found.contains_key(id))
+                {
+                    found.insert(id, text);
+                    todo.push(id);
+                }
+            }
+        }
+        found.values().map(GString::from).collect()
+    }
+
+    /// The deck as a text list.
+    #[func]
+    fn write_deck(&mut self, deck: VarDictionary) -> GString {
+        let text = read::<Deck>(&deck.to_variant()).map(|deck| deck.to_string());
+        GString::from(&self.note(text).unwrap_or_default())
+    }
+
+    /// Prepares up to this many more cards for `find_cards` and returns how many are left then. All of them together
+    /// take about half a second, too long for a single picture.
+    #[func]
+    fn read_cards(&mut self, cards: u32) -> u32 {
+        self.index().read(cards as usize) as u32
+    }
+
+    /// One page of the cards that fit: `{"total", "cards": [{"name", "cost", "types", "stats", "text", "colors",
+    /// "identity", "mana_value"}]}`. What a search can say is in the engine's `docs/FORMATS.md`, "Finding cards".
+    #[func]
+    fn find_cards(&mut self, search: VarDictionary) -> VarDictionary {
+        let found = read::<CardSearch>(&search.to_variant()).and_then(|search| {
+            self.index();
+            let index = self.index.as_mut().expect("it was just made");
+            index.find(&search, &self.formats)
+        });
+        self.note(found).map(|f| dictionary(&f)).unwrap_or_default()
+    }
+
     /// Starts a game from `{"format", "seed", "seats": [{"name", "deck", "bot"}]}`.
     #[func]
     fn start(&mut self, setup: VarDictionary) -> bool {
@@ -223,6 +286,10 @@ impl RulesEngine {
         found.cloned().ok_or_else(|| format!("unknown format {id:?}"))
     }
 
+    fn index(&mut self) -> &mut CardIndex {
+        self.index.get_or_insert_with(|| CardIndex::new(self.db.clone()))
+    }
+
     fn note<T>(&mut self, result: Outcome<T>) -> Option<T> {
         self.problem = GString::from(result.as_ref().err().map_or("", |e| e.as_str()));
         result.ok()
@@ -275,6 +342,21 @@ impl Running {
 
 fn read<T: DeserializeOwned>(value: &Variant) -> Outcome<T> {
     serde_json::from_value(from_godot(value)).map_err(|e| e.to_string())
+}
+
+/// What stands where a definition names tokens: elsewhere, "Goblin" is only a kind of creature.
+fn collect_tokens(value: &Value, here: bool, into: &mut Vec<String>) {
+    match value {
+        Value::String(text) if here => into.push(text.clone()),
+        Value::Array(all) => all.iter().for_each(|v| collect_tokens(v, here, into)),
+        Value::Object(all) => {
+            for (key, v) in all {
+                let names = matches!(key.as_str(), "token" | "into" | "also" | "one_of");
+                collect_tokens(v, names && !v.is_object(), into);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn dictionary(value: &impl Serialize) -> VarDictionary {

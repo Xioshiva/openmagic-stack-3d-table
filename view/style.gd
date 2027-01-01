@@ -90,6 +90,25 @@ static func card_picture(size: Vector2) -> TextureRect:
 	return out
 
 
+## A few words on a dark ground, to write over a picture.
+static func plate(words: String, high: int) -> PanelContainer:
+	var out := PanelContainer.new()
+	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	out.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(NIGHT, 0.9)
+	back.set_corner_radius_all(6)
+	back.content_margin_left = 8
+	back.content_margin_right = 8
+	back.content_margin_top = 1
+	back.content_margin_bottom = 1
+	out.add_theme_stylebox_override("panel", back)
+	var text := label(words, high)
+	text.add_theme_font_override("font", numbers())
+	out.add_child(text)
+	return out
+
+
 ## Shows this card in `face`, also when its picture arrives later.
 static func follow(face: TextureRect, card: Dictionary, faces: CardFaces) -> void:
 	face.texture = faces.picture(card)

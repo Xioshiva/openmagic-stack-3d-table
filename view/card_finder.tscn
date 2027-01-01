@@ -1,0 +1,200 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view/card_finder.gd" id="1"]
+[ext_resource type="Shader" path="res://view/ui/night.gdshader" id="2"]
+
+[sub_resource type="ShaderMaterial" id="Night"]
+shader = ExtResource("2")
+
+[node name="CardFinder" type="Control"]
+script = ExtResource("1")
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Night" type="ColorRect" parent="."]
+material = SubResource("Night")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Sides" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 30.0
+offset_top = 20.0
+offset_right = -30.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 20
+
+[node name="Search" type="VBoxContainer" parent="Sides"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Head" type="HBoxContainer" parent="Sides/Search"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Back" type="Button" parent="Sides/Search/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(120, 44)
+text = "Back"
+
+[node name="Words" type="LineEdit" parent="Sides/Search/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "A name, a type or words on the card, such as: goblin haste"
+clear_button_enabled = true
+
+[node name="Filters" type="HFlowContainer" parent="Sides/Search"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+
+[node name="Colors" type="HBoxContainer" parent="Sides/Search/Filters"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Match" type="OptionButton" parent="Sides/Search/Filters"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Type" type="OptionButton" parent="Sides/Search/Filters"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Mana" type="OptionButton" parent="Sides/Search/Filters"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Allowed" type="CheckBox" parent="Sides/Search/Filters"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Allowed in this format"
+
+[node name="Fits" type="CheckBox" parent="Sides/Search/Filters"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+tooltip_text = "Only cards that may be in a deck with your commander"
+text = "In my commander's colours"
+
+[node name="Leads" type="CheckBox" parent="Sides/Search/Filters"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+tooltip_text = "Shows the cards that can lead a deck. The one that you click becomes your commander"
+text = "Choose my commander"
+
+[node name="Room" type="Control" parent="Sides/Search"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+clip_contents = true
+
+[node name="Pages" type="HBoxContainer" parent="Sides/Search"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Before" type="Button" parent="Sides/Search/Pages"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Previous"
+
+[node name="Told" type="Label" parent="Sides/Search/Pages"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(240, 0)
+horizontal_alignment = 1
+
+[node name="After" type="Button" parent="Sides/Search/Pages"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Next"
+
+[node name="Card" type="VBoxContainer" parent="Sides"]
+layout_mode = 2
+custom_minimum_size = Vector2(280, 0)
+
+[node name="Picture" type="TextureRect" parent="Sides/Card"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(280, 392)
+mouse_filter = 2
+texture_filter = 4
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Hint" type="Label" parent="Sides/Card"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Quiet"
+text = "Point at a card to read it here. A click puts it into your deck, the right mouse button takes it out again."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="WordsScroll" type="ScrollContainer" parent="Sides/Card"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Both" type="VBoxContainer" parent="Sides/Card/WordsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Reads" type="Label" parent="Sides/Card/WordsScroll/Both"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+
+[node name="Explained" type="Label" parent="Sides/Card/WordsScroll/Both"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5607843, 0.8156863, 0.7411765, 1)
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Deck" type="VBoxContainer" parent="Sides"]
+layout_mode = 2
+custom_minimum_size = Vector2(310, 0)
+
+[node name="Size" type="Label" parent="Sides/Deck"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Caption"
+
+[node name="LinesScroll" type="ScrollContainer" parent="Sides/Deck"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Lines" type="VBoxContainer" parent="Sides/Deck/LinesScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Wrong" type="Label" parent="Sides/Deck"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Quiet"
+autowrap_mode = 3

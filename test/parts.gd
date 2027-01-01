@@ -102,6 +102,7 @@ func _init() -> void:
 
 
 func _run() -> void:
+	Pictures.allowed = false
 	_test_layout()
 	_test_shapes()
 	_test_island()
@@ -137,6 +138,7 @@ func _run() -> void:
 	await _test_told()
 	await _test_room_to_start()
 	await _test_formats()
+	await _test_card_finder()
 	_test_idle()
 	_test_few_characters()
 	_test_unseen()
@@ -145,6 +147,7 @@ func _run() -> void:
 	await _test_seats()
 	await _test_opening()
 	await _test_picking()
+	await _test_views()
 	await _test_pictures()
 	await _test_saved_decks()
 	await _test_deck_import()
@@ -241,6 +244,57 @@ func _test_deck_import() -> void:
 	start.free()
 
 
+# ---- Where to look from ----
+
+## The menu for the views, and the camera that follows it.
+func _test_views() -> void:
+	var rig := _new_rig()
+	_check(rig.usual == CameraRig.ABOVE and rig.usual_place() == rig.above(), "a game does not begin with the view from above")
+	var menu := ViewMenu.new()
+	root.add_child(menu)
+	rig.view_changed.connect(menu.mark)
+	menu.offer(["Ann", "Bob", "Cleo"], 1)
+	var words := func() -> Array: return menu._list.get_children().map(func(b: Button) -> String: return b.text)
+	_check(words.call() == ["From above", "From my seat", "At Cleo", "At Ann", "Flat cards"], "the menu offers other views: %s" % [words.call()])
+	var marked := func() -> Array: return menu._rows.keys().filter(func(v: String) -> bool: return menu._rows[v].theme_type_variation == &"StepNow")
+	rig.go_usual(true)
+	_check(rig.view == CameraRig.ABOVE and marked.call() == [CameraRig.ABOVE] and menu._head.text == "From above", "the view from above is not marked")
+	_check(rig.camera.global_basis.z.y > 0.99, "from above, the camera does not look down")
+	rig.usual = CameraRig.HOME
+	rig.go_usual(true)
+	_check(marked.call() == [CameraRig.HOME] and rig._at_home, "the own seat is not marked")
+	rig.go_to_seat(Transform3D(Basis(), Vector3(0, 0, -1)), 2)
+	_check(marked.call() == ["2"] and menu._head.text == "At Cleo", "the seat of somebody else is not marked")
+	rig._move(Vector2(0.1, 0))
+	_check(marked.call().is_empty() and menu._head.text == ViewMenu.OWN, "a view is marked that the player left")
+	# Folded, only the button takes room.
+	await process_frame
+	var folded := menu.size.y
+	_check(not menu._fold.visible and folded < 50, "the folded menu is %d high" % folded)
+	menu._head.pressed.emit()
+	await create_timer(ViewMenu.FOLDS * 2).timeout
+	_check(menu.is_open and menu.get_combined_minimum_size().y > folded + 5 * 28, "it does not fold open")
+	var asked := []
+	menu.wanted.connect(func(view: String) -> void: asked.append(view))
+	for b: Button in menu._list.get_children():
+		b.pressed.emit()
+	_check(asked == [CameraRig.ABOVE, CameraRig.HOME, "2", "0", ViewMenu.FLAT] and menu.is_open, "the buttons ask for other views: %s" % [asked])
+	menu._head.pressed.emit()
+	await create_timer(ViewMenu.FOLDS * 2).timeout
+	_check(not menu.is_open and is_equal_approx(menu.get_combined_minimum_size().y, folded), "it does not fold shut")
+	menu.free()
+	rig.free()
+
+
+static func _new_rig() -> CameraRig:
+	var rig := CameraRig.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	rig.add_child(camera)
+	(Engine.get_main_loop() as SceneTree).root.add_child(rig)
+	return rig
+
+
 # ---- What is heard ----
 
 ## Writes down what it would ask, and gets no answers.
@@ -251,9 +305,115 @@ class Unanswered extends Pictures:
 		return {}
 
 
+## Answers by itself. It knows all cards but one.
+class Answering extends Pictures:
+	var addresses: PackedStringArray = []
+	var silent := false
+	var held := false
+	func _request(address: String, body := "") -> Array:
+		addresses.append(address)
+		await get_tree().process_frame
+		while held:
+			await get_tree().process_frame
+		troubled = silent
+		if silent:
+			return [0, PackedByteArray()]
+		if address.begins_with("picture"):
+			return [200, Image.create_empty(20, 28, false, Image.FORMAT_RGB8).save_jpg_to_buffer()]
+		var data := []
+		for one: Dictionary in JSON.parse_string(body).identifiers if body else [{"name": address.uri_decode().get_slice("\"", 1)}]:
+			if one.name != "Shock":
+				data.append({"name": one.name, "image_uris": {"normal": "picture of " + one.name}})
+		return [200, JSON.stringify({"data": data}).to_utf8_buffer()]
+
+
+## Writes down which pictures the table looks for.
+class Noting extends Pictures:
+	var files := {}
+	func want(_key: String, card: Dictionary, token: bool) -> bool:
+		files[file_of(card, token)] = card.name
+		return true
+
+
 func _test_pictures() -> void:
 	var usual := Pictures.folder
 	Pictures.folder = "user://test-pictures"
+	for file in DirAccess.get_files_at(Pictures.folder) if DirAccess.dir_exists_absolute(Pictures.folder) else PackedStringArray():
+		DirAccess.remove_absolute(Pictures.folder.path_join(file))
+	# A whole deck before the game. The cards that are seen then are there.
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var book := CardBook.new(engine)
+	var deck: Dictionary = engine.parse_deck("4 Krenko, Mob Boss\n4 Shock\n4 Delver of Secrets\n48 Mountain")
+	var all := book.all_in([deck, deck])
+	_check(all.map(func(one: Array) -> Array: return [one[0].name, one[1]]) == [["Krenko, Mob Boss", false], ["Shock", false], ["Delver of Secrets", false], ["Insectile Aberration", false], ["Mountain", false], ["Goblin", true]], "the cards, their other sides and their tokens: %s" % [all.map(func(one: Array) -> String: return one[0].name)])
+	var coming := Answering.new()
+	root.add_child(coming)
+	coming.expect(all)
+	_check(coming.left() == 6, "six pictures are on their way: %d" % coming.left())
+	while coming.left():
+		await process_frame
+	_check(DirAccess.get_files_at(Pictures.folder).size() == 5, "all but one came")
+	var asked := coming.addresses.size()
+	coming.expect(all)
+	_check(coming.left() == 0 and coming.addresses.size() == asked, "nobody asks twice")
+	var shown := []
+	coming.found.connect(func(key: String, _picture: Texture2D) -> void: shown.append(key))
+	coming.broken.connect(func(key: String) -> void: shown.append("broken " + key))
+	_check(coming.want("a", all[0][0], false) and coming.want("b", all[5][0], true) and not coming.want("c", all[1][0], false), "two are there, and the third one will not come")
+	FileAccess.open(Pictures.file_of(all[4][0], false), FileAccess.WRITE).store_string("no picture")
+	coming.want("d", all[4][0], false)
+	var until := Time.get_ticks_msec() + 5000
+	while shown.size() < 3 and Time.get_ticks_msec() < until:
+		await process_frame
+	shown.sort()
+	_check(shown == ["a", "b", "broken d"] and not FileAccess.file_exists(Pictures.file_of(all[4][0], false)), "a broken one goes: %s" % [shown])
+	# Without a connection it stays with text cards, until the next game.
+	coming.silent = true
+	coming.expect(all)
+	while coming.left():
+		await process_frame
+	_check(coming.troubled and coming.want("d", all[4][0], false) == false, "nothing came")
+	coming.silent = false
+	coming.expect(all)
+	while coming.left():
+		await process_frame
+	_check(not coming.troubled and FileAccess.file_exists(Pictures.file_of(all[4][0], false)), "it tries again with the next game")
+	coming.free()
+	await _test_waiting_for_pictures()
+	for file in DirAccess.get_files_at(Pictures.folder):
+		DirAccess.remove_absolute(Pictures.folder.path_join(file))
+
+	# What the table looks for in a game was there before.
+	var noting := Noting.new()
+	var faces := CardFaces.new()
+	faces.definition = book.definition
+	faces.pictures = noting
+	faces.add_child(noting)
+	root.add_child(faces)
+	var ready: Dictionary = engine.ready_decks("commander")
+	var decks: Array = ready.values().slice(0, 2).map(func(list: String) -> Dictionary: return engine.parse_deck(list))
+	_check(engine.start({"format": "commander", "seed": 5, "seats": decks.map(func(one: Dictionary) -> Dictionary: return {"name": "A", "deck": one, "bot": "rules"})}), engine.problem)
+	for i in 250:
+		engine.run_bots(8)
+		var view: Dictionary = engine.handle(0, {"type": "look"}).view
+		for c: Dictionary in view.battlefield + view.exile + view.players[0].graveyard + view.players[1].graveyard + view.players[0].command:
+			if c.now.name:
+				faces.front(c)
+	var before := {}
+	for one: Array in book.all_in(decks):
+		before[Pictures.file_of(one[0], one[1])] = true
+	var late := noting.files.keys().filter(func(file: String) -> bool: return not before.has(file)).map(func(file: String) -> String: return noting.files[file])
+	_check(noting.files.size() > 20 and late.is_empty(), "%d pictures, and these were not expected: %s" % [noting.files.size(), late])
+	# A creature that became a copy of another card has the picture of that card, whatever its colours are.
+	faces.called = book.called
+	var copy := CardBook.as_card(book.called("Shock"), book.find("Shock"))
+	copy.now.merge({"name": "Krenko, Mob Boss", "colors": []}, true)
+	noting.files.clear()
+	faces.front(copy)
+	_check(noting.files.keys() == [Pictures.file_of(all[0][0], false)], "a copy asks for a picture of its own: %s" % noting.files)
+	faces.free()
+
 	var pictures := Unanswered.new()
 	root.add_child(pictures)
 	pictures.want("a", {"name": "Goblin", "colors": ["R"], "power": 1, "toughness": 1}, true)
@@ -268,6 +428,62 @@ func _test_pictures() -> void:
 	pictures.free()
 	DirAccess.remove_absolute(Pictures.folder)
 	Pictures.folder = usual
+
+
+## Before a game, the start screen waits for the pictures. The player can begin without them.
+func _test_waiting_for_pictures() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	main.remember = false
+	root.add_child(main)
+	while not main.start:
+		await process_frame
+	var start: StartScreen = main.start
+	var slow := Answering.new()
+	slow.held = true
+	start._faces.pictures = slow
+	start._faces.add_child(slow)
+	var began := []
+	start.begun.disconnect(main.begin)
+	start.begun.connect(func(wish: Dictionary) -> void: began.append(wish))
+	start.wish.merge({"opponents": 1, "format": "sixty_card", "deck": ""}, true)
+	start._fill()
+	start._begin()
+	for i in 5:
+		await process_frame
+	_check(began.is_empty() and start._start.text.begins_with("Getting card pictures, 0 of ") and not start._start.disabled, "it waits for pictures: %s" % start._start.text)
+	start._start.pressed.emit()
+	for i in 3:
+		await process_frame
+	_check(began.size() == 1 and start._start.text == StartScreen.PLAY, "pressing again begins without them")
+	# Whoever changes something while waiting does not want that game any more.
+	start._begin()
+	await process_frame
+	start._fill()
+	for i in 3:
+		await process_frame
+	_check(began.size() == 1 and start._start.text == StartScreen.PLAY and not start._start.disabled, "another choice ends the waiting")
+	# A first game takes over, and begins once.
+	start._begin()
+	await process_frame
+	start._begin_first()
+	for i in 3:
+		await process_frame
+	_check(began.size() == 1 and start._waits, "the first game waits instead")
+	slow.held = false
+	var until := Time.get_ticks_msec() + 20000
+	while began.size() == 1 and Time.get_ticks_msec() < until:
+		await process_frame
+	_check(began.size() == 2 and began[1].get("guide") and slow.left() == 0, "it begins with all of its pictures: %d left" % slow.left())
+	# Nobody waits without a connection.
+	slow.silent = true
+	start.wish.deck = start._ready_made[-1]
+	start._fill()
+	start._begin()
+	until = Time.get_ticks_msec() + 3000
+	while began.size() == 2 and Time.get_ticks_msec() < until:
+		await process_frame
+	_check(began.size() == 3, "without a connection the game begins at once")
+	main.free()
 
 
 func _test_sounds() -> void:
@@ -344,7 +560,10 @@ func _test_sounds() -> void:
 	slider.value = 3
 	root.add_child(slider)
 	_check(heard.is_empty(), "a slider is silent until somebody moves it")
-	await create_timer(Sounds.APART / 1000.0 + 0.02).timeout
+	# By the same clock as the sounds: a timer may end early after a slow picture.
+	var later := Time.get_ticks_msec() + Sounds.APART + 20
+	while Time.get_ticks_msec() < later:
+		await process_frame
 	slider.value = 4
 	_check(heard == ["hover"], "then it ticks: %s" % [heard])
 	slider.free()
@@ -750,24 +969,32 @@ func _test_own_places() -> void:
 		for players in range(2, TableShape.MOST + 1):
 			var layout := TableLayout.new(players, 0)
 			rig.shape = layout.shape
-			rig.go_home(true)
-			var life := layout.life(0)
-			var command := layout.pile(0, "command")
-			var left := minf(camera.unproject_position(life - camera.global_basis.x * 0.075).x, camera.unproject_position(command * Vector3(-Card3D.WIDTH / 2, 0, Card3D.HEIGHT / 2)).x)
-			var hand := camera.unproject_position(TableLayout.hand(camera, 3, 7, false) * Vector3(0, Card3D.HEIGHT / 2, 0)).y
-			_check(left > TableLayout.PLATE - 10, "with %d players at %s, the steps cover our own life or commander: %d" % [players, size, left])
-			_check(camera.unproject_position(life).y < hand, "with %d players at %s, the hand covers our own life" % [players, size])
-			# Nor does the text that says how much damage is coming, for whoever it is.
-			var words := AttackWords._new_label()
-			words.text = "24 damage\n12 of 14 blocked"
-			var large := AttackWords.size_of(words)
-			for seat in players:
-				var at := AttackWords.in_sight(camera, layout.life(seat) + Vector3(0, AttackWords.UP, 0), large)
-				var corner := camera.unproject_position(at - camera.global_basis.x * large.x / 2 + camera.global_basis.y * large.y / 2)
-				var other := camera.unproject_position(at + camera.global_basis.x * large.x / 2 - camera.global_basis.y * large.y / 2)
-				var seen := camera.get_viewport().get_visible_rect().size
-				_check(corner.x > AttackWords.LIST - 1 and corner.y > 0 and other.x < seen.x and other.y < seen.y, "with %d players at %s, the coming damage of seat %d is covered: %s to %s" % [players, size, seat, corner, other])
-			words.free()
+			for from_above: bool in [false, true]:
+				if from_above:
+					rig.go_above(true)
+				else:
+					rig.go_home(true)
+				var about := "with %d players at %s, %s" % [players, size, "from above" if from_above else "from the own seat"]
+				var life := layout.life(0)
+				var command := layout.pile(0, "command")
+				var left := minf(camera.unproject_position(life - camera.global_basis.x * 0.075).x, camera.unproject_position(command * Vector3(-Card3D.WIDTH / 2, 0, Card3D.HEIGHT / 2)).x)
+				var hand := camera.unproject_position(TableLayout.hand(camera, 3, 7, false) * Vector3(0, Card3D.HEIGHT / 2, 0)).y
+				_check(left > TableLayout.PLATE - 10, "%s, the steps cover our own life or commander: %d" % [about, left])
+				_check(camera.unproject_position(life).y < hand, "%s, the hand covers our own life" % about)
+				# Nor does the text that says how much damage is coming, for whoever it is.
+				var words := AttackWords._new_label()
+				words.text = "24 damage\n12 of 14 blocked"
+				var large := AttackWords.size_of(words)
+				for seat in players:
+					var at := AttackWords.in_sight(camera, AttackWords.beside(camera, layout.life(seat)), large)
+					var corner := camera.unproject_position(at - camera.global_basis.x * large.x / 2 + camera.global_basis.y * large.y / 2)
+					var other := camera.unproject_position(at + camera.global_basis.x * large.x / 2 - camera.global_basis.y * large.y / 2)
+					var seen := camera.get_viewport().get_visible_rect().size
+					_check(corner.x > AttackWords.LIST - 1 and corner.y > 0 and other.x < seen.x and other.y < seen.y, "%s, the coming damage of seat %d is covered: %s to %s" % [about, seat, corner, other])
+					if from_above:
+						var total := camera.unproject_position(layout.life(seat))
+						_check(corner.y > total.y + 10, "%s, the coming damage of seat %d covers their life: %d and %d" % [about, seat, corner.y, total.y])
+				words.free()
 	rig.free()
 
 
@@ -969,6 +1196,10 @@ func _test_interface() -> void:
 	root.add_child(menu)
 	menu.open(OPTIONS.duplicate(), false)
 	_test_graphics(menu.pages.graphics)
+	var opens_with: OptionButton = menu.pages.gameplay.opens_with
+	_check(opens_with.selected == 0, "the options do not say that a game begins from above")
+	opens_with.item_selected.emit(1)
+	_check(menu.pages.gameplay.values.view == CameraRig.HOME, "the options cannot make a game begin from the own seat")
 	menu.always_asks(true)
 	_check(menu.pages.gameplay.stops.disabled, "with full control there is nothing to choose about when to ask")
 	menu.always_asks(false)
@@ -981,7 +1212,7 @@ func _test_interface() -> void:
 	menu = load("res://view/game_menu.tscn").instantiate()
 	root.add_child(menu)
 	menu.open(OPTIONS.duplicate(), false, true, answers)
-	var given: OptionButton = menu.pages.gameplay.find_children("*", "OptionButton", true, false)[1]
+	var given: OptionButton = menu.pages.gameplay.find_children("*", "OptionButton", true, false)[-1]
 	_check(given.selected == 1 and given.item_count == 3, "the options do not show the answers to triggers")
 	given.item_selected.emit(0)
 	_check(answers.of("a") == "yes", "an answer cannot be changed in the options")
@@ -1645,6 +1876,26 @@ func _test_journal() -> void:
 	_check(old.lines[0].at == 0 and Journal.time_of(0) == "--:--:--" and old.lines[-1].at > 9000 and old.times[0] == [3, 0], "an older one does not know")
 	_check(Journal.time_of(1798765058).length() == 8 and " 20" in Journal.day_of(1798765058), "time in words")
 
+	# What came bit by bit within a second has the same lines when all of it is read at once.
+	var quick := Journal.new(Names.new())
+	# A new second may begin while it reads.
+	var ticks := [1000.0]
+	quick.clock = func() -> float:
+		ticks[0] += 0.4
+		return ticks[0]
+	var parts: Array = [lands + [moved.call(1, 3, 13, "hand", "stack")], tap.call(11), tap.call(12), [event.call("resolved", {"item": 13})], [moved.call(1, 13, 14, "stack", "battlefield")], [event.call("land_played", {"player": 0, "land": 12, "from": "hand"})], [moved.call(0, 2, 12, "hand", "battlefield")],
+		[moved.call(1, 18, 19, "hand", "stack"), event.call("spell_cast", {"player": 0, "spell": 19, "card": 1, "targets": []})], [event.call("resolved", {"item": 19}), moved.call(1, 19, 20, "stack", "battlefield")],
+		[moved.call(1, 20, 21, "battlefield", "hand")], [event.call("discarded", {"player": 0, "card": 21}), moved.call(1, 21, 22, "hand", "graveyard")]]
+	var so_far := 0
+	for part: Array in parts:
+		quick.read(part, so_far, view, func(_e: Dictionary) -> int: return 2)
+		so_far += part.size()
+	var at_once := Journal.new(Names.new(), quick.times.duplicate(true), quick.seen.duplicate(true))
+	at_once.read(parts.reduce(func(all: Array, part: Array) -> Array: return all + part, []), 0, view, func(_e: Dictionary) -> int: return 2)
+	var words_of := func(of: Journal) -> Array: return of.lines.slice(0, quick.lines.size()).map(func(l: Dictionary) -> String: return l.text)
+	_check("Player 1's Bear enters the battlefield" in words_of.call(quick).slice(-3) and "Player 1's Bear goes to the hand" in words_of.call(quick), "a spell that becomes a creature is told once: %s" % [words_of.call(quick)])
+	_check(words_of.call(quick) == words_of.call(at_once) and quick.times.size() == parts.size(), "read again at once: %s and %s" % [words_of.call(quick), words_of.call(at_once)])
+
 	# A hand that went back into the library: no event names its cards, so a saved game keeps what was seen.
 	var opening := [moved.call(null, null, 50, "library", "hand"), event.call("drew", {"player": 0, "card": 50}), moved.call(null, 50, 60, "hand", "library"), moved.call(null, null, 61, "library", "hand"), event.call("drew", {"player": 0, "card": 61})]
 	var turn := func(_e: Dictionary) -> int: return 1
@@ -1925,12 +2176,19 @@ func _test_choices() -> void:
 	_check("1 of 2 blocked" in Wording.question(guard) and Wording.button(guard, guard.state.decision.options[0]) == "Block with 2", "does not count blocks: " + Wording.question(guard))
 	_check(guard.state.view.combat[1].blockers.is_empty(), "the plan changes what the engine said")
 	guard.state.view.battlefield[3].now.keywords = ["menace"]
-	_check(guard._blocked_alone() == 0, "two may block a creature with menace")
+	_check(guard._blocked_by_too_few() == 0, "two may block a creature with menace")
 	guard.fight.pick(3)
 	guard.fight.put_back()
-	_check(guard._blocked_alone() == 12, "one cannot block a creature with menace")
+	_check(guard._blocked_by_too_few() == 12, "one cannot block a creature with menace")
 	guard.confirm_fight()
 	_check(guard.fight.size() == 1 and "more creatures together" in Wording.question(guard), "does not say why it cannot be blocked: " + Wording.question(guard))
+	guard.state.view.combat[1].min_blockers = 3
+	guard.state.view.battlefield[3].now.keywords = []
+	guard.fight.pick(3)
+	guard.fight.aim({"object": 12})
+	_check(guard.fight.size() == 2 and guard._blocked_by_too_few() == 12, "two cannot block what takes three")
+	guard.confirm_fight()
+	_check("by 3 or more creatures together" in Wording.question(guard), "does not say how many it takes: " + Wording.question(guard))
 	_check(Wording.target(fight, {"object": 9}) == "Siege ▼4 (Cy)", "the button for a battle does not say who protects it")
 	_check(Wording.strength(siege) == "▼4", "a battle does not show its defense")
 	_check("Cy protects it" in " ".join(Wording.about(siege, ["Ann", "Bo", "Cy"], 0)), "does not say who protects a battle")
@@ -2164,7 +2422,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "calm": true, "full": false, "microphone": false}
+const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "view": "above", "calm": true, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.
@@ -2330,6 +2588,89 @@ func _test_formats() -> void:
 	start.play_in("", true)
 	_check(not rules.disabled, "the player decides again")
 	start.free()
+
+
+## Finding cards, and putting them into a deck.
+func _test_card_finder() -> void:
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var deck: Dictionary = engine.import_deck("4 Shock\n20 Mountain").deck
+	deck.commanders = []
+	DeckBuilder.add(deck, "Shock")
+	DeckBuilder.add(deck, "Krenko, Mob Boss")
+	_check(DeckBuilder.count(deck, "Shock") == 5 and DeckBuilder.size(deck) == 26, "adds cards: %s" % deck)
+	DeckBuilder.lead(deck, "Krenko, Mob Boss")
+	_check(deck.commanders == ["Krenko, Mob Boss"] and DeckBuilder.size(deck) == 26, "one of them leads the deck")
+	DeckBuilder.lead(deck, "Ezuri, Renegade Leader")
+	_check(deck.commanders == ["Ezuri, Renegade Leader"] and DeckBuilder.count(deck, "Krenko, Mob Boss") == 1 and DeckBuilder.size(deck) == 27, "another one does, and the first one stays in the deck")
+	DeckBuilder.take(deck, "Ezuri, Renegade Leader")
+	DeckBuilder.take(deck, "Krenko, Mob Boss")
+	DeckBuilder.take(deck, "Not in it")
+	_check(engine.write_deck(deck) == "5 Shock\n20 Mountain\n", "takes them out again: %s" % engine.write_deck(deck))
+
+	for room: Vector2 in [Vector2(860, 700), Vector2(1450, 700), Vector2(400, 300), Vector2(0, 0)]:
+		var plan := CardFinder.lay_out(room)
+		_check(plan.across >= 1 and plan.down >= 1 and (room.x < 300 or plan.across * (plan.size.x + CardFinder.GAP) <= room.x + CardFinder.GAP + 1 and plan.down * (plan.size.y + CardFinder.GAP) <= room.y + CardFinder.GAP + 1), "the cards have room in %s: %s" % [room, plan])
+
+	var format: Dictionary = engine.formats().filter(func(f: Dictionary) -> bool: return f.id == "commander")[0]
+	var finder: CardFinder = load("res://view/card_finder.tscn").instantiate()
+	root.add_child(finder)
+	finder.size = Vector2(1600, 900)
+	var said: Array[String] = []
+	finder.list_changed.connect(func(list: String) -> void: said.append(list))
+	finder.open(engine, null, format, "About\nName Elves\n\nDeck\n1 Forest", "Elves")
+	while not finder._ready_to_search:
+		await process_frame
+	await process_frame
+	var words: LineEdit = finder.get_node("%Words")
+	var search := func(text: String) -> Array:
+		words.text = text
+		finder._find()
+		return finder._found.cards.map(func(c: Dictionary) -> String: return c.name)
+	_check(finder._found.total > 20000 and finder._room.get_child_count() == finder._per_page and finder._per_page > 5, "all cards are there, one page of them: %s" % finder._per_page)
+	var first: Array = search.call("")
+	finder._turn(1)
+	_check(finder._skip == finder._per_page and finder._found.cards[0].name not in first and not finder.get_node("%Before").disabled, "the next page")
+	finder._turn(-1)
+	finder._turn(-1)
+	_check(finder._skip == 0 and finder._found.cards[0].name == first[0], "and back to the first one, where it stops")
+	_check(search.call("llanowar elves")[0] == "Llanowar Elves", "finds a name")
+	words.text_submitted.emit(words.text)
+	_check(DeckBuilder.count(finder.deck, "Llanowar Elves") == 1 and said[-1] == "About\nName Elves\n\n1 Forest\n1 Llanowar Elves", "Enter adds it, and the deck keeps its name: %s" % said[-1].c_escape())
+	await process_frame
+	var found: Control = finder._room.get_child(0)
+	var plate: Control = found.get_meta("plate") if found.has_meta("plate") else null
+	_check(plate and found.get_global_rect().encloses(plate.get_global_rect()), "the number of copies stands on the card: %s on %s" % [plate.get_global_rect() if plate else Rect2(), found.get_global_rect()])
+	# Somebody has to lead the deck.
+	(finder.get_node("%Leads") as CheckBox).button_pressed = true
+	_check(search.call("ezuri")[0].begins_with("Ezuri") and not "Llanowar Elves" in search.call(""), "only cards that can be a commander")
+	search.call("Ezuri, Renegade Leader")
+	finder._use("Ezuri, Renegade Leader")
+	_check(finder.deck.commanders == ["Ezuri, Renegade Leader"] and not (finder.get_node("%Leads") as CheckBox).button_pressed and finder.colors_of_leaders() == ["G"], "a click makes it the commander")
+	_check("Shock" not in search.call("shock") and finder.get_node("%Fits").visible, "then only cards in its colours are offered")
+	(finder.get_node("%Fits") as CheckBox).button_pressed = false
+	_check("Shock" in search.call("shock"), "unless the player wants the others")
+	finder._choose_color("R")
+	_check(finder.wanted().colors == ["R"] and finder.get_node("%Match").visible and "Shock" in search.call("shock"), "red cards")
+	finder._choose_color("")
+	_check(finder.wanted().colors == [] and "Shock" not in search.call("shock") and not finder.get_node("%Match").visible, "colourless cards")
+	finder._choose_color("")
+	(finder.get_node("%Mana") as OptionButton).select(CardFinder.MOST_MANA + 1)
+	_check(finder.wanted().min_mana_value == 7 and not finder.wanted().has("max_mana_value"), "for seven mana or more")
+	(finder.get_node("%Mana") as OptionButton).select(0)
+	for kind in CardFinder.TYPES.size():
+		(finder.get_node("%Type") as OptionButton).select(kind)
+		search.call("")
+		_check(finder._found.total > 200, "there are cards of every type: %s" % CardFinder.TYPES[kind])
+	(finder.get_node("%Type") as OptionButton).select(0)
+	search.call("nobody has this name")
+	_check(finder._found.total == 0 and finder.get_node("%Told").text == "Nothing was found" and finder.get_node("%After").disabled, "says so if there is nothing")
+	# In a room, the host chooses another format.
+	finder.take_format(engine.formats().filter(func(f: Dictionary) -> bool: return f.id == "open")[0])
+	_check(not finder.wanted().has("format") and not finder.wanted().has("identity") and not finder.get_node("%Leads").visible, "the format changes")
+	finder._take("Ezuri, Renegade Leader")
+	_check(finder.deck.commanders.is_empty() and engine.problem == "", "takes the commander out: %s" % engine.problem)
+	finder.free()
 
 
 ## The player's own decks stay on the disk, and everybody at the table can have another one.

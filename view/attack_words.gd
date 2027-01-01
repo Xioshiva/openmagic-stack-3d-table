@@ -7,6 +7,8 @@ const PLANNED := Color("ffe2a0")
 const COMING := Color("ffb49c")
 ## Above the life total, so that both can be read.
 const UP := 0.2
+## From above they would lie on it, so there they stand below it on the screen, so many metres away.
+const BELOW := 0.15
 ## What the list of the steps covers at the left of the screen, and how near to another edge the words may come, in pixels.
 const LIST := 142.0
 const EDGE := 10.0
@@ -34,8 +36,13 @@ func show_for(sums: Dictionary, planned: bool, place_of: Callable) -> void:
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	for one: Array in _labels.values():
-		var at: Vector3 = one[1].call() + Vector3(0, UP, 0)
-		one[0].position = in_sight(camera, at, size_of(one[0])) if camera else at
+		var life: Vector3 = one[1].call()
+		one[0].position = in_sight(camera, beside(camera, life), size_of(one[0])) if camera else life + Vector3(0, UP, 0)
+
+
+## Where the words about this life total go.
+static func beside(camera: Camera3D, life: Vector3) -> Vector3:
+	return life + Vector3(0, UP, 0).lerp(-camera.global_basis.y * BELOW, smoothstep(0.8, 0.95, camera.global_basis.z.y))
 
 
 ## How large these words are, in metres.

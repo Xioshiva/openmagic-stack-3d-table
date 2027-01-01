@@ -14,11 +14,16 @@ signal quit_wanted
 signal changed
 
 const GAME_MENU := preload("res://view/game_menu.tscn")
+const CARD_FINDER := preload("res://view/card_finder.tscn")
 const OWN := "My own list"
 const SURPRISE := "Something different each time"
 const SAME := "The same as yours"
 ## Before the names of the player's saved decks, so that they are never mistaken for ready ones.
 const SAVED := "Saved: "
+## What stands on the button that begins the game.
+const PLAY := "Sit down and play"
+## For how long no picture may come before the game begins without the others, in milliseconds.
+const PATIENCE := 6000
 const DECK_PICTURE := Vector2(92, 128)
 ## What the engine's bots are called here.
 const BOTS := {"rules": "play well", "random": "play anything they can"}
@@ -52,10 +57,17 @@ var _shelf: Array[Dictionary] = []
 var _bot_rows: Array[Array] = []
 ## Above the field for a list of one's own.
 var _import: DeckImport
+## Finds cards for that list, while it is open.
+var _finder: CardFinder
 ## The host of a room chooses the format for everybody in it.
 var _format_is_fixed := false
 ## And its server has the cards, as a position in `_packs`. Otherwise -1.
 var _pack_of_room := -1
+## Goes up with everything that the player changes, so that a game for what was chosen before does not begin.
+var _choices := 0
+## The player waits for pictures, see `_pictures_first`. Only the last one who began to wait goes on.
+var _waits := false
+var _waiting := 0
 
 @onready var _bots := Array(engine.bots())
 @onready var _problem: Label = %Problem
@@ -137,7 +149,13 @@ func _ready() -> void:
 	_import = DeckImport.new(%OwnList, engine)
 	%OwnList.add_sibling(_import)
 	_import.get_parent().move_child(_import, %OwnList.get_index())
-	_start.pressed.connect(_begin)
+	(%Find as Button).pressed.connect(_show_finder)
+	_start.pressed.connect(func() -> void:
+		# While pictures come, the same button begins without them.
+		if _waits:
+			_waits = false
+		else:
+			_begin())
 	(%First as Button).pressed.connect(_begin_first)
 	(%SavedGames as Button).pressed.connect(_show_saved)
 	(%Online as Button).pressed.connect(show_online)
@@ -165,11 +183,7 @@ func _fill() -> void:
 
 	wish.pack = clampi(wish.pack, 0, _packs.size() - 1)
 	var pack := _packs[wish.pack]
-	# The formats and the ready decks come with the cards.
-	if faces_of:
-		faces_of.call(pack)
-	else:
-		pack.load_into(engine)
+	_use(pack)
 	_formats = engine.formats()
 	if _format().max_players <= wish.opponents:
 		wish.format = "open"
@@ -204,6 +218,7 @@ func _fill() -> void:
 	%OwnList.visible = wish.deck == OWN
 	if (%OwnList as TextEdit).text != wish.list:
 		(%OwnList as TextEdit).text = wish.list
+	%Find.visible = wish.deck == OWN
 	%KeepRow.visible = wish.deck == OWN
 	if (%DeckName as LineEdit).text != wish.deck_name:
 		(%DeckName as LineEdit).text = wish.deck_name
@@ -223,6 +238,20 @@ func _fill() -> void:
 	(%Credits as Label).text = pack.credit + ("\n" + look.credit if look.credit else "")
 	_show_deck()
 	_import.look()
+
+
+## The engine takes these cards. The formats, the ready decks and the pictures come with them.
+func _use(pack: CardPack3D) -> void:
+	# What is shown goes before the pictures that it shows.
+	for old in _shown.get_children():
+		old.queue_free()
+	if not faces_of:
+		pack.load_into(engine)
+		return
+	var faces: CardFaces = faces_of.call(pack)
+	if faces != _faces:
+		_faces = faces
+		_book = CardBook.new(engine)
 
 
 func _format() -> Dictionary:
@@ -257,6 +286,8 @@ func play_in(format: String, may_change: bool, pack := -1) -> void:
 		return
 	_format_is_fixed = not may_change
 	_take_format(known if known else _format())
+	if _finder:
+		_finder.take_format(_format())
 
 
 ## What a format asks for, such as "100 cards with the commander, one of each, 40 life, 2 to 6 players".
@@ -448,13 +479,9 @@ func _show_deck() -> void:
 	for old in _shown.get_children():
 		old.queue_free()
 	(%InDeck as Label).text = ""
-	if not faces_of:
+	_choices += 1
+	if not _faces:
 		return
-	var pack := _packs[wish.pack]
-	var faces: CardFaces = faces_of.call(pack)
-	if faces != _faces:
-		_faces = faces
-		_book = CardBook.new(engine)
 	var deck := _read(_list_of(wish.deck, wish.list))
 	if wish.deck == OWN and _format().commander:
 		var ways := _leaders(deck)
@@ -486,7 +513,7 @@ func _show_deck() -> void:
 		var face := Style.card_picture(DECK_PICTURE)
 		face.mouse_filter = Control.MOUSE_FILTER_STOP
 		face.tooltip_text = Signs.text("%s\n%s" % [one.card.now.name, one.card.text])
-		Style.follow(face, one.card, faces)
+		Style.follow(face, one.card, _faces)
 		_shown.add_child(face)
 
 
@@ -535,6 +562,29 @@ func _show_options() -> void:
 	$Root.add_child(menu)
 	menu.open(options, true, false)
 	Polish.appear(menu)
+
+
+## Over everything else, to put cards into the player's own list.
+func _show_finder() -> void:
+	_close_side()
+	_finder = CARD_FINDER.instantiate()
+	_finder.list_changed.connect(func(list: String) -> void:
+		wish.list = list
+		# The list names the commander now.
+		wish.leader = "")
+	_finder.close_wanted.connect(_close_finder)
+	$Root.add_child(_finder)
+	var said: Variant = engine.import_deck(wish.list).get("name")
+	_finder.open(engine, _faces, _format(), own_deck(), said if said else "")
+	Polish.appear(_finder)
+
+
+func _close_finder() -> void:
+	_finder.queue_free()
+	_finder = null
+	_fill()
+	changed.emit()
+	(%Find as Button).grab_focus(true)
 
 
 func _show_saved() -> void:
@@ -639,14 +689,55 @@ func _begin() -> void:
 	if problems:
 		show_problem("\n".join(problems))
 		return
+	if not await _pictures_first(seats.map(func(one: Dictionary) -> Dictionary: return one.deck)):
+		return
 	begun.emit({"setup": {"format": wish.format, "seed": randi(), "seats": seats}, "pack": pack, "sitting": sitting})
+
+
+## Waits until there are pictures of all cards in these decks, so that none has to come while playing. It goes on without
+## them if the player says so or if none come. Returns false if the player chose something else meanwhile.
+func _pictures_first(decks: Array) -> bool:
+	var pictures := _faces.pictures if _faces else null
+	if not pictures:
+		return true
+	pictures.expect(_book.all_in(decks))
+	var chosen := _choices
+	var all := pictures.left()
+	var left := all
+	var since := Time.get_ticks_msec()
+	_waits = all > 0
+	_waiting += 1
+	var me := _waiting
+	_start.disabled = false
+	while _waits and me == _waiting and pictures.left() and not pictures.troubled and Time.get_ticks_msec() - since < PATIENCE and _choices == chosen:
+		if pictures.left() != left:
+			left = pictures.left()
+			since = Time.get_ticks_msec()
+		_start.text = "Getting card pictures, %d of %d. Play now" % [all - left, all]
+		await get_tree().process_frame
+		# In the meantime, a game over the network can have begun.
+		if not is_inside_tree():
+			return false
+	if me != _waiting:
+		return false
+	_waits = false
+	_start.text = PLAY
+	_start.disabled = _choices == chosen
+	return _choices == chosen
+
+
+## Gets the pictures of the player's own deck without waiting for them.
+func expect_own_deck() -> void:
+	if _faces and _faces.pictures:
+		_faces.pictures.expect(_book.all_in([_read(own_deck())]))
 
 
 ## A game with hints against one player, whatever else is chosen here.
 func _begin_first() -> void:
 	(%First as Button).disabled = true
+	_choices += 1
 	var pack := CardPack3D.RealPack.new()
-	pack.load_into(engine)
+	_use(pack)
 	var other := 1 if wish.who == 0 and look.characters().size() > 1 else 0
 	if other == wish.who:
 		other = Look.AGAIN
@@ -654,6 +745,9 @@ func _begin_first() -> void:
 	var mine: String = wish.name.strip_edges() if wish.name.strip_edges() else look.about(wish.who).name
 	var seats: Array = [{"name": mine, "deck": engine.parse_deck(Decks.FIRST[0])},
 		{"name": not_taken(look.about(other).name, [mine]), "deck": engine.parse_deck(Decks.FIRST[1]), "bot": _bots[0]}]
+	if not await _pictures_first(seats.map(func(one: Dictionary) -> Dictionary: return one.deck)):
+		(%First as Button).disabled = false
+		return
 	begun.emit({"setup": {"format": "sixty_card", "seed": randi(), "seats": seats}, "pack": pack, "sitting": sitting, "guide": true})
 
 

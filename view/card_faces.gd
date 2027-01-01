@@ -11,11 +11,15 @@ var back: Texture2D
 var pictures: Pictures
 ## Finds the engine's definition for a card number.
 var definition: Callable
+## The same for the name of a card, or {} if there is none. It may be left out.
+var called: Callable
 
 var _materials := {}
 ## Pictures of cards that are printed sideways, turned for reading.
 var _turned := {}
 var _to_draw: Array[Dictionary] = []
+## What to draw if a picture from the cache cannot be read.
+var _drafts := {}
 var _drawing := false
 var _viewport: SubViewport
 var _drawer: CardDrawer
@@ -32,6 +36,7 @@ func _ready() -> void:
 	add_child(_viewport)
 	if pictures:
 		pictures.found.connect(func(key: String, picture: Texture2D) -> void: _paint(key, picture))
+		pictures.broken.connect(func(key: String) -> void: _draw_soon(_drafts[key]))
 
 
 ## Cards with the same key look the same.
@@ -69,17 +74,30 @@ func front(card: Dictionary) -> StandardMaterial3D:
 		var strength := Wording.printed_strength(definition.call(card.card))
 		if "creature" in card.now.types or not strength:
 			strength = Wording.strength(card)
-		_to_draw.append({"key": key, "card": card, "strength": strength})
-		if not _drawing:
-			_draw_all.call_deferred()
+		var draft := {"key": key, "card": card, "strength": strength}
+		var is_here := false
 		if pictures and card.now.name:
 			var printed: Dictionary = definition.call(card.card)
 			# A copy of another card has that card's name and picture. A word that is stuck on changes only the name.
 			var stuck: Array = card.get("stickers", [])
 			var same := plain_name(printed.get("name", ""), []) == plain_name(card.now.name, stuck)
-			var known := printed if same else {"name": card.now.name, "colors": card.now.colors}
-			pictures.want(key, known, card.get("token", false))
+			var known := printed
+			if not same:
+				known = called.call(card.now.name) if called.is_valid() else {}
+				if not known:
+					known = {"name": card.now.name, "colors": card.now.colors}
+			is_here = pictures.want(key, known, card.get("token", false))
+		if is_here:
+			_drafts[key] = draft
+		else:
+			_draw_soon(draft)
 	return _materials[key]
+
+
+func _draw_soon(draft: Dictionary) -> void:
+	_to_draw.append(draft)
+	if not _drawing:
+		_draw_all.call_deferred()
 
 
 ## Makes what lies outside of the round corners of a card invisible, for flat views. Before mipmaps!
@@ -120,6 +138,7 @@ func large_picture(card: Dictionary) -> Texture2D:
 func _paint(key: String, picture: Texture2D) -> void:
 	var material: StandardMaterial3D = _materials[key]
 	_turned.erase(key)
+	_drafts.erase(key)
 	# Half of the light is the card's own, so that it can be read in every room.
 	material.albedo_color = Color(0.5, 0.5, 0.5)
 	material.albedo_texture = picture

@@ -36,6 +36,8 @@ func _run() -> void:
 	start.wish.merge({"who": 0, "opponents": opponents, "pack": pack, "deck": "", "format": "sixty_card"}, true)
 	start._fill()
 	start._begin()
+	while start._waits:
+		await process_frame
 	if not _main.game:
 		printerr("FAILED: ", start._problem.text)
 		return quit(1)

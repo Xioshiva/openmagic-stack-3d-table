@@ -2,14 +2,14 @@ extends SceneTree
 ## Plays over a server with the whole table, without a picture. Another player takes part from a program of their own:
 ## godot --headless --path . --script res://test/online.gd -- PATH_TO_THE_SERVER
 
-const PORT := 7871
-## Everything that the table writes goes here.
-const FOLDER := "user://test-online"
 ## Cards whose triggers ask again and again.
 const DECK := "24 Plains\n12 Soul's Attendant\n12 Mentor of the Meek\n12 Soul Warden"
 
 var _checks := 0
 var _failed := false
+var _port: int
+## Everything that the table writes goes here.
+var _folder := "user://test-online"
 var _server := 0
 var _main: Node
 var _other := OnlineClient.new()
@@ -38,24 +38,34 @@ func _until(what: Callable, name: String, seconds := 20.0) -> bool:
 
 
 func _run() -> void:
+	Pictures.allowed = false
 	var args := OS.get_cmdline_user_args()
-	_server = OS.create_process(args[0], ["--listen", "127.0.0.1:%d" % PORT, "--no-data", "--requests", "5000"]) if args else -1
+	# A port and a folder of its own, so that two of these can run at once.
+	var free := TCPServer.new()
+	free.listen(0, "127.0.0.1")
+	_port = free.get_local_port()
+	free.stop()
+	_folder = "%s-%d" % [_folder, _port]
+	_server = OS.create_process(args[0], ["--listen", "127.0.0.1:%d" % _port, "--no-data", "--requests", "5000"]) if args else -1
 	if _check(_server > 0, "the path to the server is missing"):
-		_clean(FOLDER)
-		DirAccess.make_dir_recursive_absolute(FOLDER)
-		OnlineSeat.file = FOLDER.path_join("seat.json")
-		Saves.folder = FOLDER.path_join("records")
-		JournalPage.folder = FOLDER.path_join("journals")
+		DirAccess.make_dir_recursive_absolute(_folder)
+		OnlineSeat.file = _folder.path_join("seat.json")
+		Saves.folder = _folder.path_join("records")
+		JournalPage.folder = _folder.path_join("journals")
 		await _test()
 		OS.kill(_server)
-		_clean(FOLDER)
+		_clean(_folder)
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
 
 
+## Takes the folder away with everything in it.
 static func _clean(folder: String) -> void:
-	for file in _files(folder):
-		DirAccess.remove_absolute(file)
+	for file in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(file))
+	for inner in DirAccess.get_directories_at(folder):
+		_clean(folder.path_join(inner))
+	DirAccess.remove_absolute(folder)
 
 
 static func _files(folder: String) -> PackedStringArray:
@@ -71,7 +81,7 @@ func _test() -> void:
 	root.size = Vector2i(1600, 900)
 	_main = load("res://main.tscn").instantiate()
 	_main.remember = false
-	_main.settings_file = FOLDER.path_join("settings.cfg")
+	_main.settings_file = _folder.path_join("settings.cfg")
 	root.add_child(_main)
 	root.add_child(_other)
 	if not await _until(func() -> bool: return _main.start != null, "the start screen", 60):
@@ -115,7 +125,7 @@ func _check_places(what: Control) -> void:
 
 func _sit_down() -> bool:
 	var start: StartScreen = _main.start
-	start.wish.merge({"name": "Ann [b]", "who": 1, "format": "open", "pack": 0, "deck": StartScreen.OWN, "list": DECK, "bot_decks": [], "server": "ws://127.0.0.1:%d" % PORT}, true)
+	start.wish.merge({"name": "Ann [b]", "who": 1, "format": "open", "pack": 0, "deck": StartScreen.OWN, "list": DECK, "bot_decks": [], "server": "ws://127.0.0.1:%d" % _port}, true)
 	start._fill()
 	_press("With others")
 	await create_timer(0.5).timeout
@@ -155,11 +165,11 @@ func _sit_down() -> bool:
 		await _until(func() -> bool: return _main.online.room.options.format == id, "the format " + id)
 		await process_frame
 		_check(_main.start.wish.format == id and not rules.disabled and _main.start._side.visible, "the host's start screen shows the format " + id)
-	await _main.online.ask({"type": "options", "options": {"format": "commander"}})
-	await process_frame
-	_check(_main.start.wish.format == "commander" and _main.start.own_deck() == DECK, "the start screen follows the room")
-	await _main.online.ask({"type": "options", "options": {"format": "open"}})
-	await process_frame
+	# The news of the room may come a little after the answer.
+	for id: String in ["commander", "open"]:
+		await _main.online.ask({"type": "options", "options": {"format": id}})
+		await _until(func() -> bool: return _main.start.wish.format == id, "the start screen follows the room to " + id)
+		_check(_main.start.own_deck() == DECK, "and the deck stays")
 	_check(not FileAccess.file_exists(OnlineSeat.file), "before a game, nothing is kept of the seat")
 	return true
 
@@ -168,21 +178,25 @@ func _free_seats() -> int:
 	return _main.online.room.seats.filter(func(s: Dictionary) -> bool: return s.kind == "free").size()
 
 
+## News can be here before the answer to what was pressed, and until then the buttons do nothing.
+func _answered() -> void:
+	var panel: OnlinePanel = _main.start.find_children("*", "OnlinePanel", true, false)[0]
+	await _until(func() -> bool: return not panel._busy, "the answer")
+	await process_frame
+
+
 ## One more bot, and then a game for so many.
 func _begin(players: int) -> bool:
 	await process_frame
 	_press("Add a bot", 7 - players)
 	await _until(func() -> bool: return 6 - _free_seats() == players, "the last bot")
 	_other.tell({"type": "ready", "ready": true})
-	await process_frame
+	await _answered()
 	_press("I am ready")
 	if not await _until(func() -> bool: return _main.online.room.seats[0].ready and _main.online.room.seats[1].ready, "both are ready"):
 		printerr(_main.start.find_children("*", "OnlinePanel", true, false)[0]._problem.text)
 		return false
-	# The news that somebody is ready can be here before the answer, and until then the buttons do nothing.
-	var panel: OnlinePanel = _main.start.find_children("*", "OnlinePanel", true, false)[0]
-	await _until(func() -> bool: return not panel._busy, "the answer")
-	await process_frame
+	await _answered()
 	var game: int = _main.online.room.game + 1
 	_press("Begin")
 	if not await _until(func() -> bool: return _main.start == null and _main.game is OnlineGame and _other.update.get("game") == game, "the game"):
@@ -318,6 +332,7 @@ func _go_and_come_back() -> void:
 	var answers: Dictionary = _main.game.answers.all.duplicate(true)
 	var seen: Dictionary = _main.game.journal.seen.duplicate(true)
 	var lines: Array = _main.game.journal.lines.map(func(line: Dictionary) -> String: return line.text)
+	var borders: Array = _main.game.journal.times.duplicate(true)
 	_main.leave()
 	_check(_main.start != null and not _main.online.is_open(), "back at the start")
 	await create_timer(0.5).timeout
@@ -330,7 +345,11 @@ func _go_and_come_back() -> void:
 		_check(answers and _main.game.answers.all == answers, "and the answers to triggers")
 		_check(_main.game.journal.lines[0].at > 0, "and the journal knows when that was")
 		_check(seen and _main.game.journal.seen == seen, "and which cards it saw")
-		_check(_main.game.journal.lines.slice(0, lines.size()).map(func(line: Dictionary) -> String: return line.text) == lines, "so it says the same")
+		var now: Array = _main.game.journal.lines.slice(0, lines.size()).map(func(line: Dictionary) -> String: return line.text)
+		var other := range(mini(lines.size(), now.size())).filter(func(i: int) -> bool: return lines[i] != now[i])
+		var kept: Array = _main.game.journal.times.slice(0, borders.size())
+		_check(kept == borders, "it has the times again: %s and %s" % [borders, kept])
+		_check(now == lines, "so it says the same: %d and %d lines, %s" % [lines.size(), now.size(), other.slice(0, 3).map(func(i: int) -> String: return "%d: '%s', now '%s'" % [i, lines[i], now[i]])])
 
 
 ## Both give up, and the bots play to the end.
