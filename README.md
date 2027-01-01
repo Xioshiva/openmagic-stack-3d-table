@@ -38,7 +38,8 @@ inside, which `tools/licences.py` collects.
 ## Playing
 
 - The **Format** on the start screen comes first: it decides how large a deck is, how many copies of a card and how much life, and
-  which ready decks are offered to you and the bots. **My own list** takes any list, one card per line. In a format with commanders you choose below your list which of its cards leads it, unless the list already says so.
+  which ready decks are offered to you and the bots. **My own list** takes any list, one card per line. In a format
+  with commanders you choose below your list which of its cards leads it, unless the list already says so.
 - **Save deck**, below your own list, keeps it with a name and its format. From then on it stands with the ready decks under
   **Your saved decks**, where you can change, rename or delete it. Each deck is a text file in `decks` in the program's folder
   for user files, so a newer version of the table still has them, and a list from somewhere else can be put there as well.
