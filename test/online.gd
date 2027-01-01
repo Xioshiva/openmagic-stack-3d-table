@@ -85,6 +85,9 @@ func _test() -> void:
 	_look_around()
 	await _go_and_come_back()
 	await _end()
+	_check(not _main._settings.microphone, "a new player has the microphone off")
+	_main._settings.microphone = true
+	_main.openings = _main.ALWAYS
 	if not await _begin(6):
 		return
 	_check(_main.game.number == 2, "another game in the same room")
@@ -158,11 +161,20 @@ func _begin(players: int) -> bool:
 	if not await _until(func() -> bool: return _main.start == null and _main.game is OnlineGame and _other.update.get("game") == game, "the game"):
 		return false
 	_take_part()
+	if _main.openings == _main.ALWAYS:
+		# The game goes on meanwhile, and is shown afterwards.
+		await create_timer(1.5).timeout
+		_check(not _main.game._begun and not _main.hud.visible, "the opening comes first")
+		_main.find_children("*", "Opening", true, false)[0].finish()
 	_check(_main.view.people.size() == players and _main.hud._plates.size() == players, "%d sit at the table" % players)
 	var sitting: Array = _main._played.sitting
 	_check(sitting[0] == 1 and sitting[1] == 1 + Look.AGAIN and range(players).all(func(i: int) -> bool: return sitting.find(sitting[i]) == i),
 		"both have the character they chose, one in other colours: %s" % [sitting])
-	_check(not _main._microphone.is_on and not _main._settings.microphone, "the microphone is off")
+	var microphone: Microphone = _main._microphone
+	if _main._settings.microphone:
+		_check(microphone.is_on or microphone.problem != "", "the player wants the microphone in every game")
+	else:
+		_check(not microphone.is_on and microphone.problem == "", "nothing turns the microphone on by itself")
 	return true
 
 
@@ -292,8 +304,10 @@ func _end() -> void:
 
 ## The server does not know this token.
 func _find_the_seat_taken_away() -> void:
+	_main.openings = _main.NEVER
 	_main.leave()
 	_others.close()
+	_check(not _main._microphone.is_on, "without a game the microphone is off")
 	var kept := OnlineSeat.kept()
 	_check(not kept.is_empty(), "the game goes on, and the seat is kept")
 	FileAccess.open(OnlineSeat.file, FileAccess.WRITE).store_string(JSON.stringify(kept.merged({"token": "nonsense"}, true)))

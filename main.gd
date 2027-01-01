@@ -347,7 +347,7 @@ func _join_game() -> void:
 	_keep_picture()
 	_close_start()
 	play({"online": true, "pack": packs[0 if online.welcome.get("card_set") == "all" else 1], "sitting": _sitting_online(),
-		"times": kept.get("times"), "answers": kept.get("answers")})
+		"times": kept.get("times"), "answers": kept.get("answers")}, online.update.view.turn > 0)
 
 
 ## Which character sits where, the same at everybody's table: the one that each player chose, if this look has it, and
