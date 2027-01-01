@@ -455,6 +455,15 @@ const BLOW := 0.55
 const HIT := 0.4
 
 
+## Where the blow has taken it: always up, also while it draws back, because the cloth is right below.
+func _blown() -> Vector3:
+	var out := _blow_by * _reach(_blow)
+	out.y = absf(out.y)
+	if _blow_high > 0 and _blow > 0 and _blow < HIT:
+		out.y += sin(_blow / HIT * PI) * _blow_high
+	return out
+
+
 ## How far the blow has gone: back a little, forward quickly, and home again.
 static func _reach(t: float) -> float:
 	if t <= 0 or t >= 1:
@@ -469,10 +478,7 @@ static func _reach(t: float) -> float:
 func _process(delta: float) -> void:
 	if not _move(delta):
 		return
-	var high := sin(_bump * PI) * _hop + _raise
-	if _blow_high > 0 and _blow > 0 and _blow < HIT:
-		high += sin(_blow / HIT * PI) * _blow_high
-	global_transform = _place.translated(Vector3(0, high, 0) + _blow_by * _reach(_blow))
+	global_transform = _place.translated(Vector3(0, sin(_bump * PI) * _hop + _raise, 0) + _blown())
 	if _tremble > 0:
 		var how := _tremble * _tremble * sin((1 - _tremble) * 22) * 0.16 * _weight
 		global_basis = Basis(_axis, how) * global_basis

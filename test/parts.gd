@@ -1144,6 +1144,14 @@ func _test_powers() -> void:
 	card.write(about, true, "1/1")
 	card.write(about, false, "1/1")
 	_check(not card.signs.visible and card.powers == CardPowers.of(about), "nor when it has left, though it still strikes as what it was")
+	for with: int in [0, CardPowers.FLYING]:
+		card.powers = with
+		card.strike(Vector3(0, 0, -0.5))
+		var lowest := 0.0
+		for i in 101:
+			card._blow = i / 100.0
+			lowest = minf(lowest, card._blown().y)
+		_check(lowest == 0.0, "a card that draws back for a blow does not sink into the cloth: %f" % lowest)
 	card.free()
 	for each: int in [1, 40]:
 		var view := {"battlefield": [], "combat": []}
