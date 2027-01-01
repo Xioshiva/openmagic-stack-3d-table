@@ -26,6 +26,77 @@ class Still extends RefCounted:
 		return 0
 
 
+## Stands in for the engine while somebody scries: it asks for one card after the other, as the real one does.
+class Scrying extends RefCounted:
+	var problem := ""
+	var state := {}
+	var library: Array[int] = []
+	var bottom: Array[int] = []
+	## What it still asks for, and what it heard for that.
+	var left: Array[int] = []
+	var heard: Array[int] = []
+	## Something else is asked between the two questions.
+	var interrupts := false
+
+	func begin(kind: String, ids: Array[int]) -> void:
+		left = ids.duplicate()
+		heard.clear()
+		_ask(kind)
+
+	func _ask(kind: Variant) -> void:
+		var choices: Array = left.map(func(id: int) -> Variant: return {"object": id})
+		if kind != "order_top":
+			choices.append("done")
+		state = {
+			"type": "update", "seen": 0, "revision": state.get("revision", 0) + 1, "events": [], "can_take_back": false, "names": ["Ann", "Bo"],
+			"view": {"turn": 3, "step": "upkeep", "active": 0, "viewer": 0, "stack": [], "combat": [], "battlefield": [], "result": null,
+				"looking_at": left.map(func(id: int) -> Dictionary: return {"id": id, "zone": "library", "owner": 0})},
+			"decision": null if kind == null else {"kind": kind, "question": "?", "options": range(choices.size()).map(func(i: int) -> Dictionary: return {"index": i, "text": "", "choice": choices[i]})},
+		}
+
+	func handle(_seat: int, request: Dictionary) -> Dictionary:
+		if request.type == "automatic":
+			return {"type": "automatic", "revision": state.revision, "option": null}
+		if request.type != "choose":
+			return state
+		if request.revision != state.revision:
+			return {"type": "error", "message": "too late"}
+		var kind: String = state.decision.kind
+		var choice: Variant = state.decision.options[request.option].choice
+		if choice is Dictionary and kind != "something":
+			left.erase(choice.object)
+			heard.append(choice.object)
+		if kind == "to_bottom":
+			if choice is String or left.is_empty():
+				bottom.append_array(heard)
+				heard.clear()
+				if interrupts:
+					_ask("something")
+				elif left.size() > 1:
+					_ask("order_top")
+				else:
+					_end()
+			else:
+				_ask(kind)
+		elif kind == "something":
+			_ask("order_top")
+		elif left.size() == 1:
+			heard.append(left.pop_back())
+			_end()
+		else:
+			_ask(kind)
+		return state
+
+	func _end() -> void:
+		heard.reverse()
+		library.assign(heard + left)
+		left.clear()
+		_ask(null)
+
+	func waiting_for() -> int:
+		return 0 if state.decision != null else -1
+
+
 func _init() -> void:
 	_run.call_deferred()
 
@@ -39,6 +110,7 @@ func _run() -> void:
 	_test_names()
 	_test_hand()
 	await _test_choices()
+	await _test_order()
 	await _test_stops()
 	await _test_mana()
 	_test_interface()
@@ -1282,6 +1354,20 @@ func _test_journal() -> void:
 		event.call("damage", {"source": 15, "to": {"object": 14}, "amount": 3, "combat": false}), moved.call(2, 15, 16, "stack", "graveyard", 1),
 		event.call("destroyed", {"object": 14}), moved.call(1, 14, 17, "battlefield", "graveyard")]
 	_check(texts.call(lands + bear + zap).slice(5) == ["Player 2 casts Zap from the graveyard targeting Player 1's Bear", "Player 2's Zap resolves", "Player 2's Zap deals 3 damage to Player 1's Bear", "Player 1's Bear is destroyed"], "what dies is told once: %s" % [texts.call(lands + bear + zap)])
+	# Somebody else's creature, which changes sides later. It is the same, read bit by bit or again in one go.
+	var stolen := [[moved.call(1, 60, 61, "graveyard", "battlefield"), event.call("tapped", {"object": 61})], [event.call("untapped", {"object": 61})],
+		[event.call("control_changed", {"object": 61, "from": 1, "to": 0}), event.call("tapped", {"object": 61})], [event.call("untapped", {"object": 61}), event.call("control_changed", {"object": 61, "from": 0, "to": 1}), event.call("tapped", {"object": 61})]]
+	var bits := Journal.new(Names.new())
+	var at := 0
+	for i in stolen.size():
+		bits.read(stolen[i], at, view.merged({"battlefield": [{"id": 61, "card": 1, "owner": 0, "now": {"name": "Bear", "controller": [1, 1, 0, 1][i]}}]}, true), func(_e: Dictionary) -> int: return 2)
+		at += stolen[i].size()
+	var sides: Array = bits.lines.map(func(l: Dictionary) -> String: return l.text)
+	_check(sides.filter(func(t: String) -> bool: return "taps Bear" in t) == ["Player 2 taps Bear", "Player 2 untaps Bear", "Player 1 taps Bear", "Player 1 untaps Bear", "Player 2 taps Bear"], "who taps a stolen creature: %s" % [sides])
+	# Later it is gone, and only what was kept tells who had it first.
+	var reread := Journal.new(Names.new(), bits.times.duplicate(true), bits.seen.duplicate(true))
+	reread.read(stolen[0] + stolen[1] + stolen[2] + stolen[3], 0, view, func(_e: Dictionary) -> int: return 2)
+	_check(reread.lines.slice(0, sides.size()).map(func(l: Dictionary) -> String: return l.text) == sides, "read again, it says something else: %s" % [reread.lines.map(func(l: Dictionary) -> String: return l.text)])
 	var draws := [moved.call(null, null, 50, "library", "hand"), event.call("drew", {"player": 0, "card": 50}), moved.call(null, 9, 51, "library", "hand"), event.call("drew", {"player": 0, "card": 51}),
 		moved.call(null, null, null, "library", "hand", 1), event.call("drew", {"player": 1, "card": null}), moved.call(null, null, null, "library", "hand", 1), event.call("drew", {"player": 1, "card": null}), moved.call(null, null, null, "library", "hand", 1)]
 	_check(texts.call(draws) == ["Player 1 draws Zap and a card", "Player 2 draws 2 cards", "Player 2 puts a card from the library into the hand"], "only own cards have names: %s" % [texts.call(draws)])
@@ -1488,6 +1574,145 @@ func _test_choices() -> void:
 	_test_triggers()
 	await _test_late_rules()
 	_check("Phased out" in " ".join(Wording.about(_permanent(1, 0, "creature").merged({"phased_out": true}), ["Ann"], 0)), "does not say what is phased out")
+
+
+# ---- Putting cards into order ----
+
+func _scry(kind: String, ids: Array[int]) -> TableGame:
+	var engine := Scrying.new()
+	engine.begin(kind, ids)
+	return TableGame.new(engine, {"seats": [{"name": "Ann"}, {"name": "Bo", "bot": "rules"}]})
+
+
+func _test_order() -> void:
+	var game := _scry("to_bottom", [1, 2, 3, 4])
+	var plan := game.order
+	_check(plan.is_on() and plan.has_two_sides() and plan.top == [1, 2, 3, 4] and plan.away.is_empty(), "scry does not begin with the cards as they lie")
+	_check("Scry 4" in Wording.question(game), "does not say what it is: " + Wording.question(game))
+	plan.turn(2)
+	plan.turn(4)
+	plan.put(3, false, 0)
+	_check(plan.top == [3, 1] and plan.away == [2, 4], "a click does not send a card to the bottom: %s, %s" % [plan.top, plan.away])
+	plan.turn(2)
+	_check(plan.top == [3, 1, 2] and plan.away == [4], "a click does not bring a card back")
+	plan.put(2, true, 0)
+	_check(plan.away == [2, 4] and game.order.away == [2, 4], "a card does not go where it is put")
+	plan.put(9, true, 0)
+	_check(plan.size() == 4, "a card from elsewhere gets in")
+	await game.confirm_order()
+	_check(game.engine.library == [3, 1] and game.engine.bottom == [2, 4] and game.problem == "", "the engine heard something else: %s, %s %s" % [game.engine.library, game.engine.bottom, game.problem])
+	_check(not game.order.is_on(), "scry does not end")
+
+	for away: int in 3:
+		game = _scry("to_bottom", [1, 2])
+		for i in away:
+			game.order.turn(game.order.top[0])
+		await game.confirm_order()
+		_check(game.engine.bottom.size() == away and game.engine.library.size() == 2 - away and not game.order.is_on(), "%d of 2 cards do not go to the bottom" % away)
+	game = _scry("to_bottom", [1, 2])
+	game.order.put(2, false, 0)
+	await game.confirm_order()
+	_check(game.engine.library == [2, 1], "two cards do not change places: %s" % [game.engine.library])
+
+	game = _scry("to_bottom", [1, 2, 3])
+	game.engine.interrupts = true
+	game.order.put(3, false, 0)
+	game.order.turn(1)
+	await game.confirm_order()
+	_check(not game.order.is_on() and game.my_turn_to_choose(), "something else that is asked gets an answer")
+	await game.choose(game.state.decision.options[0])
+	_check(game.order.kind == "order_top" and game.order.top == [3, 2], "the order is forgotten in between: %s" % [game.order.top])
+
+	game = _scry("order_top", [5, 6, 7])
+	_check(game.order.is_on() and not game.order.has_two_sides() and game.order.surely_on_top, "cards cannot go back in any order")
+	game.order.turn(7)
+	game.order.put(5, true, 0)
+	_check(game.order.top == [7, 5, 6], "a click does not put a card first: %s" % [game.order.top])
+	await game.confirm_order()
+	_check(game.engine.library == [7, 5, 6], "the cards go back in another order: %s" % [game.engine.library])
+
+	var hand := _scry("to_bottom", [1, 2])
+	hand.engine.state.view.looking_at = []
+	hand = TableGame.new(hand.engine, hand.setup)
+	_check(not hand.order.is_on(), "cards from a hand are put into order like those of a library")
+	await _test_order_view()
+
+
+func _test_order_view() -> void:
+	Style.theme()
+	for size: Vector2i in [Vector2i(1600, 900), Vector2i(1600, 1780)]:
+		for many: int in [1, 2, 3, 7, 30]:
+			for kind: String in ["to_bottom", "order_top"]:
+				var screen := SubViewport.new()
+				screen.size = size
+				root.add_child(screen)
+				var hud: Hud = load("res://view/hud.tscn").instantiate()
+				hud.faces = CardFaces.new()
+				screen.add_child(hud)
+				var ids: Array[int] = []
+				ids.assign(range(1, many + 1))
+				var game := _scry(kind, ids)
+				var cards := {}
+				for id: int in ids:
+					cards[id] = {}
+				hud._show_order(game, cards)
+				await _look_inside(hud._order, size)
+				_check(hud._order.get_global_rect().end.x < size.x - TableLayout.QUESTION + 1, "the cards lie over the question: %s" % hud._order.get_global_rect())
+				_check(hud.buttons().size() >= many + 1, "a player without a mouse does not find all the cards")
+				screen.free()
+
+	var hud: Hud = load("res://view/hud.tscn").instantiate()
+	hud.faces = CardFaces.new()
+	root.add_child(hud)
+	var game := _scry("to_bottom", [1, 2, 3])
+	game.state.view.players = [{"lost": false}, {"lost": false}]
+	hud._fight = game
+	hud._show_order(game, {1: {}, 2: {}, 3: {}})
+	await process_frame
+	var order := hud._order
+	var middle := func(id: int) -> Vector2: return order._goal(id) + OrderView.CARD / 2
+	var hold := func(id: int, from: Vector2, to: Vector2) -> void:
+		# The cards are still on their way from the last time.
+		for one: int in order._cards:
+			order._cards[one].position = order._goal(one)
+		for down: bool in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = (from if down else to) - order._cards[id].position
+			if down:
+				order._on_card_input(e, id)
+				var move := InputEventMouseMotion.new()
+				move.position = to - order._cards[id].position
+				order._on_card_input(move, id)
+			else:
+				order._on_card_input(e, id)
+				# The button says that it was pressed after every drag.
+				order._cards[id].pressed.emit()
+	hold.call(3, middle.call(3), middle.call(1) - Vector2(20, 0))
+	_check(game.order.top == [3, 1, 2], "a card is not dragged to the front: %s" % [game.order.top])
+	await process_frame
+	hold.call(1, middle.call(1), order._sides[1].position + Vector2(90, 120))
+	_check(game.order.top == [3, 2] and game.order.away == [1], "a card is not dragged to the bottom: %s" % [game.order.away])
+	await process_frame
+	hold.call(2, middle.call(2), middle.call(2) + Vector2(3, 0))
+	_check(game.order.away == [1, 2], "a small movement is no click: %s" % [game.order.away])
+	await process_frame
+	hold.call(2, middle.call(2), middle.call(3))
+	_check(game.order.top.size() == 2 and game.order.away == [1], "a card is not dragged back: %s" % [game.order.top])
+	hud.back()
+	_check(not order.visible and hud._main != null and hud._menu == null, "the cards do not go out of the way")
+	hud.press_main()
+	_check(order.visible and hud._order == order, "the cards do not come back")
+	var confirmed := [0]
+	hud.order_confirmed.connect(func() -> void: confirmed[0] += 1)
+	hud.press_main()
+	_check(confirmed == [1], "the space bar does not confirm the order")
+	await game.confirm_order()
+	hud._show_order(game, {})
+	_check(hud._order == null, "the cards stay although the question is answered")
+	hud.queue_free()
+	await process_frame
 
 
 # ---- Signs and saves ----

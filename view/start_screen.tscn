@@ -41,15 +41,20 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="Title" type="Label" parent="Root/Panel/All/Scroll/Lines"]
+[node name="TitleRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 layout_mode = 2
+
+[node name="Title" type="Label" parent="Root/Panel/All/Scroll/Lines/TitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"Title"
 text = "The card table"
 
-[node name="GoOn" type="Button" parent="Root/Panel/All/Scroll/Lines"]
+[node name="GoOn" type="Button" parent="Root/Panel/All/Scroll/Lines/TitleRow"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Go on with the last game"
+size_flags_vertical = 4
+text = "Go on playing"
 
 [node name="WhoRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 layout_mode = 2

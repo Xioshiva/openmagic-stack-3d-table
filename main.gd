@@ -444,6 +444,7 @@ func play(wish: Dictionary, short := false) -> void:
 	hud.picked_put_back.connect(func() -> void: view.plan_anew(game.fight.put_back))
 	hud.plan_cleared.connect(func() -> void: view.plan_anew(game.fight.clear))
 	hud.fight_confirmed.connect(game.confirm_fight)
+	hud.order_confirmed.connect(game.confirm_order)
 	hud.take_back.connect(game.take_back)
 	hud.always.connect(game.always)
 	hud.skip_to.connect(game.skip_to)
