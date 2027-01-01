@@ -135,7 +135,7 @@ static func _question(game: TableGame, me: int) -> String:
 	match TableGame.kind_of(decision):
 		"priority":
 			if view.stack and view.stack[-1].controller != me:
-				return "%s is using %s. Respond?" % [game.state.names[view.stack[-1].controller], view.stack[-1].name]
+				return "%s is using %s. %sRespond?" % [game.state.names[view.stack[-1].controller], view.stack[-1].name, outlook(game, me)]
 			var turn: String = "%s's turn. " % game.state.names[view.active] if view.active != me else "Your move. " if me == game.seat else ""
 			var lost := game.fleeting_mana()
 			if lost:
@@ -144,7 +144,7 @@ static func _question(game: TableGame, me: int) -> String:
 			if decision.options.all(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "pass"):
 				var step: String = Stops.NAMES.get(Stops.SHARES.get(view.step, view.step), view.step).to_lower()
 				return "%s turn, %s. You can use nothing now." % ["Your" if view.active == me and me == game.seat else "%s's" % game.state.names[view.active], step]
-			return turn + "Click or drag a glowing card to use it."
+			return turn + outlook(game, me) + "Click or drag a glowing card to use it."
 		"declare_attackers":
 			return _attack_question(game, your)
 		"declare_blockers":
@@ -161,6 +161,17 @@ static func _question(game: TableGame, me: int) -> String:
 			# The engine names all the cards, but they are on the screen.
 			return game.with_names(decision.question).get_slice(": ", 0).trim_suffix("?") + "?"
 	return Signs.text(game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me]))
+
+
+## What comes of several spells that answer each other, for the lowest one of this player, or for the first one.
+static func outlook(game: TableGame, me: int) -> String:
+	var stack: Array = game.state.view.stack
+	if stack.size() < 2 or not Forecast.matters(game.state.view):
+		return ""
+	var mine: Array = stack.filter(func(i: Dictionary) -> bool: return i.controller == me)
+	var item: Dictionary = mine[0] if mine else stack[0]
+	var what: String = {Forecast.RESOLVES: "resolves", Forecast.COUNTERED: "is countered", Forecast.NO_TARGET: "has no target any more"}.get(Forecast.of(game.state.view).get(item.id), "")
+	return "If nobody answers, %s %s %s. " % ["your" if mine else game.state.names[item.controller] + "'s", item.name, what] if what else ""
 
 
 static func _attack_question(game: TableGame, your: String) -> String:

@@ -21,7 +21,7 @@ void fragment() {
 		float ring = smoothstep(thick + edge, thick - edge, abs(far - 0.72));
 		float rim = smoothstep(thick + 0.1 + edge, thick + 0.1 - edge, abs(far - 0.72));
 		ALBEDO = mix(vec3(0.0), pow(max(COLOR.rgb, 0.0), vec3(2.2)) * 1.4, ring);
-		ALPHA = max(rim * 0.8, ring);
+		ALPHA = max(rim * 0.8, ring) * COLOR.a;
 	} else {
 		// UV.x: across, from -1 to 1. UV.y: how far along, in metres. UV2.x: from 0 to 1. UV2.y: the head
 		float across = abs(UV.x);
@@ -35,11 +35,13 @@ void fragment() {
 		vec3 paint = pow(max(COLOR.rgb, 0.0), vec3(2.2));
 		vec3 bright = paint * (0.85 + 0.75 * max(flow * (1.0 - UV2.y), UV2.y * 0.35));
 		ALBEDO = mix(paint * 0.1, bright, core);
-		ALPHA = body * mix(0.8, 1.0, core) * mix(0.12, 1.0, begin);
+		ALPHA = body * mix(0.8, 1.0, core) * mix(0.12, 1.0, begin) * COLOR.a;
 	}
 }"
 
-var _lines: Array = []  # [from: Callable, to: Callable, color, whether it is a link]
+enum {ARROW, LINK, HOP}
+
+var _lines: Array = []  # [from: Callable, to: Callable, color, one of the above]
 var _shape := ImmediateMesh.new()
 var _paint := ShaderMaterial.new()
 
@@ -58,12 +60,18 @@ func clear() -> void:
 
 
 ## The ends are functions that return a point, because cards move.
-func add(from: Callable, to: Callable, color: Color) -> void:
-	_lines.append([from, to, color, false])
+## `strong` is less than 1 for an arrow that shall only just be seen.
+func add(from: Callable, to: Callable, color: Color, strong := 1.0) -> void:
+	_lines.append([from, to, Color(color, strong), ARROW])
+
+
+## From one card on the stack to another, over the upper edges of those between them.
+func hop(from: Callable, to: Callable, color: Color, strong := 1.0) -> void:
+	_lines.append([from, to, Color(color, strong), HOP])
 
 
 func link(one: Callable, other: Callable, color: Color) -> void:
-	_lines.append([one, other, color, true])
+	_lines.append([one, other, color, LINK])
 
 
 func _process(_delta: float) -> void:
@@ -72,15 +80,15 @@ func _process(_delta: float) -> void:
 		var a: Vector3 = line[0].call()
 		var b: Vector3 = line[1].call()
 		if a.distance_to(b) > 0.03:
-			if line[3]:
+			if line[3] == LINK:
 				_draw_link(a, b, line[2])
 			else:
-				_draw_one(a, b, line[2])
+				_draw_one(a, b, line[2], line[3] == HOP)
 
 
 ## Points of a bow from one place to another.
-static func _bow(a: Vector3, b: Vector3, high: float) -> PackedVector3Array:
-	var top := (a + b) / 2 + Vector3(0, high, 0)
+static func _bow(a: Vector3, b: Vector3, high: float, up := Vector3.UP) -> PackedVector3Array:
+	var top := (a + b) / 2 + up * high
 	var out := PackedVector3Array()
 	for i in PARTS + 1:
 		var t := float(i) / PARTS
@@ -100,8 +108,8 @@ func _draw_link(a: Vector3, b: Vector3, color: Color) -> void:
 	_shape.surface_end()
 
 
-func _draw_one(a: Vector3, b: Vector3, color: Color) -> void:
-	var points := _bow(a, b, 0.05 + a.distance_to(b) * 0.22)
+func _draw_one(a: Vector3, b: Vector3, color: Color, hops := false) -> void:
+	var points := _bow(a, b, 0.07 + a.distance_to(b) * 0.3, get_viewport().get_camera_3d().global_basis.y) if hops else _bow(a, b, 0.05 + a.distance_to(b) * 0.22)
 	var ways := PackedFloat32Array()
 	var far := 0.0
 	for i in PARTS + 1:
@@ -130,6 +138,8 @@ func _draw_one(a: Vector3, b: Vector3, color: Color) -> void:
 		else:
 			_add(points[i], side, maxf(HEAD.y * (far - ways[i]) / HEAD.x, 0.0002), ways[i], 1, color)
 	_shape.surface_end()
+	if hops:
+		return
 	var facing := get_viewport().get_camera_3d().global_basis
 	_shape.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _paint)
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
