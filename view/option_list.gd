@@ -34,6 +34,8 @@ const WIDE := {"gameplay": 1120.0, "graphics": 820.0, "audio": 1040.0}
 var values: Dictionary
 ## When the game asks.
 var stops: OptionButton
+## The view in which a game begins.
+var opens_with: OptionButton
 ## The level of the graphics, and the parts it is made of: {part: OptionButton}, see Quality.STEPS.
 var level: OptionButton
 var parts := {}
@@ -76,6 +78,9 @@ func _gameplay(answers: Answers) -> void:
 	var kinds := ["useful", "possible", "always"]
 	stops = _choice(row, "Ask me", 90, ["at useful moments", "whenever I can do something", "at every step"], func(i: int) -> void: _set_to("stops", kinds[i]))
 	stops.selected = kinds.find(values.stops)
+	var views := [CameraRig.ABOVE, CameraRig.HOME]
+	opens_with = _choice(row, "Begin with", 110, ["the view from above", "the view from my seat"], func(i: int) -> void: _set_to("view", views[i]))
+	opens_with.selected = maxi(views.find(values.get("view")), 0)
 	# Slow to quick. Even the quickest leaves a moment for each thing that happens.
 	_slider(row, "Pace", 60, 1.45, 1.5 - values.delay, func(v: float) -> void: _set_to("delay", 1.5 - v))
 	if answers and answers.all:

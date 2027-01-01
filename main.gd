@@ -29,7 +29,7 @@ var _microphone := Microphone.new()
 ## A game on the server begins as soon as its cards are known.
 var _joining := false
 
-var _settings := {"stops": "useful", "stop_at": Stops.none(), "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "calm": true, "full": false, "microphone": false}
+var _settings := {"stops": "useful", "stop_at": Stops.none(), "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "view": CameraRig.ABOVE, "calm": true, "full": false, "microphone": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
@@ -473,6 +473,7 @@ func play(wish: Dictionary, short := false) -> void:
 	# Whoever comes last hears of the mouse first, and dice lie on top.
 	_world.move_child(_dice, -1)
 	move_child(_world, -1)
+	rig.usual = _settings.view
 	if _has_opening():
 		var opening := Opening.new(view, rig, _board, _light.environment, _sounds, short)
 		opening.done.connect(_run)
@@ -481,7 +482,7 @@ func play(wish: Dictionary, short := false) -> void:
 		_dice.visible = false
 		return
 	rig.active = true
-	rig.go_home()
+	rig.go_usual()
 	_sounds.play("shuffle", view.pile_place(game.seat, "library").origin)
 	game.run()
 

@@ -23,6 +23,8 @@ signal skip_to(step: String)
 signal settings_changed
 signal save_wanted
 signal leave_wanted
+## Another view of the table, see TableView.look_from.
+signal view_wanted(view: String)
 signal again_wanted
 
 const NAME_PLATE := preload("res://view/name_plate.tscn")
@@ -85,6 +87,8 @@ var _shown_card := {}
 var _fight: TableGame  # the game, for who attacks together with whom
 var _me := 0
 
+## Where to look from.
+@onready var views: ViewMenu = %Views
 @onready var _root: Control = $Root
 @onready var _phases: VBoxContainer = %Steps
 @onready var _turn: Label = %TurnWords
@@ -115,6 +119,7 @@ func _ready() -> void:
 		guide = null
 		%Guide.hide())
 	(%LogButton as Button).pressed.connect(open_journal)
+	views.wanted.connect(view_wanted.emit)
 	(%OptionsButton as Button).pressed.connect(_open_options)
 	if faces:
 		faces.changed.connect(func(_key: String) -> void:

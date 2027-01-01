@@ -109,7 +109,9 @@ inside, which `tools/licences.py` collects.
   **Confirm** or Space. Other cards that go back in any order work the same way.
 - When a spell shows you cards, such as somebody's hand, the game waits until you press **Done**.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, X and C also turn it, and use
-  the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 7 the other seats.
+  the wheel to go closer. A game begins with the view from above, and **Options** can change that to your seat. The small
+  menu at the top right folds open to all views, and marks the one you have. Keys do the same: 1 is your seat, 2 the view
+  from above, 3 to 7 the other seats.
   The words on the cards turn to where you look from.
 - Every number of players has a table of its own shape: an hourglass for two, a clover for three, a compass for four, a
   flower for five and a crown for six, where you sit at its foot and three look at you from between its points. The start screen
@@ -207,7 +209,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `looks/cloth.gd` | Velvet with a woven pattern and a border of gold thread | Change the shapes in its shader |
 | `packs/` | Cards and ready decks | Extend `CardPack3D` and add it to `all` |
 | `packs/deck_sites.gd`, `view/deck_import.gd` | Websites with decks, and the field for a link to one. Nothing is loaded before you press the button | Add a site to `ALL`, or leave the second one out in `start_screen.gd` |
-| `view/pictures.gd` | Looks up card pictures on Scryfall while you play | Leave it out for text cards |
+| `view/pictures.gd` | Looks up card pictures on Scryfall, for all decks before a game starts, and keeps them | Leave it out for text cards |
 | `sounds/` | Every sound as a file, made from free recordings | Put your own files there, name some under `sounds` in your look, or change the recipe, see [its README](sounds/README.md) |
 | `view/sounds.gd` | Plays them, lets many that come at once run after each other, and gives every button its click | Change `IN_LINE` and `HUSHED` |
 | `view/music.gd` | Makes up quiet music while it plays | Change the chords, or leave it out in `sounds.gd` |
@@ -230,6 +232,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/shortcuts.gd` | The keys for passing, taking back, showing the steps and the journal | Change them under Input Map, or leave it out in `main.gd` |
 | `view/stop_marks.gd` | The marks for stops and the switch for full control | Leave out `offer_stops` in `main.gd` |
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
+| `view/view_menu.gd` | The menu that folds open to the views of the table | Add one in `offer`, and what it does to `look_from` in `table_view.gd` |
 | `view/zzz.gd` | Letters that rise from creatures with summoning sickness | Change its shader, or leave it out in `card_3d.gd` |
 | `view/card_powers.gd` | Which keywords the table shows with signs and effects, read from what the engine says about a card | Add one to `BITS` |
 | `view/keyword_signs.gd` | The signs at the edge of a card, its wings, and the mist, light and cracks around it, all drawn by one shader | Add a colour, a shape in `icon` and something in `around` for each new one, or leave it out in `card_3d.gd` |

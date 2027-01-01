@@ -106,6 +106,10 @@ func _ready() -> void:
 	hud.chosen.connect(_use)
 	hud.card_picked.connect(pick)
 	hud.pile_wanted.connect(_show_pile)
+	hud.view_wanted.connect(look_from)
+	hud.views.offer(game.state.names, game.seat)
+	hud.views.mark(rig.view)
+	rig.view_changed.connect(hud.views.mark)
 	refresh([])
 
 
@@ -157,6 +161,20 @@ func seat_pointed_at() -> int:
 func pointed_at() -> int:
 	var card := _input.hovered if is_instance_valid(_input.hovered) else null
 	return card.id if card and card.lies() and card.id > 0 else 0
+
+
+## Goes to a view: CameraRig.ABOVE, CameraRig.HOME, the number of somebody's seat, or ViewMenu.FLAT for all cards of one
+## player over the whole screen.
+func look_from(which: String) -> void:
+	match which:
+		CameraRig.ABOVE:
+			rig.go_above()
+		CameraRig.HOME:
+			rig.go_home()
+		ViewMenu.FLAT:
+			hud.open_board()
+		_:
+			rig.go_to_seat(people[int(which)].global_transform, int(which))
 
 
 ## After the player changed something in the options.

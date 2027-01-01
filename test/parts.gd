@@ -146,6 +146,7 @@ func _run() -> void:
 	await _test_seats()
 	await _test_opening()
 	await _test_picking()
+	await _test_views()
 	await _test_pictures()
 	await _test_saved_decks()
 	await _test_deck_import()
@@ -240,6 +241,57 @@ func _test_deck_import() -> void:
 	start._change("deck", start._ready_made[0])
 	_check(not start._import.visible, "offers no links for a ready deck")
 	start.free()
+
+
+# ---- Where to look from ----
+
+## The menu for the views, and the camera that follows it.
+func _test_views() -> void:
+	var rig := _new_rig()
+	_check(rig.usual == CameraRig.ABOVE and rig.usual_place() == rig.above(), "a game does not begin with the view from above")
+	var menu := ViewMenu.new()
+	root.add_child(menu)
+	rig.view_changed.connect(menu.mark)
+	menu.offer(["Ann", "Bob", "Cleo"], 1)
+	var words := func() -> Array: return menu._list.get_children().map(func(b: Button) -> String: return b.text)
+	_check(words.call() == ["From above", "From my seat", "At Cleo", "At Ann", "Flat cards"], "the menu offers other views: %s" % [words.call()])
+	var marked := func() -> Array: return menu._rows.keys().filter(func(v: String) -> bool: return menu._rows[v].theme_type_variation == &"StepNow")
+	rig.go_usual(true)
+	_check(rig.view == CameraRig.ABOVE and marked.call() == [CameraRig.ABOVE] and menu._head.text == "From above", "the view from above is not marked")
+	_check(rig.camera.global_basis.z.y > 0.99, "from above, the camera does not look down")
+	rig.usual = CameraRig.HOME
+	rig.go_usual(true)
+	_check(marked.call() == [CameraRig.HOME] and rig._at_home, "the own seat is not marked")
+	rig.go_to_seat(Transform3D(Basis(), Vector3(0, 0, -1)), 2)
+	_check(marked.call() == ["2"] and menu._head.text == "At Cleo", "the seat of somebody else is not marked")
+	rig._move(Vector2(0.1, 0))
+	_check(marked.call().is_empty() and menu._head.text == ViewMenu.OWN, "a view is marked that the player left")
+	# Folded, only the button takes room.
+	await process_frame
+	var folded := menu.size.y
+	_check(not menu._fold.visible and folded < 50, "the folded menu is %d high" % folded)
+	menu._head.pressed.emit()
+	await create_timer(ViewMenu.FOLDS * 2).timeout
+	_check(menu.is_open and menu.get_combined_minimum_size().y > folded + 5 * 28, "it does not fold open")
+	var asked := []
+	menu.wanted.connect(func(view: String) -> void: asked.append(view))
+	for b: Button in menu._list.get_children():
+		b.pressed.emit()
+	_check(asked == [CameraRig.ABOVE, CameraRig.HOME, "2", "0", ViewMenu.FLAT] and menu.is_open, "the buttons ask for other views: %s" % [asked])
+	menu._head.pressed.emit()
+	await create_timer(ViewMenu.FOLDS * 2).timeout
+	_check(not menu.is_open and is_equal_approx(menu.get_combined_minimum_size().y, folded), "it does not fold shut")
+	menu.free()
+	rig.free()
+
+
+static func _new_rig() -> CameraRig:
+	var rig := CameraRig.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	rig.add_child(camera)
+	(Engine.get_main_loop() as SceneTree).root.add_child(rig)
+	return rig
 
 
 # ---- What is heard ----
@@ -1125,6 +1177,10 @@ func _test_interface() -> void:
 	root.add_child(menu)
 	menu.open(OPTIONS.duplicate(), false)
 	_test_graphics(menu.pages.graphics)
+	var opens_with: OptionButton = menu.pages.gameplay.opens_with
+	_check(opens_with.selected == 0, "the options do not say that a game begins from above")
+	opens_with.item_selected.emit(1)
+	_check(menu.pages.gameplay.values.view == CameraRig.HOME, "the options cannot make a game begin from the own seat")
 	menu.always_asks(true)
 	_check(menu.pages.gameplay.stops.disabled, "with full control there is nothing to choose about when to ask")
 	menu.always_asks(false)
@@ -1137,7 +1193,7 @@ func _test_interface() -> void:
 	menu = load("res://view/game_menu.tscn").instantiate()
 	root.add_child(menu)
 	menu.open(OPTIONS.duplicate(), false, true, answers)
-	var given: OptionButton = menu.pages.gameplay.find_children("*", "OptionButton", true, false)[1]
+	var given: OptionButton = menu.pages.gameplay.find_children("*", "OptionButton", true, false)[-1]
 	_check(given.selected == 1 and given.item_count == 3, "the options do not show the answers to triggers")
 	given.item_selected.emit(0)
 	_check(answers.of("a") == "yes", "an answer cannot be changed in the options")
@@ -2320,7 +2376,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "calm": true, "full": false, "microphone": false}
+const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "view": "above", "calm": true, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.
