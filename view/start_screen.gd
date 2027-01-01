@@ -98,7 +98,8 @@ func _ready() -> void:
 	for i in range(TableShape.MOST - 1):
 		var row := HBoxContainer.new()
 		var who_plays := Style.label("", 15)
-		who_plays.custom_minimum_size.x = 110
+		who_plays.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		who_plays.size_flags_stretch_ratio = 0.45
 		who_plays.clip_text = true
 		who_plays.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		var plays := deck_choice(i)
@@ -184,7 +185,7 @@ func _fill() -> void:
 		(_bot_rows[i][0] as Label).get_parent().visible = i < wish.opponents
 		if i < wish.opponents:
 			names.append(not_taken(look.about(sitting[i + 1]).name, names))
-			(_bot_rows[i][0] as Label).text = names[-1]
+			(_bot_rows[i][0] as Label).text = "%s's deck" % names[-1]
 			_offer_decks(_bot_rows[i][1], [SURPRISE, SAME], _deck_of_bot(i))
 	%OwnList.visible = wish.deck == OWN
 	if (%OwnList as TextEdit).text != wish.list:
@@ -231,7 +232,6 @@ func _take_format(format: Dictionary) -> void:
 func play_in(format: String, may_change: bool) -> void:
 	var known := format_called(format)
 	# In a room, each free seat has the choice for its bot.
-	%TheirsTitle.visible = format.is_empty()
 	%Theirs.visible = format.is_empty()
 	if _format_is_fixed == not may_change and (known.is_empty() or format == wish.format):
 		return
@@ -440,6 +440,7 @@ func _show_deck() -> void:
 		var chosen: String = wish.leader if wish.leader in ways else "" if ways.is_empty() else ways.keys()[0]
 		_offer(%Leader, ways.keys() if ways else ["No card in your list can be one"], chosen if ways else null)
 		deck = ways.get(chosen, deck)
+	_name_keep()
 	var kinds := {"creature": 0, "land": 0, "": 0}
 	var best: Array[Dictionary] = []
 	for line: Array in deck.get("main", []) + deck.get("commanders", []).map(func(name: String) -> Array: return [name, 1]):

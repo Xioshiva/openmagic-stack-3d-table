@@ -38,8 +38,12 @@ inside, which `tools/licences.py` collects.
 ## Playing
 
 - The **Format** on the start screen comes first: it decides how large a deck is, how many copies of a card and how much life, and
-  which ready decks are offered to you and the bots. **My own list** takes any list, one card per line, and the bots can have another
-  one. In a format with commanders you choose below your list which of its cards leads it, unless the list already says so.
+  which ready decks are offered to you and the bots. **My own list** takes any list, one card per line. In a format with commanders you choose below your list which of its cards leads it, unless the list already says so.
+- **Save deck**, below your own list, keeps it with a name and its format. From then on it stands with the ready decks under
+  **Your saved decks**, where you can change, rename or delete it. Each deck is a text file in `decks` in the program's folder
+  for user files, so a newer version of the table still has them, and a list from somewhere else can be put there as well.
+- **Each opponent has a deck of their own choice**: a ready one, one you saved, the same as yours, or something different each
+  time. In a room with others, each free seat has this choice beside **Add a bot**.
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
   more than one way to use it, a menu opens.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
@@ -204,6 +208,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `looks/model_loader.gd` | Reads glTF files while the program runs, with smaller pictures and simpler shapes for far away | Reuse it in any Godot project |
 | `view/` | Cards, camera, layout, buttons | Draw `TableGame.state` your own way |
 | `game/saves.gd` | Saved games on the disk | |
+| `game/saved_decks.gd` | The player's own decks on the disk | |
 | `game/journal.gd`, `view/journal_page.gd` | Puts the engine's events into words with their time, and the page that shows them | Change the words in `_tell`; the first one works without the page |
 | `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
 | `game/stops.gd` | The steps where the player wants to be asked | |

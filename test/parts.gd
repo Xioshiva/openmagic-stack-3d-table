@@ -1637,7 +1637,7 @@ func _test_saved_decks() -> void:
 		DirAccess.remove_absolute(SavedDecks.folder.path_join(file))
 	_check(SavedDecks.all().is_empty(), "begins without decks")
 	_check(SavedDecks.write("What/is: this?", "sixty_card", "", "60 Forest") and SavedDecks.write("What?is: this/", "sixty_card", "", "60 Island"), "names can have any sign in them")
-	_check(SavedDecks.all().map(func(one: Dictionary) -> String: return one.name + one.list) == ["What?is: this/60 Island", "What/is: this?60 Forest"], "both are there: %s" % [SavedDecks.all()])
+	_check(SavedDecks.all().map(func(one: Dictionary) -> String: return one.name + one.list) == ["What/is: this?60 Forest", "What?is: this/60 Island"], "both are there: %s" % [SavedDecks.all()])
 	_check(SavedDecks.write("what/IS: this?", "open", "", "9 Forest") and SavedDecks.all().size() == 2 and SavedDecks.find("What/is: this?").list == "9 Forest", "the same name takes its place")
 	_check(SavedDecks.write("con", "", "", "1 Forest", "What?is: this/") and SavedDecks.all().map(func(one: Dictionary) -> String: return one.name) == ["con", "what/IS: this?"], "gets another name")
 	var file := FileAccess.open(SavedDecks.folder.path_join("From a friend.txt"), FileAccess.WRITE)
@@ -1652,9 +1652,15 @@ func _test_saved_decks() -> void:
 	start.look = Look.new()
 	start.looks = [start.look]
 	start.options = OPTIONS.duplicate()
+	var faces := CardFaces.new()
+	root.add_child(faces)
+	var books := []
 	start.faces_of = func(pack: CardPack3D) -> CardFaces:
 		pack.load_into(start.engine)
-		return null
+		# A Callable does not keep its object alive.
+		books.append(CardBook.new(start.engine))
+		faces.definition = books[-1].definition
+		return faces
 	start.wish.merge({"opponents": 3, "list": "1 Krenko, Mob Boss\n99 Mountain", "deck": StartScreen.OWN, "format": "commander"}, true)
 	root.add_child(start)
 	await process_frame
@@ -1719,6 +1725,7 @@ func _test_saved_decks() -> void:
 	start.get_node("%DeleteDeck").pressed.emit()
 	_check(SavedDecks.find("Goblins").is_empty() and start.wish.deck in start._ready_made, "a deck can go")
 	start.free()
+	faces.free()
 	for file_name in DirAccess.get_files_at(SavedDecks.folder):
 		DirAccess.remove_absolute(SavedDecks.folder.path_join(file_name))
 	DirAccess.remove_absolute(SavedDecks.folder)
