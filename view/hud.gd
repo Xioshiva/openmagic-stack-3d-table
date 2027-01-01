@@ -51,6 +51,8 @@ var colors: Array[Color] = []
 var portraits: Array[Texture2D] = []
 
 var game_settings := {}
+## What else there is to say about a player, for games with other people: func(seat: int) -> String.
+var note_about: Callable
 ## The player uses the keyboard or a gamepad now, not the mouse.
 var by_keys := false
 
@@ -309,6 +311,14 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 		_plates[p.id].show_player(p, hardest, by_player.has(p.id) or {"player": p.id} in game.fight.targets(), view.active == p.id)
 		if p.get("controlled_by") != null:
 			_plates[p.id].add_fact("controlled by %s" % game.state.names[p.controlled_by])
+		if note_about and note_about.call(p.id):
+			_plates[p.id].add_fact(note_about.call(p.id))
+
+
+## The name of whoever is speaking stands at their character.
+func show_speaking(seat: int, on: bool) -> void:
+	if seat < _plates.size():
+		_plates[seat].speaking = on
 
 
 ## Shows what is to be known about this player, or -1 for nobody. `all` is for whoever plays without a mouse and cannot
@@ -329,7 +339,7 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 	var screen := _root.size
 	var free := Rect2(8, 8, screen.x - 16, screen.y - 136)
 	# The buttons in the corner and the last lines of the log.
-	var corner := (%LogButton as Control).get_global_rect().merge((%OptionsButton as Control).get_global_rect()).grow(6)
+	var corner := ($Root/Corner as Control).get_global_rect().grow(6)
 	var taken: Array[Rect2] = [corner, Rect2(0, 0, _last_lines.position.x + _last_lines.size.x + 8, _last_lines.position.y + _last_lines.size.y + 6)]
 	for seat in _plates.size():
 		var plate := _plates[seat]
@@ -348,7 +358,20 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 		plate.position = free_place(Rect2(at, plate.size), taken, free)
 		taken.append(Rect2(plate.position, plate.size).grow(4))
 	for one: Control in [_showcase, _preview_box] if _preview_right else [_showcase]:
-		one.position.y = top_below(taken.slice(2), one.position.x, one.size.y, _prompt.position.y - 8)
+		one.position = beside_corner(corner, taken.slice(2), screen.x - 16, one.size, _prompt.position.y - 8)
+
+
+## Where a large picture at the right goes, which ends at `right` if it can. What stands in the corner may be long in a
+## game with others. The picture goes below it, or to its left if there is no room for that.
+static func beside_corner(corner: Rect2, names: Array[Rect2], right: float, size: Vector2, end: float) -> Vector2:
+	var all: Array[Rect2] = names.duplicate()
+	all.append(corner)
+	var at := Vector2(right - size.x, 0)
+	at.y = top_below(all, at.x, size.y, end)
+	if corner.intersects(Rect2(at, size)):
+		at.x = corner.position.x - size.x
+		at.y = top_below(names, at.x, size.y, end)
+	return at
 
 
 ## Where a large picture at the right starts, so that it leaves the names above it free. `left` is where it

@@ -128,6 +128,25 @@ inside, which `tools/licences.py` collects.
 - The game is saved once a turn, and the start screen goes on with it. **Options** also saves a game under its
   own name. Saves are in `records` in the program's folder for user files, and hold everyone's hidden cards.
 
+## Playing with others
+
+**With others** on the start screen leads to a room on a game server, for two to six people and bots. Somebody has to run the
+server, from the repository openmagic-stack-online. Write its address, and either the code of a room that somebody
+told you, or make a room and tell its code to the others. Your name, your character, your deck and the format are those that
+you chose at the left. Everybody says when they are ready, and the host begins.
+
+- The game is the same as on your own computer, with all your settings, stops and answers to triggers. The server knows
+  the rules and everybody's cards, and tells you only what you may see.
+- At the top right you write to the others, turn on your microphone, and see the time that is left if there is a limit. If
+  somebody loses the connection, the host can let a bot play for them until they are back.
+- **The microphone** makes your character's mouth move when you speak. Nobody hears you: only how loud you are leaves the
+  computer, as a number. It is off at the beginning of every game until you turn it on, unless you choose otherwise in the
+  options, under Audio.
+- The server keeps the game. If your connection breaks, the table gets it back by itself. You can also leave, or close the
+  program, and go on later with **Back to room**. What is needed for that is in `online_seat.json` in the program's folder for
+  user files: whoever has this file can play in your place, so give it to nobody. It is there only while a game goes on.
+- What the others call themselves and write is shown as plain text.
+
 ## Make it yours
 
 The screens are scenes that you can open in the Godot editor: `main.tscn` and, in `view/`, `hud.tscn` (everything flat
@@ -185,6 +204,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
 | `game/stops.gd` | The steps where the player wants to be asked | |
 | `game/answers.gd` | What the player always answers to a triggered ability | |
+| `online/` | The connection to a game server, a `TableGame` that the server plays, and mouths that follow a voice | Change it in `clients/godot/online` of openmagic-stack-online, and copy it here |
+| `view/online_panel.gd`, `view/online_bar.gd` | The way into a room, and what stands in the corner during a game with others | Change them, or take the button `Online` out of `start_screen.tscn` |
 | `game/table_game.gd` | Runs a game: messages, bots, when to ask the player | Reuse it; it knows nothing about the screen |
 | `engine/` | The engine as the Godot class `RulesEngine` | Reuse it in any Godot project |
 | `main.gd` | Connects the parts | |
@@ -208,10 +229,12 @@ Methods that can fail return something empty, and `engine.problem` says why.
 ```sh
 godot --headless --path . --script res://test/parts.gd                  # the parts that decide something, no picture
 godot --headless --path . --script res://test/play.gd                   # whole games, no picture
+godot --headless --path . --script res://test/online.gd -- PATH_TO_SERVER  # a game server and the whole table, no picture
 godot --path . --script res://test/watch.gd -- /some/folder 3 0 100     # plays on the table and saves pictures
 ```
 
-The first two run on GitHub for every pull request, on Linux. Everything with a picture was only tried on
+The first two run on GitHub for every pull request, on Linux. The third one needs the program `online-server` from
+openmagic-stack-online, and takes half a minute. Everything with a picture was only tried on
 Windows so far. On a Linux computer without a screen, `watch.gd` should work with a virtual one and Mesa's
 software drawing, `xvfb-run -s "-screen 0 1600x900x24" godot --rendering-method gl_compatibility …`; nobody has tried
 that yet.

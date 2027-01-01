@@ -8,6 +8,8 @@ signal picked
 
 ## Whether it is to be seen. It fades in and out.
 var wanted := false
+## Whether this player is speaking now. Then the name is there as well.
+var speaking := false
 var _color := Color.WHITE
 var _edge: Variant  # the color of its frame now
 var _lost := false
@@ -75,7 +77,7 @@ func _show_facts(words: String) -> void:
 ## `asked` is for whoever points at the player: it shows the cards in hand and library. The life is on the fire in front
 ## of the player, so it is here only while that is `unseen`. `named` is for a player who can be chosen.
 func tell(asked: bool, unseen := false, named := false) -> void:
-	var on: bool = asked or unseen or named or %Facts.text != ""
+	var on: bool = asked or unseen or named or speaking or %Facts.text != ""
 	if on and (%Cards.visible != asked or %Life.visible != unseen):
 		%Cards.visible = asked
 		%Life.visible = unseen

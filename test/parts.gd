@@ -518,6 +518,12 @@ func _test_names() -> void:
 	_check(Hud.top_below(names, 1327, 410, 740) == 198, "a large picture covers a name")
 	_check(Hud.top_below(names, 1327, 610, 740) == 64, "a large picture covers the question")
 	_check(Hud.top_below([], 1327, 410, 740) == 64, "a large picture leaves its place without a reason")
+	# The corner is longer when there is a chat.
+	var none: Array[Rect2] = []
+	var large := Vector2(257, 410)
+	_check(Hud.beside_corner(Rect2(1420, 6, 180, 52), none, 1584, large, 740) == Vector2(1327, 64), "a large picture leaves its place without a chat")
+	_check(Hud.beside_corner(Rect2(1420, 6, 180, 160), none, 1584, large, 740) == Vector2(1327, 168), "a large picture covers the chat")
+	_check(Hud.beside_corner(Rect2(1420, 6, 180, 400), none, 1584, large, 740) == Vector2(1163, 64), "a large picture covers a long chat")
 
 
 func _test_hand() -> void:
@@ -1481,7 +1487,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false}
+const OPTIONS := {"stops": "useful", "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.
@@ -1533,6 +1539,8 @@ func _test_room_to_start() -> void:
 		for one in start.look.characters():
 			start.portraits.append(Portraits.framed(null, one.color))
 		start.options = OPTIONS.duplicate()
+		start.online = OnlineClient.new()
+		start.add_child(start.online)
 		screen.add_child(start)
 		start.get_node("%GoOn").show()
 		start.get_node("%InDeck").text = "24 creatures, 14 other spells, 22 lands"
@@ -1547,6 +1555,10 @@ func _test_room_to_start() -> void:
 		for one: Control in start.get_node("%Who").get_children():
 			rows[one.position.y] = true
 		_check(start.look.characters().size() == 4 and rows.size() == 1, "four characters sit in one row on a screen of %s" % size)
+		start.show_online()
+		await process_frame
+		var beside := (start._side as Control).get_global_rect()
+		_check(not beside.intersects((start.get_node("Root/Panel") as Control).get_global_rect()) and beside.end.x < size.x, "playing with others opens beside the start panel on a screen of %s: %s" % [size, beside])
 		start.free()
 
 		var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()
