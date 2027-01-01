@@ -161,13 +161,14 @@ void fragment() {
 	float wide = 0.40 * pow(max(1.0 - along * along, 0.0), 0.75) * (0.55 + 0.45 * exp(-max(behind, 0.0) * 1.3)) * (0.15 + 0.85 * fade);
 	float deep = (1.06 - length(c)) / max(wide, 0.0001);
 	float there = smoothstep(0.0, 0.07, behind) * step(0.004, wide);
-	float body = smoothstep(-0.10, 0.04, deep) * smoothstep(1.0, 0.25, deep);
+	float body = smoothstep(-0.20, -0.10, deep) * smoothstep(1.20, 0.80, deep);
 	float core = smoothstep(0.0, 0.06, deep) * smoothstep(0.46, 0.16, deep);
 	// Scratches along the way
 	float lines = 0.65 + 0.35 * cloud(vec2(deep * 9.0 + seed, along * 2.0));
-	vec3 color = mix(vec3(0.05, 0.10, 0.24), vec3(0.55, 0.80, 1.35), smoothstep(0.9, 0.2, deep) * lines);
+	// Dark at both edges, so that it is seen over white cards too.
+	vec3 color = mix(vec3(0.01, 0.02, 0.07), vec3(0.35, 0.62, 1.30), smoothstep(-0.08, 0.02, deep) * smoothstep(0.95, 0.35, deep) * lines);
 	ALBEDO = mix(color, vec3(2.2, 2.3, 2.5), core);
-	ALPHA = max(body * lines, core) * there * smoothstep(0.0, 0.3, fade);
+	ALPHA = max(body * 0.85, core) * there * smoothstep(0.0, 0.3, fade);
 }"
 
 ## Streaks of hot air behind whoever is faster than it should be. `UV.x` goes from behind to the front.
@@ -446,7 +447,7 @@ void fragment() {
 	ALPHA = clamp(covered * 0.94 + front, 0.0, 1.0) * inside * fade;
 }"
 
-## Jaws that close around a card, below it: teeth before and behind it, and two eyes.
+## Jaws that close around a card, below it: teeth before and behind it.
 const JAWS := "
 shader_type spatial;
 render_mode unshaded, shadows_disabled, depth_draw_never;
@@ -456,30 +457,33 @@ instance uniform float seed = 0.0;
 " + NOISE + "
 void fragment() {
 	// In halves of a card
-	vec2 p = (UV - 0.5) * vec2(3.0, 2.9);
-	float shut = smoothstep(0.30, 0.52, t) * (1.0 + 0.25 * exp(-pow((t - 0.56) / 0.05, 2.0)));
-	float n = cloud(p * 4.0 + seed + TIME * 0.4);
-	float shadow = smoothstep(1.45, 0.9, length(p * vec2(0.95, 0.92)) + 0.35 * (n - 0.5)) * smoothstep(0.0, 0.25, t);
-	// Gums bent around the card, and teeth that grow out of them
-	float bow = 0.16 * p.x * p.x;
-	float gum = mix(1.34, 1.16, shut) - bow;
-	float cell = p.x * 3.1 + (p.y > 0.0 ? 0.5 : 0.0);
-	float long_ = (0.16 + 0.10 * chance(vec2(floor(cell), seed + sign(p.y)))) * smoothstep(0.1, 0.4, t);
-	float tooth = (gum - abs(p.y)) / long_ + abs(fract(cell) - 0.5) * 2.0;
-	float is_tooth = smoothstep(1.0, 0.90, tooth) * step(abs(p.y), gum) * step(abs(p.x), 1.12);
-	float is_gum = smoothstep(0.085, 0.06, abs(abs(p.y) - gum - 0.06)) * smoothstep(1.3, 1.1, abs(p.x));
-	// Eyes before the card
-	vec2 e = vec2(abs(p.x) - 0.52, p.y + 1.30);
-	e = vec2(e.x * 0.94 + e.y * 0.34, e.y * 0.94 - e.x * 0.34);
-	float eye = length(e * vec2(1.0, 2.7)) - 0.20 * smoothstep(0.05, 0.3, t);
-	vec3 color = vec3(0.035, 0.0, 0.03);
-	color = mix(color, vec3(0.42, 0.03, 0.24), is_gum);
-	color = mix(color, mix(vec3(1.25, 0.95, 1.05), vec3(0.50, 0.12, 0.34), smoothstep(0.2, 1.0, tooth)), is_tooth);
-	float glow = exp(-max(eye, 0.0) * 11.0) * 0.75 * smoothstep(0.05, 0.3, t);
-	color = mix(color, vec3(1.5, 0.12, 0.85), glow);
-	color = mix(color, mix(vec3(2.2, 0.75, 1.6), vec3(0.1, 0.0, 0.05), smoothstep(0.035, 0.02, abs(e.x))), smoothstep(0.0, -0.03, eye));
+	vec2 p = (UV - 0.5) * vec2(3.2, 4.4);
+	// Open wide, and then shut with a snap that springs back a little
+	float shut = smoothstep(0.34, 0.50, t) * (1.0 + 0.3 * exp(-pow((t - 0.54) / 0.05, 2.0)));
+	float grown = smoothstep(0.0, 0.25, t);
+	float gum = mix(1.95, 1.52, shut) * mix(0.75, 1.0, grown) - 0.24 * p.x * p.x;
+	float off = abs(p.y);
+	float ends = smoothstep(1.52, 1.38, abs(p.x));
+	float n = cloud(p * 5.0 + seed);
+	// The dark inside
+	float mouth = smoothstep(0.02, -0.04, off - gum) * ends;
+	// Teeth of uneven length, each bent a little
+	float cell = p.x * 2.7 + (p.y > 0.0 ? 0.5 : 0.0);
+	float high = (0.42 + 0.22 * chance(vec2(floor(cell), seed + sign(p.y)))) * grown * (1.0 - 0.25 * p.x * p.x);
+	float up = (gum - off) / max(high, 0.001);
+	float side = abs(fract(cell + 0.10 * up * up) - 0.5) * 2.0;
+	float tooth = up + pow(side, 1.3) * 1.08;
+	float is_tooth = smoothstep(1.0, 0.90, tooth) * step(0.0, up) * ends;
+	float lip = abs(off - gum - 0.07 - 0.03 * n) / 0.085;
+	float is_lip = smoothstep(1.0, 0.8, lip) * ends;
+	vec3 color = mix(vec3(0.015, 0.0, 0.008), vec3(0.10, 0.004, 0.03), n * 0.6);
+	color = mix(color, mix(vec3(0.95, 0.88, 0.74), vec3(0.16, 0.03, 0.05), smoothstep(0.25, 1.0, side) * 0.8 + smoothstep(0.35, 0.0, up) * 0.6), is_tooth);
+	color = mix(color, mix(vec3(0.55, 0.03, 0.20), vec3(0.09, 0.004, 0.03), smoothstep(0.0, 0.7, lip)), is_lip);
+	// Breath in front of them
+	float glow = exp(-max(off - gum - 0.14, 0.0) * 7.0) * step(gum + 0.1, off) * ends * 0.5;
+	color = mix(color, vec3(0.45, 0.01, 0.16), step(0.001, glow) * (1.0 - max(is_lip, mouth)));
 	ALBEDO = color;
-	ALPHA = clamp(max(max(shadow * 0.88, max(is_tooth, is_gum) * smoothstep(0.05, 0.3, t)), glow), 0.0, 1.0) * fade;
+	ALPHA = clamp(max(max(mouth * 0.93, is_lip), glow), 0.0, 1.0) * smoothstep(0.0, 0.15, t) * fade;
 }"
 
 ## Stones that come out of the cloth one after the other, and sink again. `UV2.x` is the number of the stone.
@@ -493,9 +497,11 @@ varying flat float stone;
 " + NOISE + "
 void vertex() {
 	stone = UV2.x;
-	float n = chance(vec2(stone, seed));
-	float up = smoothstep(0.02 + 0.10 * n, 0.14 + 0.10 * n, t) * (1.0 + 0.16 * exp(-pow((t - 0.20 - 0.10 * n) / 0.03, 2.0)));
-	float down = smoothstep(0.72 + 0.10 * n, 0.90 + 0.10 * n, t);
+	// The lower rows come first and go last, so that no stone hangs in the air.
+	float comes = 0.03 * chance(vec2(stone, seed)) + 0.035 * UV2.y;
+	float goes = 0.03 * chance(vec2(stone, seed + 1.0)) + 0.035 * (2.0 - UV2.y);
+	float up = smoothstep(0.02 + comes, 0.14 + comes, t) * (1.0 + 0.16 * exp(-pow((t - 0.20 - comes) / 0.03, 2.0)));
+	float down = smoothstep(0.72 + goes, 0.90 + goes, t);
 	at = VERTEX;
 	VERTEX.y += (up - down - 1.0) * 0.085;
 }
@@ -612,9 +618,9 @@ func cut(at: Vector3, wait := 0.0, second := false) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_basis if camera else Basis.IDENTITY
 	out.position = at + Vector3(0, 0.03, 0) + eye.z * 0.07
-	var size := 0.36
+	var size := 0.42
 	out.basis = Basis(eye.x, eye.z, -eye.y).rotated(eye.z, -0.6 if second else 0.6).scaled_local(Vector3(-size if second else size, 1, size))
-	_play(out, CUTS, wait, 0.12, 0.38)
+	_play(out, CUTS, wait, 0.16, 0.4)
 	_later(self, wait + CUTS * 0.5, func() -> void: effects.sparks(at, Color("cfe2ff"), 14, 0.5, 0.008))
 
 
@@ -707,25 +713,27 @@ func withstand(card: Card3D, from: Vector3, wait := 0.0) -> void:
 func threaten(card: Card3D, wait := 0.0) -> void:
 	if not may():
 		return
-	var out := _mesh("jaws", JAWS, _card_sheet(), card)
-	# Below the card
-	out.position = Vector3(0, 0.0004, 0)
-	out.scale = Vector3(Card3D.WIDTH * 1.5, 1, Card3D.HEIGHT * 1.45)
-	_play(out, 0.8, wait, 0.15, 0.35)
+	var out := _mesh("jaws", JAWS, _card_sheet(), self)
+	# Before and behind it, also if it is tapped, and below the cards.
+	var half := Vector2(Card3D.HEIGHT, Card3D.WIDTH) / 2 if card.data.tapped else Vector2(Card3D.WIDTH, Card3D.HEIGHT) / 2
+	out.basis = card.goal.basis.rotated(Vector3.UP, PI / 2 if card.data.tapped else 0.0).scaled_local(Vector3(half.x * 3.2, 1, half.y * 4.4))
+	out.position = Vector3(card.goal.origin.x, Look.TABLE_HEIGHT + 0.0012, card.goal.origin.z)
+	_play(out, 0.9, wait, 0.2, 0.35)
 
 
 ## A wall rises before this card, towards the middle of the table.
 func wall(card: Card3D, wait := 0.0) -> void:
 	if not may():
 		return
-	var at := card.goal.origin
-	var way := -Vector3(card.goal.basis.z.x, 0, card.goal.basis.z.z).normalized()
 	var out := _mesh("wall", WALL, _stone_wall(), self)
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	out.position = Vector3(at.x, Look.TABLE_HEIGHT, at.z) + way * (Card3D.HEIGHT / 2 + 0.014)
-	out.basis = Basis(Vector3.UP, atan2(way.x, way.z))
+	# Cards are larger where there is room for it, and the wall with them.
+	var big := card.goal.basis.z.length()
+	var way := -Vector3(card.goal.basis.z.x, 0, card.goal.basis.z.z).normalized()
+	out.basis = Basis(Vector3.UP, atan2(way.x, way.z)).scaled(Vector3.ONE * big)
+	out.position = Vector3(card.goal.origin.x, Look.TABLE_HEIGHT, card.goal.origin.z) + way * (Card3D.HEIGHT / 2 + 0.014) * big
 	_play(out, 1.7, wait, 0.0, 0.01)
-	_later(self, wait + 0.15, func() -> void: effects.rubble(out.position))
+	_later(out, wait + 0.15, func() -> void: effects.rubble(out.position))
 
 
 ## Runs `t` from 0 to 1 after `wait`, stays, fades and is gone.
@@ -762,7 +770,8 @@ func _mesh(name_: String, code: String, sheet: Mesh, on: Node3D) -> MeshInstance
 		var paint := ShaderMaterial.new()
 		paint.shader = Shader.new()
 		paint.shader.code = code
-		paint.render_priority = 2
+		# What lies on a card stays below its numbers.
+		paint.render_priority = -1 if code in [NET, STEEL] else 2
 		_paints[name_] = paint
 	var out := MeshInstance3D.new()
 	out.mesh = sheet
@@ -854,7 +863,7 @@ static func _stone_wall() -> ArrayMesh:
 					continue
 				var half := 0.5 if row == 1 and i in [0, 5] else 1.0
 				var x := (i - 2.0) * SIZE.x if row != 1 else clampf((i - 2.5) * SIZE.x, -2.25 * SIZE.x, 2.25 * SIZE.x)
-				_stone(tool, Vector3(x, (row + 0.5) * SIZE.y, 0), SIZE * Vector3(half, 1, 1) * 0.475, number)
+				_stone(tool, Vector3(x, (row + 0.5) * SIZE.y, 0), SIZE * Vector3(half, 1, 1) * 0.475, number, row)
 				number += 1
 		_stones = tool.commit()
 		_stones.custom_aabb = AABB(Vector3(-0.08, -0.09, -0.02), Vector3(0.16, 0.17, 0.04))
@@ -862,8 +871,8 @@ static func _stone_wall() -> ArrayMesh:
 
 
 ## A block with edges that are cut off, so that they catch the light.
-static func _stone(tool: SurfaceTool, at: Vector3, half: Vector3, number: int) -> void:
-	tool.set_uv2(Vector2(number, 0))
+static func _stone(tool: SurfaceTool, at: Vector3, half: Vector3, number: int, row: int) -> void:
+	tool.set_uv2(Vector2(number, row))
 	const CUT_OFF := 0.0016
 	for axis in 3:
 		for side: float in [-1.0, 1.0]:

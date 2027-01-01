@@ -298,7 +298,8 @@ func _show_who_is_safe() -> void:
 			before += 1
 
 
-## Whether only hexproof keeps you from choosing this now: something else of its kind can be chosen.
+## Whether it is hexproof that keeps you from choosing this now: something else of its kind can be chosen, and what you
+## play may aim at what others control.
 func is_safe(id: int) -> bool:
 	var game := view.game
 	var card: Card3D = view.cards.get(id)
@@ -306,9 +307,26 @@ func is_safe(id: int) -> bool:
 		return false
 	if not game.my_turn_to_choose() or TableGame.kind_of(game.state.decision) != "choose_target":
 		return false
+	var at_others := _can_aim_at_others()
 	return game.state.decision.options.any(func(o: Dictionary) -> bool:
 		var other: Variant = view.find(TableGame.aim_of(o).get("object", -1))
-		return other != null and other.now.types.any(func(type: String) -> bool: return type in card.data.now.types))
+		return other != null and (at_others or other.now.controller != game.seat) and other.now.types.any(func(type: String) -> bool: return type in card.data.now.types))
+
+
+## Whether the words of what you play let this target belong to somebody else. Without words, or with several modes, it is
+## not known.
+func _can_aim_at_others() -> bool:
+	var played: Variant = view.game.state.view.get("announcing")
+	var about := TableGame.details_of(view.game.state.decision)
+	if played == null or played.source != about.get("source"):
+		return false
+	var words: String = played.own_text if played.get("own_text") else played.text
+	if "•" in words:
+		return false
+	# One piece for each target, in the order in which they are chosen
+	var targets := words.to_lower().split("target ").slice(1)
+	var which: int = about.get("index", 0)
+	return which < targets.size() and not "you control" in targets[which].get_slice(".", 0)
 
 
 ## Somebody tried to choose it anyway: shows once more why that does not work.
@@ -360,7 +378,7 @@ func _show_keywords(about: Dictionary, wait: float) -> void:
 		_gives = {"seat": by.data.now.controller, "from": target.global_position if target else view.life_point(about.to.player), "wait": wait}
 	if about.combat and _strikes_now(by):
 		var at := target.global_position if target else view.life_point(about.to.player)
-		view.moments.cut(at, maxf(wait - KeywordMoments.CUTS / 2, 0), _step != "first_strike_damage")
+		view.moments.cut(at, maxf(wait - KeywordMoments.CUTS, 0), _step != "first_strike_damage")
 	if by.signs and view.effects.strong:
 		by.signs.stir(maxf(wait - 0.2, 0))
 		if by.powers & CardPowers.FLYING:

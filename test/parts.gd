@@ -726,7 +726,7 @@ func _test_more_moments(view: TableView, ids: Array, me: int) -> void:
 	have.call(["haste"], [])
 	_check(await _begins(view, attack) == [0, 0], "but not later")
 	have.call(["vigilance", "menace"], [])
-	_check(await _begins(view, attack) == [0, 2], "an eye opens, and jaws close")
+	_check(await _begins(view, attack) == [1, 1], "an eye opens, and jaws close")
 	have.call(["vigilance"], [], {"tapped": true})
 	_check(await _begins(view, attack) == [0, 0], "no eye opens on a tapped card")
 	have.call(["first_strike"], [])
@@ -760,7 +760,14 @@ func _test_more_moments(view: TableView, ids: Array, me: int) -> void:
 	a.write(a.data, true, "1/1")
 	_check(await _begins(view, [then, hit]) == [0, 2], "but poison does, after it covered it")
 	state.decision = {"player": me, "kind": {"choose_target": {"source": 7, "index": 0}}, "options": [{"choice": {"target": {"object": ids[0]}}, "text": ""}]}
+	var announced: Variant = state.view.get("announcing")
 	if view.game.my_turn_to_choose():
+		state.view.announcing = {"source": 7, "card": null, "name": "", "text": "Target creature you control fights target creature you don't control.", "controller": me}
+		_check(not view._story.is_safe(ids[1]), "no shield if only own creatures are wanted")
+		state.decision.kind.choose_target.index = 1
+		_check(view._story.is_safe(ids[1]), "but for the second target, which is somebody else's")
+		state.decision.kind.choose_target.index = 0
+		state.view.announcing.text = "Target creature gets +3/+3 until end of turn."
 		_check(await _begins(view, []) == [0, 1], "a shield stands over what cannot be chosen")
 		_check(await _begins(view, []) == [0, 0], "only when you begin to choose")
 		_check(view._story.refuse(ids[1]) and not view._story.refuse(ids[0]), "and again if you try it")
@@ -768,6 +775,7 @@ func _test_more_moments(view: TableView, ids: Array, me: int) -> void:
 		_check(not view._story.is_safe(ids[1]), "but not if no creature can be chosen")
 	else:
 		_check(false, "it is my turn to choose in this test")
+	state.view.announcing = announced
 	state.decision = decision
 	state.view.battlefield = was
 	await _begins(view, [])

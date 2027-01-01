@@ -41,7 +41,6 @@ const int VIGILANCE = 128;
 const int HEXPROOF = 256;
 const int WARD = 512;
 const int INDESTRUCTIBLE = 1024;
-const int MENACE = 2048;
 // What has something around the card all the time. The others only have it while they matter.
 const int ALWAYS = TRAMPLE | DEATHTOUCH | LIFELINK | HEXPROOF | WARD | INDESTRUCTIBLE;
 
@@ -134,7 +133,7 @@ vec3 color_of(int number) {
 		case 9: return vec3(0.12, 0.84, 0.70);
 		case 10: return vec3(0.64, 0.42, 1.0);
 		case 11: return vec3(0.34, 0.66, 1.0);
-		case 12: return vec3(0.92, 0.20, 0.66);
+		case 12: return vec3(0.88, 0.17, 0.48);
 		case 13: return vec3(0.66, 0.74, 0.30);
 		case 14: return vec3(0.70, 0.60, 0.50);
 		default: return vec3(1.0, 0.36, 0.42);
@@ -305,24 +304,13 @@ vec4 around(float time) {
 			out_ = over(out_, vec3(0.75, 0.9, 1.0) * 1.15, line * pow(tail, 2.5) * 0.9 * max(stir, spread));
 		}
 	}
-	if ((powers & MENACE) != 0 && stir > 0.01) {
-		// A shadow with an edge like claws
-		float turn = atan(at.y / 0.07, at.x / 0.05) / 6.2831853;
-		float claw = abs(fract(turn * 22.0 + 0.15 * sin(time * 3.0)) - 0.5) * 2.0;
-		float deep = far / (0.006 + 0.016 * claw * stir);
-		out_ = over(out_, mix(vec3(0.03, 0.0, 0.03), vec3(0.85, 0.10, 0.55), smoothstep(0.55, 1.0, deep)), smoothstep(1.0, 0.85, deep) * 0.9 * stir);
-	}
 	if ((powers & VIGILANCE) != 0 && stir > 0.01) {
 		float turn = atan(at.y, at.x);
 		float ray = pow(0.5 + 0.5 * sin(turn * 28.0 + time * 0.8) * sin(turn * 11.0 - time * 0.5), 3.0);
 		out_ = over(out_, vec3(1.3, 0.72, 0.20), max(exp(-far / 0.0018), 0.55 * exp(-far / (0.0015 + 0.011 * ray))) * 0.85 * stir);
 	}
 	if ((powers & HASTE) != 0 && stir > 0.01) {
-		// Hot air that stays behind
-		float cell = floor(at.x * 260.0);
-		float run = fract(time * (1.6 + chance2(vec2(cell, own * 9.0))) + chance2(vec2(cell, 4.0)));
-		float streak = smoothstep(0.5, 0.1, abs(fract(at.x * 260.0) - 0.5)) * exp(-abs(far - 0.022 * run) / 0.006) * (1.0 - run);
-		out_ = over(out_, vec3(1.7, 1.05, 0.25), (streak * step(0.055, at.y) + 0.7 * exp(-far / 0.0035)) * stir);
+		out_ = over(out_, vec3(1.7, 0.85, 0.15), 0.8 * exp(-far / 0.0035) * stir);
 	}
 	if ((powers & HEXPROOF) != 0) {
 		// Honeycombs that get thinner towards the outside
@@ -339,8 +327,8 @@ vec4 around(float time) {
 		vec2 p = vec2(fract(along), (0.0195 - far) / 0.0085);
 		float ink = smoothstep(0.17, 0.07, letter(p, floor(mod(along, 26.0)) + floor(own * 50.0))) * step(0.0, p.y) * step(p.y, 1.0);
 		float ring = exp(-pow((far - 0.0085) / 0.0008, 2.0));
-		out_ = over(out_, vec3(0.05, 0.02, 0.10), smoothstep(0.022, 0.012, far) * 0.45);
-		out_ = over(out_, mix(vec3(0.24, 0.15, 0.42), vec3(1.1, 0.72, 1.9), stir), max(ink, ring) * 0.9);
+		out_ = over(out_, vec3(0.05, 0.02, 0.10), smoothstep(0.022, 0.012, far) * (0.30 + 0.2 * stir));
+		out_ = over(out_, mix(vec3(0.15, 0.09, 0.28), vec3(1.1, 0.72, 1.9), stir), max(ink, ring) * (0.75 + 0.2 * stir));
 	}
 	if ((powers & STRIKES) != 0 && stir > 0.01) {
 		// Light that runs along a blade, twice for who strikes twice
