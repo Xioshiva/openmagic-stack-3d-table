@@ -1658,7 +1658,10 @@ func _test_opening() -> void:
 	await process_frame
 	await process_frame
 	_begun(main, "a key ends the opening")
+	# As in a game from the disk, which brings its answers to triggers
+	main._played.answers = {"a": {"answer": "yes", "ways": ["yes", "no"], "name": "A card", "text": ""}}
 	main.play_again()
+	_check(main.game.answers.all.is_empty(), "the next game begins with the answers to the triggers of the last one")
 	opening = _opening_of(main)
 	_check(opening != null, "the next game has an opening too")
 	var pictures := 0
