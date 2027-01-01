@@ -65,6 +65,7 @@ func _ready() -> void:
 	_curtain.close("Setting the table…")
 	if "--check" in OS.get_cmdline_user_args():
 		remember = false
+		Pictures.allowed = false
 	_read_settings()
 	_mark_running()
 	_sounds.set_volumes(_settings)
@@ -280,7 +281,7 @@ func faces_of(pack: CardPack3D) -> CardFaces:
 	_faces = CardFaces.new()
 	_faces.definition = _book.definition
 	_faces.back = look.card_back()
-	if pack.has_pictures:
+	if pack.has_pictures and Pictures.allowed:
 		_faces.pictures = Pictures.new()
 		_faces.pictures.printings = pack.printings
 		_faces.add_child(_faces.pictures)
@@ -418,6 +419,8 @@ func play(wish: Dictionary, short := false) -> void:
 	seat_people(sitting, chairs)
 
 	faces_of(wish.pack)
+	if _faces.pictures and wish.has("setup"):
+		_faces.pictures.expect(_book.all_in(wish.setup.seats.map(func(one: Dictionary) -> Dictionary: return one.deck)))
 	_played = wish
 	_saved_turn = -1
 	if wish.has("online"):

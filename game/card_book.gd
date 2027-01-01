@@ -31,6 +31,28 @@ func find(name: String) -> int:
 	return _names.find(name)
 
 
+## Every card that can be seen of these decks: [[its definition, whether it is a token]], with both sides of each card and
+## the tokens that they can make. `decks` are in the shape of the engine.
+func all_in(decks: Array) -> Array:
+	var names := {}
+	for deck: Dictionary in decks:
+		for part: String in ["main", "sideboard", "attractions", "commanders"]:
+			for line: Variant in deck.get(part, []):
+				# An Attraction can say which of its numbers are lit up: "Name (2, 6)".
+				names[String(line[0] if line is Array else line).get_slice(" (", 0) if part == "attractions" else line[0] if line is Array else line] = false
+	for token: String in _engine.tokens_of(PackedStringArray(names.keys())):
+		# Two cards that meld become a real card.
+		names[token] = definition(find(token)).get("layout") != "melded"
+	var out := []
+	for name: String in names:
+		var number := find(name)
+		if number >= 0:
+			var card := definition(number)
+			for side: Dictionary in [card] + (card.faces if card.get("faces") else []):
+				out.append([side, names[name]])
+	return out
+
+
 ## A definition in the shape of a card on the table, for everything that draws cards.
 ## `item` can be something on the stack, whose own words and name come first.
 static func as_card(printed: Dictionary, number: int, item := {}) -> Dictionary:

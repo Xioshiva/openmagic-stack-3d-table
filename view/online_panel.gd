@@ -178,6 +178,8 @@ func _be_ready(now: bool) -> void:
 			var answer := await client.ask({"type": "deck", "list": start.own_deck(), "name": start.deck_name()})
 			if answer.type == "error":
 				return answer
+			# The others' decks are not known before they play them.
+			start.expect_own_deck()
 		return await client.ask({"type": "ready", "ready": now}))
 
 

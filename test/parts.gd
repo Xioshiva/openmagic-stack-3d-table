@@ -102,6 +102,7 @@ func _init() -> void:
 
 
 func _run() -> void:
+	Pictures.allowed = false
 	_test_layout()
 	_test_shapes()
 	_test_island()
@@ -251,9 +252,108 @@ class Unanswered extends Pictures:
 		return {}
 
 
+## Answers by itself. It knows all cards but one.
+class Answering extends Pictures:
+	var addresses: PackedStringArray = []
+	var silent := false
+	var held := false
+	func _request(address: String, body := "") -> Array:
+		addresses.append(address)
+		await get_tree().process_frame
+		while held:
+			await get_tree().process_frame
+		troubled = silent
+		if silent:
+			return [0, PackedByteArray()]
+		if address.begins_with("picture"):
+			return [200, Image.create_empty(20, 28, false, Image.FORMAT_RGB8).save_jpg_to_buffer()]
+		var data := []
+		for one: Dictionary in JSON.parse_string(body).identifiers if body else [{"name": address.uri_decode().get_slice("\"", 1)}]:
+			if one.name != "Shock":
+				data.append({"name": one.name, "image_uris": {"normal": "picture of " + one.name}})
+		return [200, JSON.stringify({"data": data}).to_utf8_buffer()]
+
+
+## Writes down which pictures the table looks for.
+class Noting extends Pictures:
+	var files := {}
+	func want(_key: String, card: Dictionary, token: bool) -> bool:
+		files[file_of(card, token)] = card.name
+		return true
+
+
 func _test_pictures() -> void:
 	var usual := Pictures.folder
 	Pictures.folder = "user://test-pictures"
+	for file in DirAccess.get_files_at(Pictures.folder) if DirAccess.dir_exists_absolute(Pictures.folder) else PackedStringArray():
+		DirAccess.remove_absolute(Pictures.folder.path_join(file))
+	# A whole deck before the game. The cards that are seen then are there.
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var book := CardBook.new(engine)
+	var deck: Dictionary = engine.parse_deck("4 Krenko, Mob Boss\n4 Shock\n4 Delver of Secrets\n48 Mountain")
+	var all := book.all_in([deck, deck])
+	_check(all.map(func(one: Array) -> Array: return [one[0].name, one[1]]) == [["Krenko, Mob Boss", false], ["Shock", false], ["Delver of Secrets", false], ["Insectile Aberration", false], ["Mountain", false], ["Goblin", true]], "the cards, their other sides and their tokens: %s" % [all.map(func(one: Array) -> String: return one[0].name)])
+	var coming := Answering.new()
+	root.add_child(coming)
+	coming.expect(all)
+	_check(coming.left() == 6, "six pictures are on their way: %d" % coming.left())
+	while coming.left():
+		await process_frame
+	_check(DirAccess.get_files_at(Pictures.folder).size() == 5, "all but one came")
+	var asked := coming.addresses.size()
+	coming.expect(all)
+	_check(coming.left() == 0 and coming.addresses.size() == asked, "nobody asks twice")
+	var shown := []
+	coming.found.connect(func(key: String, _picture: Texture2D) -> void: shown.append(key))
+	coming.broken.connect(func(key: String) -> void: shown.append("broken " + key))
+	_check(coming.want("a", all[0][0], false) and coming.want("b", all[5][0], true) and not coming.want("c", all[1][0], false), "two are there, and the third one will not come")
+	FileAccess.open(Pictures.file_of(all[4][0], false), FileAccess.WRITE).store_string("no picture")
+	coming.want("d", all[4][0], false)
+	var until := Time.get_ticks_msec() + 5000
+	while shown.size() < 3 and Time.get_ticks_msec() < until:
+		await process_frame
+	shown.sort()
+	_check(shown == ["a", "b", "broken d"] and not FileAccess.file_exists(Pictures.file_of(all[4][0], false)), "a broken one goes: %s" % [shown])
+	# Without a connection it stays with text cards, until the next game.
+	coming.silent = true
+	coming.expect(all)
+	while coming.left():
+		await process_frame
+	_check(coming.troubled and coming.want("d", all[4][0], false) == false, "nothing came")
+	coming.silent = false
+	coming.expect(all)
+	while coming.left():
+		await process_frame
+	_check(not coming.troubled and FileAccess.file_exists(Pictures.file_of(all[4][0], false)), "it tries again with the next game")
+	coming.free()
+	await _test_waiting_for_pictures()
+	for file in DirAccess.get_files_at(Pictures.folder):
+		DirAccess.remove_absolute(Pictures.folder.path_join(file))
+
+	# What the table looks for in a game was there before.
+	var noting := Noting.new()
+	var faces := CardFaces.new()
+	faces.definition = book.definition
+	faces.pictures = noting
+	faces.add_child(noting)
+	root.add_child(faces)
+	var ready: Dictionary = engine.ready_decks("commander")
+	var decks: Array = ready.values().slice(0, 2).map(func(list: String) -> Dictionary: return engine.parse_deck(list))
+	_check(engine.start({"format": "commander", "seed": 5, "seats": decks.map(func(one: Dictionary) -> Dictionary: return {"name": "A", "deck": one, "bot": "rules"})}), engine.problem)
+	for i in 250:
+		engine.run_bots(8)
+		var view: Dictionary = engine.handle(0, {"type": "look"}).view
+		for c: Dictionary in view.battlefield + view.exile + view.players[0].graveyard + view.players[1].graveyard + view.players[0].command:
+			if c.now.name:
+				faces.front(c)
+	var before := {}
+	for one: Array in book.all_in(decks):
+		before[Pictures.file_of(one[0], one[1])] = true
+	var late := noting.files.keys().filter(func(file: String) -> bool: return not before.has(file)).map(func(file: String) -> String: return noting.files[file])
+	_check(noting.files.size() > 20 and late.is_empty(), "%d pictures, and these were not expected: %s" % [noting.files.size(), late])
+	faces.free()
+
 	var pictures := Unanswered.new()
 	root.add_child(pictures)
 	pictures.want("a", {"name": "Goblin", "colors": ["R"], "power": 1, "toughness": 1}, true)
@@ -268,6 +368,62 @@ func _test_pictures() -> void:
 	pictures.free()
 	DirAccess.remove_absolute(Pictures.folder)
 	Pictures.folder = usual
+
+
+## Before a game, the start screen waits for the pictures. The player can begin without them.
+func _test_waiting_for_pictures() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	main.remember = false
+	root.add_child(main)
+	while not main.start:
+		await process_frame
+	var start: StartScreen = main.start
+	var slow := Answering.new()
+	slow.held = true
+	start._faces.pictures = slow
+	start._faces.add_child(slow)
+	var began := []
+	start.begun.disconnect(main.begin)
+	start.begun.connect(func(wish: Dictionary) -> void: began.append(wish))
+	start.wish.merge({"opponents": 1, "format": "sixty_card", "deck": ""}, true)
+	start._fill()
+	start._begin()
+	for i in 5:
+		await process_frame
+	_check(began.is_empty() and start._start.text.begins_with("Getting card pictures, 0 of ") and not start._start.disabled, "it waits for pictures: %s" % start._start.text)
+	start._start.pressed.emit()
+	for i in 3:
+		await process_frame
+	_check(began.size() == 1 and start._start.text == StartScreen.PLAY, "pressing again begins without them")
+	# Whoever changes something while waiting does not want that game any more.
+	start._begin()
+	await process_frame
+	start._fill()
+	for i in 3:
+		await process_frame
+	_check(began.size() == 1 and start._start.text == StartScreen.PLAY and not start._start.disabled, "another choice ends the waiting")
+	# A first game takes over, and begins once.
+	start._begin()
+	await process_frame
+	start._begin_first()
+	for i in 3:
+		await process_frame
+	_check(began.size() == 1 and start._waits, "the first game waits instead")
+	slow.held = false
+	var until := Time.get_ticks_msec() + 20000
+	while began.size() == 1 and Time.get_ticks_msec() < until:
+		await process_frame
+	_check(began.size() == 2 and began[1].get("guide") and slow.left() == 0, "it begins with all of its pictures: %d left" % slow.left())
+	# Nobody waits without a connection.
+	slow.silent = true
+	start.wish.deck = start._ready_made[-1]
+	start._fill()
+	start._begin()
+	until = Time.get_ticks_msec() + 3000
+	while began.size() == 2 and Time.get_ticks_msec() < until:
+		await process_frame
+	_check(began.size() == 3, "without a connection the game begins at once")
+	main.free()
 
 
 func _test_sounds() -> void:

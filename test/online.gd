@@ -38,6 +38,7 @@ func _until(what: Callable, name: String, seconds := 20.0) -> bool:
 
 
 func _run() -> void:
+	Pictures.allowed = false
 	var args := OS.get_cmdline_user_args()
 	_server = OS.create_process(args[0], ["--listen", "127.0.0.1:%d" % PORT, "--no-data", "--requests", "5000"]) if args else -1
 	if _check(_server > 0, "the path to the server is missing"):

@@ -162,6 +162,27 @@ impl RulesEngine {
         self.note(led).unwrap_or_default()
     }
 
+    /// The names of all tokens that these cards can make, and of what they can meld into.
+    #[func]
+    fn tokens_of(&self, names: PackedStringArray) -> PackedStringArray {
+        let mut todo: Vec<CardId> = names.as_slice().iter().filter_map(|n| self.db.find(&n.to_string())).collect();
+        let mut found = BTreeMap::new();
+        while let Some(id) = todo.pop() {
+            let Ok(card) = self.db.read(id) else {
+                continue;
+            };
+            let mut texts = vec![];
+            collect_tokens(&serde_json::to_value(&**card).expect("plain data"), false, &mut texts);
+            for text in texts {
+                if let Some(id) = self.db.find(&text).filter(|id| self.db.is_token(*id) && !found.contains_key(id)) {
+                    found.insert(id, text);
+                    todo.push(id);
+                }
+            }
+        }
+        found.values().map(|name| GString::from(name)).collect()
+    }
+
     /// Starts a game from `{"format", "seed", "seats": [{"name", "deck", "bot"}]}`.
     #[func]
     fn start(&mut self, setup: VarDictionary) -> bool {
@@ -275,6 +296,21 @@ impl Running {
 
 fn read<T: DeserializeOwned>(value: &Variant) -> Outcome<T> {
     serde_json::from_value(from_godot(value)).map_err(|e| e.to_string())
+}
+
+/// What stands where a definition names tokens: elsewhere, "Goblin" is only a kind of creature.
+fn collect_tokens(value: &Value, here: bool, into: &mut Vec<String>) {
+    match value {
+        Value::String(text) if here => into.push(text.clone()),
+        Value::Array(all) => all.iter().for_each(|v| collect_tokens(v, here, into)),
+        Value::Object(all) => {
+            for (key, v) in all {
+                let names = matches!(key.as_str(), "token" | "into" | "also" | "one_of");
+                collect_tokens(v, names && !v.is_object(), into);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn dictionary(value: &impl Serialize) -> VarDictionary {
