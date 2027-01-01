@@ -1,7 +1,7 @@
 class_name CameraRig
 extends Node3D
 ## A camera to move around the table with, as in Tabletop Simulator: hold the right button to turn,
-## the middle one to move, the wheel to go closer. W A S D also move, Q and E turn.
+## the middle one to move, the wheel to go closer. W A S D also move, X and C turn.
 
 const FOV := 42.0
 ## The table fits into a window of this shape. A narrower one shows more above and below it instead.
@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 		var by := Vector2(_held(KEY_D) - _held(KEY_A), _held(KEY_S) - _held(KEY_W))
 		if by:
 			_move(by * delta * _distance * 0.6)
-		_to.turn += (_held(KEY_E) - _held(KEY_Q)) * delta * 1.6
+		_to.turn += (_held(KEY_C) - _held(KEY_X)) * delta * 1.6
 	if _at_home:
 		_to.target.x = _aside()
 	var weight := 1 - exp(-7 * delta)

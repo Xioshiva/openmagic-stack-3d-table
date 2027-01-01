@@ -14,14 +14,16 @@ const KEYS: Array = [
 	[["undo"], "Take back"],
 	[["Ctrl"], "Full control for this step"],
 	[["Shift + Ctrl", "full_control"], "Full control until you switch it off"],
-	[["show_phases"], "Show phases"],
+	[["quick_tap", "quick_tap"], "Tap everything for mana"],
+	[["Hold", "quick_tap"], "Tap one card for mana with a click"],
 	[],
 	[["table_back"], "Close, or open the options"],
 	[["Arrows", "table_use"], "Choose a card or a button, and use it"],
 	[["view_home", "view_above"], "Your seat, and the view from above"],
 	[["view_seat_1", "view_seat_2", "view_seat_3"], "The seats of the others"],
 	[["W", "A", "S", "D"], "Move the view"],
-	[["Q", "E", "Right button"], "Turn the view"],
+	[["X", "C", "Right button"], "Turn the view"],
+	[["show_phases"], "Show phases"],
 	[["full_screen"], "Full screen"],
 ]
 const WORDS := 21

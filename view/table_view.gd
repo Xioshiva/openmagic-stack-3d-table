@@ -43,6 +43,10 @@ var _places := Places.new()
 var _starts := 0
 
 var _by_object := {}
+## The ways to tap for mana before there is anything to pay, by the number of the card.
+var _mana := {}
+## While this is on, a click only taps for mana, and at once.
+var quick := false
 var _by_player := {}
 var _plain: Array = []
 
@@ -436,7 +440,31 @@ func _glow_of(card: Dictionary) -> String:
 			return "attack"
 		if card.id in a.blockers:
 			return "block"
-	return "usable" if _by_object.has(card.id) else "none"
+	if _mana.has(card.id) and _shows_mana() and (quick or not _by_object.has(card.id)):
+		return "mana"
+	return "usable" if _by_object.has(card.id) and not quick else "none"
+
+
+## Cards that can be tapped early only glow for whoever pays by hand, or holds the key for it. Otherwise all lands would.
+func _shows_mana() -> bool:
+	return quick or not game.settings.auto_pay
+
+
+## From now on a click only taps for mana, or does what it always does.
+func tap_quickly(on: bool) -> void:
+	quick = on
+	cards.keys().map(glow_again)
+
+
+## After something else changed the glow of this card.
+func glow_again(id: int) -> void:
+	var card: Card3D = cards.get(id)
+	if card and card.data:
+		card.shine(_glow_of(card.data))
+
+
+func gives_mana(id: int) -> bool:
+	return _mana.has(id)
 
 
 ## Who fights whom, with what is only planned.
@@ -612,14 +640,15 @@ func _process(delta: float) -> void:
 
 func _sort_options() -> void:
 	_by_object.clear()
+	_mana.clear()
 	_by_player.clear()
 	_plain = []
 	if not game.my_turn_to_choose():
 		return
 	var kind := TableGame.kind_of(game.state.decision)
 	for option: Dictionary in game.state.decision.options:
-		# Tapping for mana early is only useful when paying by hand.
-		if kind == "priority" and game.settings.auto_pay and TableGame.choice_of(option) == "tap_for_mana":
+		if kind == "priority" and TableGame.choice_of(option) == "tap_for_mana":
+			_mana.get_or_add(TableGame.object_of(option), []).append(option)
 			continue
 		if TableGame.object_of(option) >= 0:
 			_by_object.get_or_add(TableGame.object_of(option), []).append(option)
@@ -681,17 +710,24 @@ func find(id: Variant) -> Variant:
 
 
 func can_use(id: int) -> bool:
-	return _by_object.has(id)
+	return not _ways(id).is_empty()
+
+
+## The options for this card, with those to tap it for mana.
+func _ways(id: int) -> Array:
+	return _mana.get(id, []) if quick else _by_object.get(id, []) + _mana.get(id, [])
 
 
 ## Whether this card attacks, blocks or joins a band now, so that an arrow can go from it to somebody.
 func aims(id: int) -> bool:
-	return can_use(id) and TableGame.choice_of(_by_object[id][0]) in ["attack", "block", "band"]
+	return _by_object.has(id) and TableGame.choice_of(_by_object[id][0]) in ["attack", "block", "band"]
 
 
 ## Everything on the table and in the hand that can be used, from the left to the right.
 func usable_cards() -> Array:
-	var ids := _by_object.keys()
+	var ids := _mana.keys() if quick else _by_object.keys()
+	if _shows_mana() and not quick:
+		ids += _mana.keys().filter(func(id: int) -> bool: return id not in ids)
 	if game.fight.picked:
 		# Now is about whom they fight. Players are among the buttons.
 		ids = game.fight.targets().filter(func(t: Dictionary) -> bool: return t.has("object")).map(func(t: Dictionary) -> int: return t.object)
@@ -718,13 +754,15 @@ func _use(option: Dictionary) -> void:
 
 ## A card was clicked: use it, or ask which way.
 func pick(id: int) -> void:
-	var options: Array = _by_object.get(id, [])
+	var options := _ways(id)
 	if options.is_empty():
 		return
 	if game.fight.can(id):
 		return plan_anew(game.fight.pick.bind(id))
 	var plain_way: bool = TableGame.choice_of(options[0]) not in ["cast_as", "play_land_as"]
-	if options.size() == 1 and plain_way:
+	# Mana that nobody asked for cannot be given back, so a click that was meant for something else only opens the menu.
+	var early: bool = options[0] in _mana.get(id, []) and not _shows_mana()
+	if options.size() == 1 and plain_way and not early:
 		_use(options[0])
 	else:
 		hud.open_menu(game, options)

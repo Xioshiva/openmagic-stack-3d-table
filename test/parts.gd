@@ -33,6 +33,7 @@ func _run() -> void:
 	_test_hand()
 	await _test_choices()
 	await _test_stops()
+	await _test_mana()
 	_test_interface()
 	_test_sickness()
 	_test_turns()
@@ -417,6 +418,58 @@ func _test_hand() -> void:
 			var last := camera.unproject_position(TableLayout.hand(camera, count - 1, count, false).origin).x
 			_check(first > TableLayout.PLATE and (last < screen.x - TableLayout.QUESTION or screen.x < 1200), "a hand of %d is covered at %s" % [count, size])
 	camera.free()
+
+
+## Mana that will be gone is not passed away without a word, and what stays is no reason to ask.
+func _test_mana() -> void:
+	var tap := func(id: int, kind := 4) -> Dictionary: return {"tap_for_mana": {"object": id, "ability": 0, "mana": range(6).map(func(i: int) -> int: return int(i == kind))}}
+	var with := func(step: String, mana: Array, choices := ["pass", {"cast": 5}], stack := []) -> TableGame:
+		var game := _game(step, 0, "priority", choices, stack)
+		game.state.view.players = range(3).map(func(i: int) -> Dictionary: return {"id": i, "mana": mana if i == 0 else [9, 0, 0, 0, 0, 0]})
+		game._watch_mana({"turn": 3, "step": step, "players": range(3).map(func(i: int) -> Dictionary: return {"id": i, "mana": [0, 0, 0, 0, 0, 0]})})
+		return game
+	var none := [0, 0, 0, 0, 0, 0]
+	var green := [0, 0, 0, 0, 2, 0]
+	_check(with.call("upkeep", none).fleeting_mana() == [], "only one's own mana counts")
+	_check(with.call("upkeep", green).fleeting_mana() == green, "knows what will be lost")
+	_check(_taken(with.call("upkeep", none)) == "pass" and _taken(with.call("upkeep", green)) == "ask", "asks before mana is lost")
+	_check(_taken(with.call("upkeep", green, ["pass", tap.call(3)])) == "pass", "but not if there is no use for it")
+	_check(_taken(with.call("upkeep", green, ["pass", {"cast": 5}], [{"controller": 0, "name": "Shock"}])) == "pass", "nor while the step cannot end")
+	var by_hand: TableGame = with.call("upkeep", green, ["pass", tap.call(3)])
+	by_hand._tapped = true
+	_check(_taken(by_hand) == "ask", "whoever tapped for it is asked in any case")
+	var on_the_way: TableGame = with.call("upkeep", green)
+	on_the_way.skip = {"turn": 3, "step": "", "whatever_happens": false}
+	_check(_taken(on_the_way) == "ask", "also on the way to somewhere else")
+	on_the_way.skip.whatever_happens = true
+	_check(_taken(on_the_way) == "pass", "but not when the whole turn is passed")
+	_check(Wording.button(on_the_way, on_the_way.state.decision.options[0]) == Signs.text("Continue, lose 2{G}"), "the button says what is lost")
+	_check(Signs.text("2{G}") in Wording.question(on_the_way), "and so does the question")
+	_check(Wording.mana([1, 0, 0, 3, 0, 1]) == "{W}3{R}{C}", "mana in signs")
+
+	# What outlasts a step stays, until it is spent.
+	var stays: TableGame = with.call("upkeep", green)
+	var was: Dictionary = stays.state.view.duplicate(true)
+	stays.state.view.step = "draw"
+	stays._watch_mana(was)
+	_check(stays.fleeting_mana() == [] and _taken(stays) == "pass", "mana that stays is no reason to ask")
+	was = stays.state.view.duplicate(true)
+	stays.state.view.players[0].mana = [0, 0, 0, 0, 1, 1]
+	stays._watch_mana(was)
+	_check(stays.fleeting_mana() == [0, 0, 0, 0, 0, 1], "but what is new may be lost")
+	was = stays.state.view.duplicate(true)
+	stays.state.view.players[0].mana = [0, 0, 0, 0, 2, 0]
+	stays._watch_mana(was)
+	_check(stays.fleeting_mana() == [0, 0, 0, 0, 1, 0], "also of the same kind")
+
+	# What is tapped when everything is.
+	var all: TableGame = with.call("precombat_main", none, ["pass", tap.call(1), tap.call(2, 0), tap.call(2, 1), tap.call(3), tap.call(4), tap.call(6)])
+	all.state.view.battlefield = [[1, ["land"]], [2, ["land"]], [3, ["creature"]], [4, ["artifact"]], [6, ["land"]]].map(func(c: Array) -> Dictionary: return {"id": c[0], "now": {"name": "Card", "types": c[1], "controller": 0}})
+	var words := ["", "Tap Forest #1 for {G}", "Tap Coast #2 for {W}", "Tap Coast #2 for {U}", "Tap Elf #3 for {G}", "Use Treasure #4 for {G} ({T}, Sacrifice this)", "Tap Spring #6 for {G} and lose 1 life"]
+	for i in words.size():
+		all.state.decision.options[i].text = words[i]
+	var free := all.free_mana()
+	_check(free.keys() == [1, 2] and free[1].size() == 1 and free[2].size() == 2, "only what gives mana for nothing, and no creatures")
 
 
 ## Stops ask on an empty stack, in the turns that they are for, also on the way to somewhere else.
