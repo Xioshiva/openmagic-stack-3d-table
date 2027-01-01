@@ -23,6 +23,8 @@ func _init(for_view: TableView) -> void:
 
 
 func _ready() -> void:
+	# While the table is set nobody sees that this takes longer than a picture. Later it would stop the game.
+	ManaPool.prepare()
 	for seat in view.people.size():
 		var pool := ManaPool.new()
 		add_child(pool)

@@ -35,6 +35,8 @@ var _given_up := {}
 var _busy := false
 var _loading := 0
 var _tasks: Array[int] = []
+## Pictures that are ready to be shown: [key, image].
+var _unpacked: Array[Array] = []
 signal _one_done
 
 
@@ -256,7 +258,17 @@ func _unpack(key: String, file: String) -> void:
 
 
 func _show(key: String, image: Image) -> void:
-	found.emit(key, ImageTexture.create_from_image(image))
+	_unpacked.append([key, image])
+	set_process(true)
+
+
+## Shows only one of them in each picture of the table, because every one has to go to the graphics card.
+func _process(_delta: float) -> void:
+	if _unpacked:
+		var next: Array = _unpacked.pop_front()
+		found.emit(next[0], ImageTexture.create_from_image(next[1]))
+	else:
+		set_process(false)
 
 
 func _report(key: String) -> void:

@@ -42,6 +42,7 @@ func _run() -> void:
 			if led:
 				var lords := range(3).map(func(n: int) -> Dictionary: return {"name": "Bot %d" % (n + 1), "deck": led[(n + 1) % led.size()], "bot": "rules"})
 				await _play(engine, {"format": format, "seed": 2, "seats": [{"name": "Ann", "deck": led[0]}] + lords}, {"stops": "useful", "auto_pay": true, "delay": 0.0})
+		_test_together(engine, {"format": "open", "seed": 11, "seats": bots.call(4)})
 		if pack.has_pictures:
 			await _test_triggers(engine)
 			await _test_shown_cards(engine)
@@ -49,6 +50,39 @@ func _run() -> void:
 	_check(_attacks > 5, "too few attacks")
 	_check(_blocks > 5, "too few blocks: %d" % _blocks)
 	_end()
+
+
+## Bots that go on by themselves play the same game as one by one, and nothing that can be seen is left out. Cards that stay
+## as they are come as the same dictionaries again.
+func _test_together(engine: RefCounted, setup: Dictionary) -> void:
+	_check(engine.start(setup), engine.problem)
+	var last: Dictionary = engine.handle(0, {"type": "look", "seen": 0})
+	var passes := 0
+	var kept := 0
+	var changed := 0
+	while engine.waiting_for() >= 0 and last.view.turn < 24 and not _failed:
+		_check(engine.run_bots_on(300) > 0, engine.problem)
+		var now: Dictionary = engine.handle(0, {"type": "look", "seen": last.seen})
+		if engine.only_passed:
+			passes += 1
+			_check(now.events.all(func(e: Dictionary) -> bool: return not e.text), "says that bots only passed, but: %s" % [now.events])
+			for what: String in ["battlefield", "stack", "players", "combat", "exile", "step", "turn"]:
+				_check(now.view[what] == last.view[what], "bots only passed, but this is different: " + what)
+		var before := {}
+		for c: Dictionary in last.view.battlefield:
+			before[c.id] = c
+		for c: Dictionary in now.view.battlefield:
+			if before.has(c.id):
+				_check(is_same(c, before[c.id]) == (c == before[c.id]), "a card is the same dictionary exactly when it did not change: %s" % c.now.name)
+				kept += int(is_same(c, before[c.id]))
+				changed += int(not is_same(c, before[c.id]))
+		last = now
+	_check(kept > changed and changed > 20, "most cards stay as they are: %d, and %d do not" % [kept, changed])
+	var together: String = engine.record()
+	_check(engine.start(setup), engine.problem)
+	while engine.record().length() < together.length() and engine.run_bots(1) > 0:
+		pass
+	_check(engine.record() == together, "bots play another game when they go on by themselves")
 
 
 ## In whole games where Ann does nothing, so that all questions come from her settings.

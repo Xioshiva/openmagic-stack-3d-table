@@ -21,6 +21,7 @@ var _to_draw: Array[Dictionary] = []
 ## What to draw if a picture from the cache cannot be read.
 var _drafts := {}
 var _drawing := false
+var _tasks: Array[int] = []
 var _viewport: SubViewport
 var _drawer: CardDrawer
 
@@ -37,6 +38,12 @@ func _ready() -> void:
 	if pictures:
 		pictures.found.connect(func(key: String, picture: Texture2D) -> void: _paint(key, picture))
 		pictures.broken.connect(func(key: String) -> void: _draw_soon(_drafts[key]))
+
+
+func _exit_tree() -> void:
+	for task in _tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_tasks.clear()
 
 
 ## Cards with the same key look the same.
@@ -166,12 +173,47 @@ func _draw_all() -> void:
 		_drawer.queue_redraw()
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
-		var image := _viewport.get_texture().get_image()
-		# The picture may have been quicker.
-		if image and not _materials[next.key].albedo_texture:
-			if wide:
-				image.rotate_90(COUNTERCLOCKWISE)
-			round_corners(image)
-			image.generate_mipmaps()
-			_paint(next.key, ImageTexture.create_from_image(image))
+		_fetch(next.key, wide)
 	_drawing = false
+
+
+## Gets what was drawn from the graphics card. To ask for it at once would stop the table until the card has finished
+## everything else, so it comes a few pictures later.
+func _fetch(key: String, wide: bool) -> void:
+	var drawn := _viewport.get_texture()
+	var device := RenderingServer.get_rendering_device()
+	var texture := RenderingServer.texture_get_rd_texture(drawn.get_rid()) if device else RID()
+	if texture.is_valid() and device.texture_get_format(texture).format == RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM \
+			and device.texture_get_data_async(texture, 0, _on_fetched.bind(weakref(self), key, wide, _viewport.size)) == OK:
+		return
+	var image := drawn.get_image()
+	if image:
+		_finish(key, wide, image)
+
+
+## The table may be gone when this comes.
+static func _on_fetched(data: PackedByteArray, to: WeakRef, key: String, wide: bool, size: Vector2i) -> void:
+	var faces: CardFaces = to.get_ref()
+	if faces and faces.is_inside_tree() and data.size() == size.x * size.y * 4:
+		faces._finish(key, wide, Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, data))
+
+
+## Cuts the card out of the picture, on another thread.
+func _finish(key: String, wide: bool, image: Image) -> void:
+	_tasks = _tasks.filter(func(task: int) -> bool:
+		if WorkerThreadPool.is_task_completed(task):
+			WorkerThreadPool.wait_for_task_completion(task)
+			return false
+		return true)
+	_tasks.append(WorkerThreadPool.add_task(func() -> void:
+		if wide:
+			image.rotate_90(COUNTERCLOCKWISE)
+		round_corners(image)
+		image.generate_mipmaps()
+		_show.call_deferred(key, image)))
+
+
+func _show(key: String, image: Image) -> void:
+	# The picture may have been quicker.
+	if not _materials[key].albedo_texture:
+		_paint(key, ImageTexture.create_from_image(image))

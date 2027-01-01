@@ -28,21 +28,30 @@ static var _shade_paint: ShaderMaterial
 var id := -1
 ## What the engine says about it. Empty for a card that nobody may see.
 var data := {}
+## How many equal cards lie in its heap on the battlefield, 0 below the top, or -1 anywhere else.
+var in_heap := -1
 ## Where it belongs, in the world. The scale is its size.
-var goal := Transform3D.IDENTITY
+var goal := Transform3D.IDENTITY:
+	set(place):
+		if goal != place:
+			goal = place
+			set_process(true)
 ## The table that it lies on.
 var shape: TableShape
 ## Glides quicker, for cards in the hand that follow the camera.
 var quick := false
 ## Held a little over the table, for the card under the mouse.
-var raised := 0.0
+var raised := 0.0:
+	set(high):
+		if raised != high:
+			raised = high
+			set_process(true)
 ## Whether the mouse is on it. Then it says in words what letters or colours only hint at.
 var pointed_at := false:
 	set(now):
 		if pointed_at != now:
 			pointed_at = now
-			if data:
-				write(data, _write_like[0], _write_like[1], _write_like[2])
+			write_again()
 var glow := "none"
 var faded := false
 
@@ -333,6 +342,12 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	_show_words(strength, Color("ff8a70") if hurt else Color.WHITE if strength == printed_strength else Color("9df0a8"), "\n".join(notes), sick)
 
 
+## For when the same card has to say something else, because of the mouse or an option.
+func write_again() -> void:
+	if data:
+		write(data, _write_like[0], _write_like[1], _write_like[2])
+
+
 ## Every step of the game comes here for every card, and letters are slow to build. So only what is new is written.
 func _show_words(strength: String, color: Color, notes: String, sick: bool) -> void:
 	var now := [strength, color, notes, sick, TableLayout.is_wide(data)]
@@ -407,6 +422,7 @@ func bump(high := 0.03) -> void:
 		return
 	_bump = 1.0
 	_hop = high
+	set_process(true)
 
 
 ## How heavy it is, from 0 to 1: a creature by its power, everything else is only paper. What flies comes down softly.
@@ -437,6 +453,7 @@ func jump_to(place: Transform3D) -> void:
 
 ## Flies to its goal in a bow and comes down with a little weight, instead of only gliding there.
 func fly(wait := 0.0) -> void:
+	set_process(true)
 	var far := _place.origin.distance_to(goal.origin)
 	_from = _place
 	_flight = 0.0
@@ -462,6 +479,7 @@ func lies() -> bool:
 ## Strikes at something and comes back. A flight waits for it. What flies rises and comes down on it. Returns the
 ## time until it hits.
 func strike(at: Vector3, wait := 0.0) -> float:
+	set_process(true)
 	_blow = -wait / BLOW
 	_blow_high = 0.16 if powers & CardPowers.FLYING else 0.0
 	var far := at - _place.origin
@@ -502,8 +520,10 @@ static func _reach(t: float) -> float:
 	return pow(1 - (t - HIT) / (1 - HIT), 2.2)
 
 
+## Most cards lie still, and then this is not called: whatever moves a card wakes it up.
 func _process(delta: float) -> void:
 	if not _move(delta):
+		set_process(is_flying())
 		return
 	global_transform = _place.translated(Vector3(0, sin(_bump * PI) * _hop + _raise, 0) + _blown())
 	if _tremble > 0:

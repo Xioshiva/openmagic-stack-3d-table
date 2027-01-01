@@ -257,7 +257,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `online/` | The connection to a game server, a `TableGame` that the server plays, and mouths that follow a voice | Change it in `clients/godot/online` of openmagic-stack-online, and copy it here |
 | `view/online_panel.gd`, `view/online_bar.gd` | The way into a room, and what stands in the corner during a game with others | Change them, or take the button `Online` out of `start_screen.tscn` |
 | `game/table_game.gd` | Runs a game: messages, bots, when to ask the player | Reuse it; it knows nothing about the screen |
-| `engine/` | The engine as the Godot class `RulesEngine` | Reuse it in any Godot project |
+| `engine/` | The engine as the Godot class `RulesEngine`. A card that did not change is the same dictionary in the next answer, so `is_same` tells what to draw anew | Reuse it in any Godot project |
 | `main.gd` | Connects the parts | |
 
 `RulesEngine` works in any Godot project:

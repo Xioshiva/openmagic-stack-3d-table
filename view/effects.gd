@@ -20,6 +20,9 @@ static var _streak_paint: Shader
 static var _ring_paint: Shader
 static var _splash_paint: Shader
 static var _dot: GradientTexture2D
+## One burst of each kind, so that there is always somebody who uses these materials. Godot throws the shader of a
+## material away with the last one of its kind, and would make it anew for the next burst, which takes longer than a picture.
+static var _kept := {}
 
 
 ## A number that pops up and rises, such as "-3".
@@ -135,7 +138,7 @@ func sparks(at: Vector3, color: Color, count := 18, speed := 0.55, size := 0.012
 	cooling.add_point(0.6, Color(1, 1, 1, 0.9))
 	how.color_ramp = GradientTexture1D.new()
 	(how.color_ramp as GradientTexture1D).gradient = cooling
-	var out := _once(at, how, _streaks(color), count, 0.75, size)
+	var out := _once("sparks", at, how, _streaks(color), count, 0.75, size)
 	# Long and thin, along the way they fly
 	out.draw_pass_1 = _streak
 	out.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
@@ -166,7 +169,7 @@ func puff(at: Vector3, wide := 0.08, weight := 0.2) -> void:
 	how.emission_ring_radius = wide
 	how.emission_ring_inner_radius = wide * 0.7
 	how.emission_ring_height = 0.004
-	_once(at, how, _paint(Color(0.78, 0.83, 0.78, 0.12 + 0.2 * weight), 1.0, false), roundi(12 + 20 * weight), 0.65 + 0.3 * weight, 0.045 + 0.03 * weight)
+	_once("puff", at, how, _paint(Color(0.78, 0.83, 0.78, 0.12 + 0.2 * weight), 1.0, false), roundi(12 + 20 * weight), 0.65 + 0.3 * weight, 0.045 + 0.03 * weight)
 
 
 ## Feathers that burst from something that takes off, and then sail down.
@@ -191,7 +194,7 @@ func feathers(at: Vector3, picture: Texture2D, count := 9) -> void:
 	how.emission_sphere_radius = 0.05
 	var paint := _paint(Color("dcefff"), 1.15, false)
 	paint.albedo_texture = picture
-	_once(at, how, paint, count, 1.5, 0.05).draw_pass_1 = _plume()
+	_once("feathers", at, how, paint, count, 1.5, 0.05).draw_pass_1 = _plume()
 	_ring(at, Color("9fd0ff"), 0.45)
 
 
@@ -216,7 +219,7 @@ func fumes(at: Vector3) -> void:
 	how.alpha_curve = _swell()
 	how.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	how.emission_box_extents = Vector3(0.045, 0.004, 0.06)
-	_once(at, how, _paint(Color(0.30, 0.62, 0.12, 0.3), 1.0, false), 16, 1.1, 0.06).explosiveness = 0.5
+	_once("fumes", at, how, _paint(Color(0.30, 0.62, 0.12, 0.3), 1.0, false), 16, 1.1, 0.06).explosiveness = 0.5
 
 
 ## Pebbles and dust that jump out of a crack.
@@ -277,8 +280,10 @@ void fragment() {
 	move.tween_callback(out.queue_free)
 
 
-func _once(at: Vector3, how: ParticleProcessMaterial, paint: Material, count: int, seconds: float, size: float) -> GPUParticles3D:
+func _once(what: String, at: Vector3, how: ParticleProcessMaterial, paint: Material, count: int, seconds: float, size: float) -> GPUParticles3D:
 	var out := _particles(how, paint, count, seconds, size)
+	if not _kept.has(what):
+		_kept[what] = [how, paint]
 	# They emit from the start, and then they would never say that they have finished.
 	out.emitting = false
 	out.one_shot = true

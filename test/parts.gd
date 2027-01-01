@@ -122,6 +122,7 @@ func _run() -> void:
 	_test_powers()
 	await _test_bursts()
 	_test_card_words()
+	await _test_resting()
 	_test_turns()
 	_test_stack()
 	_test_journal()
@@ -137,6 +138,7 @@ func _run() -> void:
 	await _test_sounds()
 	await _test_told()
 	await _test_room_to_start()
+	_test_messages()
 	await _test_formats()
 	await _test_card_finder()
 	_test_idle()
@@ -1489,6 +1491,52 @@ func _test_bursts() -> void:
 	effects.free()
 
 
+## A card that lies still costs nothing, and everything that moves it wakes it up.
+func _test_resting() -> void:
+	var card := Card3D.new()
+	var other := Card3D.new()
+	root.add_child(card)
+	root.add_child(other)
+	var place := Transform3D(Basis.IDENTITY, Vector3(0.1, Look.TABLE_HEIGHT, 0.1))
+	var rests := func() -> bool:
+		for i in 400:
+			if not card.is_processing():
+				return true
+			card._process(0.02)
+		return false
+	card.jump_to(place)
+	other.jump_to(place.translated(Vector3(0.05, 0, 0)))
+	_check(rests.call(), "a card that lies there rests")
+	card.goal = place
+	card.raised = 0.0
+	_check(not card.is_processing(), "the same place again does not wake it")
+	var wakes := {
+		"another place": func() -> void: card.goal = place.translated(Vector3(0.2, 0, 0)),
+		"the mouse": func() -> void: card.raised = 0.01,
+		"a hop": card.bump,
+		"a blow": card.strike.bind(Vector3(0, Look.TABLE_HEIGHT, 0), 0.3),
+		"a flight that waits": card.fly.bind(0.3),
+	}
+	for what: String in wakes:
+		wakes[what].call()
+		_check(card.is_processing(), what + " wakes it")
+		var before := card.global_transform
+		var moved := false
+		for i in 400:
+			if card.is_processing():
+				card._process(0.02)
+				moved = moved or not card.global_transform.is_equal_approx(before)
+		_check(not card.is_processing() and (moved or what == "a flight that waits"), "it moves for %s, and rests again" % what)
+		_check(card.global_position.is_equal_approx(card.goal.origin + Vector3(0, card.raised, 0)), "it ends at its place after " + what)
+	other.set_process(false)
+	card._weight = 1.0
+	card._thud()
+	_check(other.is_processing(), "a heavy card beside it wakes it")
+	card.free()
+	other.free()
+	await process_frame
+
+
 ## Every step of the game writes on all cards, so nothing may be built anew for the same words.
 func _test_card_words() -> void:
 	var card := Card3D.new()
@@ -2400,6 +2448,21 @@ func _test_saves() -> void:
 	var seen: Dictionary = Saves.read("one").seen
 	_check(seen == {50: ["Zap", 2, 0], 7: ["", null, 1]} and typeof(seen.keys()[0]) == TYPE_INT and typeof(seen[50][1]) == TYPE_INT, "what the journal saw comes back different: %s" % [seen])
 	_check(Journal.new(null, [], seen).seen == seen, "the journal does not take it back")
+	var times := [[3, 1000]]
+	for round in 3:
+		Saves.write_aside("one", wish, "record %d" % round, "Turn 4", times)
+		# The game goes on while it is written.
+		times.append([4 + round, 2000])
+	var aside := Saves.read("one")
+	_check(aside.record == "record 2" and aside.times == [[3, 1000], [4, 2000], [5, 2000]], "what is written aside is not what was there: %s" % [aside])
+	var first: int = wish.setup.seed
+	Saves.write_aside("one", wish, "the record", "Turn 4")
+	wish.setup.seed = 5
+	_check(Saves.read("one").setup.seed == first, "a game that is written aside gets the seed of the next one")
+	wish.setup.seed = first
+	Saves.write_aside("gone", wish, "the record", "Turn 4")
+	Saves.remove("gone")
+	_check(Saves.read("gone").is_empty(), "a game comes back after it was removed")
 	var answers := Answers.new()
 	answers.read(back.answers)
 	_check(answers.of("a key") == "yes", "a saved game forgets the answers to triggers")
@@ -2505,6 +2568,24 @@ func _test_room_to_start() -> void:
 
 
 ## The format decides which decks are offered, and the player says which card leads their own list.
+## A message of a server is the same with the fast reader and without it, also for programs that do not have one.
+func _test_messages() -> void:
+	var texts := [
+		'{"type":"update","seat":1,"names":["Ann","Bo"],"view":{"battlefield":[{"id":7,"now":{"power":2,"name":"Ä \\"x\\""},"tapped":false}],"half":0.5,"none":null}}',
+		'{"type":"record","record":{"seed":9007199254740993,"list":[1,2]}}', '{"type":"said","text":"}{"}', '{"type":3}', '[1]', 'x', '',
+		# More names than a reader keeps, and one that is too long for that.
+		'{"type":"said",%s,"%s":1,"field 2900":2}' % [",".join(range(1500).map(func(i: int) -> String: return '"field %d":%d' % [i, i])), "long".repeat(30)],
+	]
+	var reader: RefCounted = ClassDB.instantiate("MessageReader")
+	for text: String in texts:
+		var plain := text.to_utf8_buffer()
+		var slow := OnlineMessage.read(plain, true)
+		_check(var_to_str(slow) == var_to_str(OnlineMessage.read(plain, true, reader)), "the two ways to read a message differ: %s" % text)
+		_check(slow.is_empty() == (not text.begins_with("{\"type\":\"")), "reads %s as %s" % [text, slow])
+		_check(OnlineMessage.read(plain.compress(FileAccess.COMPRESSION_GZIP), false) == slow or not plain, "a packed message is different: %s" % text)
+	_check(OnlineMessage.read(texts[1].to_utf8_buffer(), true).record == '{"seed":9007199254740993,"list":[1,2]}', "a record gets round numbers")
+
+
 func _test_formats() -> void:
 	var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
 	start.engine = ClassDB.instantiate("RulesEngine")

@@ -6,11 +6,14 @@ use rules_bots::Agent;
 use rules_cards::{CardPack, JsonCards};
 use rules_core::*;
 use rules_formats::{builtin, CardIndex, CardSearch, Deck, DeckRules, Format};
-use rules_session::{Record, Seat, Session};
+use rules_session::{ErrorCode, Record, Refusal, Request, Response, Seat, Session};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+mod values;
 
 struct Rules;
 
@@ -33,6 +36,9 @@ struct RulesEngine {
     /// What went wrong in the last call. Empty if nothing did.
     #[var]
     problem: GString,
+    /// Whether the last `run_bots_on` changed nothing but who has to decide.
+    #[var]
+    only_passed: bool,
     #[init(val = rules_cards::starter_db())]
     db: Arc<CardDb>,
     #[init(val = builtin())]
@@ -40,6 +46,7 @@ struct RulesEngine {
     /// For finding cards, as soon as somebody does.
     index: Option<CardIndex>,
     game: Option<Running>,
+    kept: values::Kept,
 }
 
 #[godot_api]
@@ -249,16 +256,27 @@ impl RulesEngine {
         GString::from(&text.and_then(Result::ok).unwrap_or_default())
     }
 
-    /// Answers a request from the player in this seat, see the engine's `docs/SESSION.md`.
+    /// Answers a request from the player in this seat, see the engine's `docs/SESSION.md`. Do not change the cards in the
+    /// answer: those that stay the same are the same dictionaries in the next one.
     #[func]
     fn handle(&mut self, seat: u8, request: VarDictionary) -> VarDictionary {
-        let request = from_godot(&request.to_variant());
+        let request = read::<Request>(&request.to_variant());
         let answer = match &mut self.game {
-            Some(game) => Ok(game.session.handle_json(PlayerId(seat), &request.to_string())),
+            Some(game) => Ok(match request {
+                Ok(request) => game.session.handle(PlayerId(seat), request),
+                Err(message) => Response::Error(Refusal {
+                    code: ErrorCode::BadRequest,
+                    message,
+                }),
+            }),
             None => Err("no game was started".to_string()),
         };
-        let answer = self.note(answer).unwrap_or_default();
-        dictionary(&serde_json::from_str::<Value>(&answer).unwrap_or_default())
+        match self.note(answer) {
+            // Only these have cards, so others must not make us forget them.
+            Some(answer @ Response::Update(_)) => values::answer(&answer, &mut self.kept).try_to().unwrap_or_default(),
+            Some(answer) => dictionary(&answer),
+            None => VarDictionary::new(),
+        }
     }
 
     /// Seat that has to decide, or -1 when the game is over.
@@ -277,6 +295,41 @@ impl RulesEngine {
             None => Err("no game was started".into()),
         };
         self.note(done).unwrap_or_default()
+    }
+
+    /// The same until something happened that is worth a picture, or for about so many microseconds. That a bot passes
+    /// and the next one has to decide is not worth one: then `only_passed` is true.
+    #[func]
+    fn run_bots_on(&mut self, longest: u32) -> u32 {
+        let done = match &mut self.game {
+            Some(game) => game.run_bots_on(Duration::from_micros(longest.into())),
+            None => Err("no game was started".into()),
+        };
+        let (done, only_passed) = self.note(done).unwrap_or_default();
+        self.only_passed = only_passed;
+        done
+    }
+}
+
+/// Reads what a game server sends.
+#[derive(GodotClass)]
+#[class(init, base=RefCounted)]
+struct MessageReader {
+    kept: values::Kept,
+}
+
+#[godot_api]
+impl MessageReader {
+    /// The message in this JSON text, or null if it is none. As with `RulesEngine.handle`, cards that stay the same in the
+    /// updates of a game are the same dictionaries again.
+    #[func]
+    fn read(&mut self, text: PackedByteArray) -> Variant {
+        let message: Value = serde_json::from_slice(text.as_slice()).unwrap_or_default();
+        if message["type"] == "update" {
+            values::answer(&message, &mut self.kept)
+        } else {
+            values::value(&message)
+        }
     }
 }
 
@@ -325,16 +378,58 @@ impl RulesEngine {
 impl Running {
     fn run_bots(&mut self, limit: u32) -> Outcome<u32> {
         for done in 0..limit {
-            let Some(p) = self.session.waiting_for() else {
+            if self.run_bot()?.is_none() {
                 return Ok(done);
-            };
-            let Some(bot) = &mut self.bots[p.0 as usize] else {
-                return Ok(done);
-            };
-            let chosen = self.session.choose_with(p, |v, d| bot.choose(v, d));
-            chosen.map_err(|e| e.message)?;
+            }
         }
         Ok(limit)
+    }
+
+    /// How many decisions were made, and whether all of them only handed on the right to act.
+    fn run_bots_on(&mut self, longest: Duration) -> Outcome<(u32, bool)> {
+        let begun = Instant::now();
+        let mut done = 0;
+        loop {
+            let before = self.place();
+            let Some(passed) = self.run_bot()? else {
+                return Ok((done, false));
+            };
+            done += 1;
+            let goes_on = self
+                .session
+                .waiting_for()
+                .is_some_and(|p| self.bots[p.0 as usize].is_some());
+            if !passed || !goes_on || self.place() != before {
+                return Ok((done, false));
+            }
+            if begun.elapsed() >= longest {
+                return Ok((done, true));
+            }
+        }
+    }
+
+    /// One decision, if a bot has to make it: whether it passed.
+    fn run_bot(&mut self) -> Outcome<Option<bool>> {
+        let Some(p) = self.session.waiting_for() else {
+            return Ok(None);
+        };
+        let Some(bot) = &mut self.bots[p.0 as usize] else {
+            return Ok(None);
+        };
+        let mut passed = false;
+        let chosen = self.session.choose_with(p, |v, d| {
+            let option = bot.choose(v, d);
+            passed = matches!(d.options.get(option), Some(Choice::Pass));
+            option
+        });
+        chosen.map_err(|e| e.message)?;
+        Ok(Some(passed))
+    }
+
+    /// Where the game is. When everybody passed, it goes on to another step, or what is on top of the stack resolves.
+    fn place(&self) -> (u32, Step, Option<ObjectId>) {
+        let game = self.session.game();
+        (game.turn(), game.step(), game.stack().last().map(|item| item.id))
     }
 }
 
@@ -359,33 +454,12 @@ fn collect_tokens(value: &Value, here: bool, into: &mut Vec<String>) {
     }
 }
 
-fn dictionary(value: &impl Serialize) -> VarDictionary {
-    to_godot(&serde_json::to_value(value).expect("plain data"))
-        .try_to()
-        .unwrap_or_default()
+fn dictionary(data: &impl Serialize) -> VarDictionary {
+    values::value(data).try_to().unwrap_or_default()
 }
 
-fn list(value: &impl Serialize) -> VarArray {
-    to_godot(&serde_json::to_value(value).expect("plain data"))
-        .try_to()
-        .unwrap_or_default()
-}
-
-fn to_godot(value: &Value) -> Variant {
-    match value {
-        Value::Null => Variant::nil(),
-        Value::Bool(b) => b.to_variant(),
-        Value::Number(n) => match n.as_i64() {
-            Some(i) => i.to_variant(),
-            None => n.as_f64().unwrap_or_default().to_variant(),
-        },
-        Value::String(s) => GString::from(s).to_variant(),
-        Value::Array(all) => all.iter().map(to_godot).collect::<VarArray>().to_variant(),
-        Value::Object(all) => {
-            let entries = all.iter().map(|(k, v)| (GString::from(k).to_variant(), to_godot(v)));
-            entries.collect::<VarDictionary>().to_variant()
-        }
-    }
+fn list(data: &impl Serialize) -> VarArray {
+    values::value(data).try_to().unwrap_or_default()
 }
 
 /// Whole numbers stay whole, because the engine expects them.
