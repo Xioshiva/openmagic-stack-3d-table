@@ -117,6 +117,7 @@ func _run() -> void:
 	await _test_mana()
 	_test_interface()
 	_test_sickness()
+	_test_glow()
 	_test_calm()
 	await _test_result()
 	_test_powers()
@@ -1387,6 +1388,25 @@ func _test_calm() -> void:
 		var quiet := Calm.quiet(code)
 		_check(not RegEx.create_from_string("\\bTIME\\b").search(quiet), "a shader of the scenery has its own clock")
 		_check(quiet.count("*= scenery_light") + quiet.count("scenery_light, 0.5") >= 1 and quiet.count("{") == quiet.count("}"), "a shader of the scenery does not get darker")
+
+
+## Two sheets make it: light below the card, and a line on its face.
+func _test_glow() -> void:
+	var card := Card3D.new()
+	root.add_child(card)
+	card.shine("usable")
+	_check(card._glow.visible and card._glow.get_instance_shader_parameter("color") == Card3D.GLOW.usable, "a card that can be used glows")
+	var heights := {}
+	for at: Vector3 in Card3D._halo_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		heights[at.y] = maxf(heights.get(at.y, 0.0), at.x)
+	var sheets := heights.keys()
+	sheets.sort()
+	_check(sheets.size() == 2 and sheets[0] < 0 and is_equal_approx(heights[sheets[0]], Card3D.WIDTH / 2 + Card3D.HALO), "below it, the light reaches beyond it")
+	_check(sheets[1] > Card3D.THICKNESS and sheets[1] < card._badge.position.y - 0.0008, "its edge shines too, under the words: %s" % [sheets])
+	_check(is_equal_approx(heights[sheets[1]], Card3D.WIDTH / 2), "and only on itself, not on the card beside it")
+	card.shine("none")
+	_check(not card._glow.visible, "the others do not")
+	card.free()
 
 
 func _test_sickness() -> void:
