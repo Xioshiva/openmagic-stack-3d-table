@@ -38,6 +38,7 @@ func _run() -> void:
 	_test_sickness()
 	_test_turns()
 	_test_stack()
+	_test_journal()
 	_test_cut_off()
 	_test_volumes()
 	_test_signs()
@@ -944,6 +945,99 @@ func _test_stack() -> void:
 	_check([1, 2, 3, 4, 11, 12, 13, 21, 22].map(StackTag.ordinal) == ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"], "numbers in words")
 
 
+## Cards for the journal, by the numbers 0 to 3.
+class Names extends RefCounted:
+	func card_names() -> PackedStringArray:
+		return ["Forest", "Bear", "Zap", "Elf [Old]"]
+	func card(name: String) -> Dictionary:
+		return {"name": name, "types": ["land" if name == "Forest" else "creature"]}
+
+
+## What the engine tells in many small steps is a line that one can read, with its time.
+func _test_journal() -> void:
+	var view := {"players": [{"id": 0, "life": 17}, {"id": 1, "life": 20}], "battlefield": [], "hand": [{"id": 50, "card": 2, "owner": 0, "now": {"name": "Zap"}}]}
+	var event := func(type: String, about := {}, text: Variant = null) -> Dictionary: return {"text": text, "event": about.merged({"type": type})}
+	var moved := func(card: Variant, old: Variant, new: Variant, from: String, to: String, owner := 0) -> Dictionary: return event.call("moved", {"card": card, "old": old, "new": new, "from": from, "to": to, "owner": owner})
+	var tap := func(id: int, seat := 0) -> Array: return [event.call("tapped", {"object": id}), event.call("mana_added", {"source": id, "player": seat, "mana": [0, 0, 0, 0, 1, 0]})]
+	var now := [1000]
+	var told := func(batches: Array, old_times: Variant = null) -> Journal:
+		var out := Journal.new(Names.new(), old_times)
+		out.clock = func() -> float: return now[0]
+		var count := 0
+		for batch: Array in batches:
+			out.read(batch, count, view, func(_e: Dictionary) -> int: return 2)
+			count += batch.size()
+			now[0] += 5
+		return out
+	var texts := func(batch: Array) -> Array: return told.call([batch]).lines.map(func(l: Dictionary) -> String: return l.text)
+
+	var lands := [moved.call(0, 1, 11, "hand", "battlefield"), event.call("land_played", {"player": 0, "land": 11, "from": "hand"}), moved.call(0, 2, 12, "hand", "battlefield")]
+	_check(texts.call(lands) == ["Player 1 plays Forest", "Player 1's Forest enters the battlefield from the hand"] or texts.call(lands) == ["Player 1 plays Forest", "Player 1's Forest enters the battlefield"], "a land is played or put there: %s" % [texts.call(lands)])
+	var bear: Array = [moved.call(1, 3, 13, "hand", "stack")] + tap.call(11) + tap.call(12) + [event.call("player_did", {"player": 0, "word": "expends 2"}),
+		event.call("spell_cast", {"player": 0, "spell": 13, "card": 1, "targets": []}, "Player 1 casts Bear"), event.call("resolved", {"item": 13}), moved.call(1, 13, 14, "stack", "battlefield")]
+	_check(texts.call(lands + bear).slice(2) == ["Player 1 taps 2 Forest for 2{G}", "Player 1 casts Bear", "Player 1's Bear enters the battlefield"], "a spell with its mana: %s" % [texts.call(lands + bear)])
+	var zap := [moved.call(2, null, 15, "graveyard", "stack", 1), event.call("spell_cast", {"player": 1, "spell": 15, "card": 2, "targets": [{"object": 14}]}), event.call("resolved", {"item": 15}),
+		event.call("damage", {"source": 15, "to": {"object": 14}, "amount": 3, "combat": false}), moved.call(2, 15, 16, "stack", "graveyard", 1),
+		event.call("destroyed", {"object": 14}), moved.call(1, 14, 17, "battlefield", "graveyard")]
+	_check(texts.call(lands + bear + zap).slice(5) == ["Player 2 casts Zap from the graveyard targeting Player 1's Bear", "Player 2's Zap resolves", "Player 2's Zap deals 3 damage to Player 1's Bear", "Player 1's Bear is destroyed"], "what dies is told once: %s" % [texts.call(lands + bear + zap)])
+	var draws := [moved.call(null, null, 50, "library", "hand"), event.call("drew", {"player": 0, "card": 50}), moved.call(null, 9, 51, "library", "hand"), event.call("drew", {"player": 0, "card": 51}),
+		moved.call(null, null, null, "library", "hand", 1), event.call("drew", {"player": 1, "card": null}), moved.call(null, null, null, "library", "hand", 1), event.call("drew", {"player": 1, "card": null}), moved.call(null, null, null, "library", "hand", 1)]
+	_check(texts.call(draws) == ["Player 1 draws Zap and a card", "Player 2 draws 2 cards", "Player 2 puts a card from the library into the hand"], "only own cards have names: %s" % [texts.call(draws)])
+	var fight := [event.call("attackers_declared", {"player": 0, "attackers": [14, 11]}), event.call("attacked", {"attacker": 14, "defender": {"player": 1}}), event.call("attacked", {"attacker": 11, "defender": {"player": 1}}),
+		event.call("not_blocked", {"attacker": 14, "defender": {"player": 1}}), event.call("not_blocked", {"attacker": 11, "defender": {"player": 1}}), event.call("life_lost", {"player": 1, "amount": 2}), event.call("life_gained", {"player": 0, "amount": 1}), event.call("life_lost", {"player": 0, "amount": 4})]
+	_check(texts.call(lands + bear + fight).slice(5) == ["Player 1 attacks Player 2 with Bear and Forest", "Player 1's Bear and Forest are not blocked", "Player 2 loses 2 life: 22 → 20", "Player 1 gains 1 life: 20 → 21", "Player 1 loses 4 life: 21 → 17"], "a fight and what it cost: %s" % [texts.call(lands + bear + fight)])
+	_check(texts.call([event.call("counters_added", {"object": 99, "kind": "oil", "count": 1, "by": 0}), event.call("untapped", {"object": 99})]) == ["An oil counter is put on a card", "A card untaps"], "what nobody knows: %s" % [texts.call([event.call("counters_added", {"object": 99, "kind": "oil", "count": 1, "by": 0}), event.call("untapped", {"object": 99})])])
+
+	# Time, and a game that goes on from the disk.
+	now[0] = 1000
+	var batches := [lands, bear, [event.call("step_began", {"step": "combat_damage"})] + fight]
+	var played: Journal = told.call(batches)
+	_check(played.times == [[3, 1000], [12, 1005], [21, 1010]], "when things happened: %s" % [played.times])
+	_check(played.lines[0].at == 1000 and played.lines[3].at == 1005 and played.lines[-1].at == 1010 and played.lines[-1].step == "combat_damage", "every line has its time and step")
+	now[0] = 9000
+	var again: Journal = told.call([lands + bear + [event.call("step_began", {"step": "combat_damage"})] + fight, [event.call("shuffled", {"player": 0})]], played.times.duplicate(true))
+	var same := range(played.lines.size()).all(func(i: int) -> bool: return again.lines[i].at == played.lines[i].at and again.lines[i].text == played.lines[i].text)
+	_check(same and again.lines.size() == played.lines.size() + 2 and again.lines[-2].at == 9000 and again.lines[-1].at == 9005, "a saved game remembers when it was")
+	_check(again.times[-1] == [22, 9005], "and goes on from there: %s" % [again.times])
+	var old: Journal = told.call([lands, bear], [])
+	_check(old.lines[0].at == 0 and Journal.time_of(0) == "--:--:--" and old.lines[-1].at > 9000 and old.times[0] == [3, 0], "an older one does not know")
+	_check(Journal.time_of(1798765058).length() == 8 and " 20" in Journal.day_of(1798765058), "time in words")
+
+	# The page.
+	var game := _game("upkeep", 0, "priority", ["pass"])
+	game.journal = played
+	game.state.names = ["Ann [x]", "Bo"]
+	played.read([event.call("token_created", {"token": 70, "card": 3, "controller": 1})], 21, view, func(_e: Dictionary) -> int: return 2)
+	var page: JournalPage = load("res://view/journal_page.tscn").instantiate()
+	root.add_child(page)
+	var tints: Array[Color] = [Color.RED, Color.BLUE]
+	page.open(game, null, tints)
+	var text := func() -> String: return (page.get_node("%Text") as RichTextLabel).get_parsed_text()
+	_check("Ann [x] plays Forest" in text.call() and "Bo creates a token: Elf [Old]" in text.call() and "Damage" in text.call() and not "Player" in text.call(), "the page shows the journal: " + text.call())
+	(page.get_node("%Search") as LineEdit).text = "LOSES"
+	page.read_again()
+	_check("22 → 20" in text.call() and not "plays" in text.call(), "the search finds lines")
+	(page.get_node("%Search") as LineEdit).text = ""
+	(page.get_node("%Kinds").get_child(2) as CheckBox).button_pressed = false
+	_check(not "loses" in text.call() and "plays" in text.call(), "a kind can be left out")
+	(page.get_node("%Players").get_child(0) as CheckBox).button_pressed = false
+	_check(not "plays" in text.call() and "Ann [x] attacks Bo" in text.call() and "creates" in text.call(), "a player can be left out")
+	(page.get_node("%Players").get_child(0) as CheckBox).button_pressed = true
+	(page.get_node("%Kinds").get_child(2) as CheckBox).button_pressed = true
+	var before: String = text.call()
+	played.read([event.call("shuffled", {"player": 1})], 22, view, func(_e: Dictionary) -> int: return 2)
+	page.follow()
+	_check(text.call().begins_with(before.strip_edges(false)) and "Bo shuffles" in text.call(), "the page goes on")
+	JournalPage.folder = "user://test-journals"
+	page.save()
+	var files := DirAccess.get_files_at(JournalPage.folder)
+	_check(files.size() == 1 and "Ann [x] taps 2 Forest for 2{G}" in FileAccess.get_file_as_string(JournalPage.folder.path_join(files[0])), "the text file")
+	for file in files:
+		DirAccess.remove_absolute(JournalPage.folder.path_join(file))
+	DirAccess.remove_absolute(JournalPage.folder)
+	page.free()
+
+
 ## A turn is over when everybody at the table had theirs.
 func _test_turns() -> void:
 	for one: Array in [
@@ -1082,12 +1176,13 @@ func _test_saves() -> void:
 	var pack := CardPack3D.new()
 	pack.name = "Some cards"
 	var wish := {"setup": {"seed": 9007199254740993, "seats": [{"name": "Ann", "deck": {"main": [["Forest", 24]]}}]}, "pack": pack, "sitting": [2, 0] as Array[int]}
-	_check(Saves.write("one", wish, "the record", "Turn 3"), "cannot write")
+	_check(Saves.write("one", wish, "the record", "Turn 3", [[3, 1000], [9, 1005]]), "cannot write")
 	var back := Saves.read("one")
 	_check(back.get("setup") == wish.setup and back.get("sitting") == [2, 0] and back.get("record") == "the record", "comes back different: %s" % back)
 	_check(typeof(back.setup.seats[0].deck.main[0][1]) == TYPE_INT, "whole numbers are no longer whole")
 	FileAccess.open(Saves.folder.path_join("other.json"), FileAccess.WRITE).store_string("{\"version\": 1}")
 	_check(Saves.list().size() == 1, "another file counts as a game")
+	_check(back.times == [[3, 1000], [9, 1005]], "the journal loses its times: %s" % [back.times])
 	for file in DirAccess.get_files_at(Saves.folder):
 		DirAccess.remove_absolute(Saves.folder.path_join(file))
 	DirAccess.remove_absolute(Saves.folder)

@@ -24,6 +24,7 @@ const KEYS: Array = [
 	[["W", "A", "S", "D"], "Move the view"],
 	[["X", "C", "Right button"], "Turn the view"],
 	[["show_phases"], "Show phases"],
+	[["journal"], "Journal"],
 	[["full_screen"], "Full screen"],
 ]
 const WORDS := 21

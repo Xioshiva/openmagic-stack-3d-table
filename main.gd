@@ -320,7 +320,7 @@ func play(wish: Dictionary, short := false) -> void:
 	faces_of(wish.pack)
 	_played = wish
 	_saved_turn = -1
-	game = TableGame.new(engine, wish.setup)
+	game = TableGame.new(engine, wish.setup, wish.get("times"))
 	game.settings = _settings
 	game.changed.connect(func(_events: Array) -> void: _save_by_itself())
 	hud = hud_scene.instantiate()
@@ -385,7 +385,7 @@ func _about_game() -> String:
 
 func save_record() -> void:
 	var name := Time.get_datetime_string_from_system().replace(":", "-")
-	hud.say("Saved. The start screen opens it again." if Saves.write(name, _played, engine.record(), _about_game()) else "The game could not be saved.")
+	hud.say("Saved. The start screen opens it again." if Saves.write(name, _played, engine.record(), _about_game(), game.journal.times) else "The game could not be saved.")
 
 
 ## Keeps the last game on the disk, once a turn, for when the program or the computer stops.
@@ -398,7 +398,7 @@ func _save_by_itself(now := false) -> void:
 		_saved_turn = 0
 	elif now or game.state.view.turn != _saved_turn:
 		_saved_turn = game.state.view.turn
-		Saves.write(Saves.LAST, _played, engine.record(), _about_game())
+		Saves.write(Saves.LAST, _played, engine.record(), _about_game(), game.journal.times)
 
 
 func _notification(what: int) -> void:
@@ -414,6 +414,7 @@ func play_again() -> void:
 	_keep_picture()
 	_put_away()
 	_played.setup.seed = randi()
+	_played.erase("times")
 	if engine.start(_played.setup):
 		play(_played, true)
 	else:

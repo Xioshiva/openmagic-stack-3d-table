@@ -4,13 +4,15 @@ extends PanelContainer
 
 signal leave_wanted
 signal again_wanted
+signal journal_wanted
 
 
 func _ready() -> void:
 	(%Look as Button).pressed.connect(queue_free)
 	(%Leave as Button).pressed.connect(leave_wanted.emit)
 	(%Again as Button).pressed.connect(again_wanted.emit)
-	for one: Array in [[%Look, "look"], [%Leave, "leave"], [%Again, "again"]]:
+	(%Journal as Button).pressed.connect(journal_wanted.emit)
+	for one: Array in [[%Look, "look"], [%Journal, "log"], [%Leave, "leave"], [%Again, "again"]]:
 		Style.sign(one[0], one[1])
 
 
