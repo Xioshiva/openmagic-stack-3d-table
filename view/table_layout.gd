@@ -125,15 +125,18 @@ func battlefield(view: Dictionary) -> Dictionary:
 				before[a.attacker] = a.defender.player
 			elif on_table.has(a.defender.object):
 				before[a.attacker] = side_of(on_table[a.defender.object])
+	var on_side: Array[Array] = []
+	on_side.resize(players)
+	for c: Dictionary in view.battlefield:
+		if c.attached_to == null or not on_table.has(c.attached_to):
+			on_side[side_of(c)].append(c)
 	var attackers := {}  # [seat in front of which they stand, whose they are]: rows
 	for seat in players:
 		var creatures: Array = []
 		var battles: Array = []
 		var lands: Array = []
 		var others: Array = []
-		for c: Dictionary in view.battlefield:
-			if side_of(c) != seat or (c.attached_to != null and on_table.has(c.attached_to)):
-				continue
+		for c: Dictionary in on_side[seat]:
 			if before.has(c.id):
 				_add_to_row(attackers.get_or_add([before[c.id], seat], []), c, hosts, fighting)
 				continue
@@ -195,6 +198,8 @@ func seat_on(place: Vector3) -> int:
 
 ## Those that attack as a band lie side by side, and so do two that are paired.
 static func _bring_together(row: Array, view: Dictionary) -> Array:
+	if not view.combat.any(func(a: Dictionary) -> bool: return a.get("band") != null) and not row.any(func(group: Array) -> bool: return group[0].get("paired_with") != null):
+		return row
 	var out := []
 	for group: Array in row:
 		if group in out:

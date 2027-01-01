@@ -49,6 +49,20 @@ var quick := false
 var _by_player := {}
 var _plain: Array = []
 
+## Where the cards on the battlefield lie, and for which cards and fights that is so. Most steps of a game move none.
+var _laid := {}
+var _laid_for := []
+## The same for each pile: {[seat, which]: [cards, below, places]}.
+var _piled := {}
+## Cards that go with the view or with a hand, so they need a new place in every picture.
+var _going_along: Array[Card3D] = []
+## The one under the mouse, if it lies on the table, and wherever it is.
+var _lifted: Card3D
+var _told: Card3D
+## Who fights and who can be fought, while the cards are placed.
+var _fights: Array = []
+var _foes: Array = []
+
 var _input := TableInput.new(self)
 var _story := TableStory.new(self)
 var _hand_down := 0.0
@@ -182,9 +196,13 @@ func use_settings() -> void:
 	var had_letters := Zzz.are_shown
 	_choose_effects()
 	var facing: bool = game.settings.get("face_me", false)
-	if _layout.facing != facing or had_letters != Zzz.are_shown:
+	if _layout.facing != facing:
 		_layout.facing = facing
+		_piled.clear()
 		refresh([])
+	if had_letters != Zzz.are_shown:
+		for card: Card3D in cards.values():
+			card.write_again()
 
 
 ## Whether blows, sparks and a shaking view show what happens, or only numbers and words.
@@ -233,6 +251,7 @@ func _on_changed(events: Array) -> void:
 func refresh(events: Array) -> void:
 	_starts = 0
 	_was.clear()
+	_going_along.clear()
 	_follow(events)
 	_sort_options()
 	_place_cards()
@@ -277,8 +296,13 @@ func _place_cards() -> void:
 	var wanted := {}
 	# What phased out keeps its place, but is only half there.
 	var on_table: Array = view.battlefield + view.get("phased_out", []).map(func(c: Dictionary) -> Dictionary: return c.merged({"phased_out": true}))
-	var places := _layout.battlefield(view.merged({"battlefield": on_table, "combat": _combat(), "picked": game.fight.picked}, true))
 	var picked := game.fight.picked
+	_fights = _combat()
+	_foes = game.fight.targets()
+	if _laid_for.is_empty() or not _same_cards(on_table, _laid_for[0]) or _laid_for[1] != _fights or _laid_for[2] != picked or _laid_for[3] != _layout.facing:
+		_laid = _layout.battlefield(view.merged({"battlefield": on_table, "combat": _fights, "picked": picked}, true))
+		_laid_for = [on_table, _fights.duplicate(true), picked.duplicate(), _layout.facing]
+	var places := _laid
 	for c: Dictionary in on_table:
 		var place: Transform3D = places[c.id].place
 		if c.id in picked:
@@ -298,6 +322,7 @@ func _place_cards() -> void:
 			# One's own cards wait below the edge while another hand is open.
 			cards[c.id].set_meta("hand" if before_us else "held", [i, hand.size(), p.id])
 			cards[c.id].quick = before_us
+			_going_along.append(cards[c.id])
 	_place_stack(wanted)
 	for id: int in cards.keys():
 		if not wanted.has(id):
@@ -306,6 +331,16 @@ func _place_cards() -> void:
 			_send_away(cards[id])
 			cards.erase(id)
 	_came_from.clear()
+
+
+## The engine gives the same dictionary again for a card that did not change.
+static func _same_cards(now: Array, before: Array) -> bool:
+	if now.size() != before.size():
+		return false
+	for i in now.size():
+		if not is_same(now[i], before[i]):
+			return false
+	return true
 
 
 ## Everything on the stack, and what is being cast just now.
@@ -323,6 +358,7 @@ func _place_stack(wanted: Dictionary) -> void:
 		_put(wanted, c, _layout.stack(rig.camera, i, items.size(), TableLayout.is_wide(c)), false)
 		var card: Card3D = cards[c.id]
 		card.set_meta("stack", [i, items.size()])
+		_going_along.append(card)
 		card.tag(items.size() - i if items.size() > 1 else 0, game.state.names[c.now.controller], color_of(c.now.controller).lightened(0.45), fate.get(c.id, Forecast.OPEN), _layout.stack_seen(items.size()) if i < items.size() - 1 else 1.0)
 
 
@@ -354,15 +390,20 @@ func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefie
 		card.jump_to(_start_of(data))
 		card.set_meta("takes_off", true)
 	wanted[data.id] = true
-	_forget_place(card)
-	card.quick = false
+	var in_heap := count if on_battlefield else -1
+	var same := is_same(card.data, data) and card.in_heap == in_heap
+	if not same or not on_battlefield:
+		_forget_place(card)
+		card.quick = false
 	card.goal = place
-	card.dress(faces.front(data), _back)
-	# Loyalty and defense go up and down all the time, so only a creature that changed stands out.
-	var usual := Wording.printed_strength(faces.definition.call(data.card)) if "creature" in data.now.types else Wording.strength(data)
-	card.write(data, on_battlefield, usual, count)
-	card.shine(_glow_of(data))
-	card.fade(data.has("phased_out"))
+	if not same:
+		card.in_heap = in_heap
+		card.dress(faces.front(data), _back)
+		# Loyalty and defense go up and down all the time, so only a creature that changed stands out.
+		var usual := Wording.printed_strength(faces.definition.call(data.card)) if "creature" in data.now.types else Wording.strength(data)
+		card.write(data, on_battlefield, usual, count)
+		card.fade(data.has("phased_out"))
+	card.shine(_glow_of(data, _fights, _foes))
 	if card.has_meta("takes_off"):
 		card.remove_meta("takes_off")
 		_launch(card, game.seat, game.state.view.hand.find(data))
@@ -378,8 +419,13 @@ func _forget_place(card: Card3D) -> void:
 func _put_pile(wanted: Dictionary, pile: Array, seat: int, which: String) -> void:
 	# The Attraction deck belongs to the command zone. It lies under everything else there.
 	var below: float = game.state.view.players[seat].get("attractions_left", 0) * THICK if which == "command" else 0.0
+	var key := [seat, which]
+	var laid: Array = _piled.get(key, [[], -1.0, []])
+	if laid[1] != below or not _same_cards(pile, laid[0]):
+		laid = [pile, below, range(pile.size()).map(func(i: int) -> Transform3D: return _layout.pile(seat, which, below + i))]
+		_piled[key] = laid
 	for i in pile.size():
-		_put(wanted, pile[i], _layout.pile(seat, which, below + i), false)
+		_put(wanted, pile[i], laid[2][i], false)
 		cards[pile[i].id].set_meta("pile", true)
 
 
@@ -460,16 +506,15 @@ func _stack_up(deck: Card3D, seat: int, which: String, count: int) -> void:
 	deck.goal = _layout.pile(seat, which, count * THICK - 1, true)
 
 
-func _glow_of(card: Dictionary) -> String:
+func _glow_of(card: Dictionary, fights := _combat(), targets := game.fight.targets()) -> String:
 	if aims(card.id) and TableGame.choice_of(_by_object[card.id][0]) == "band":
 		return "usable"
-	var plan := game.fight
-	if card.id in plan.picked:
+	if card.id in game.fight.picked:
 		return "picked"
 	# Now is about whom the picked ones fight.
-	if {"object": card.id} in plan.targets():
+	if targets and {"object": card.id} in targets:
 		return "usable"
-	for a: Dictionary in _combat():
+	for a: Dictionary in fights:
 		if a.attacker == card.id:
 			return "attack"
 		if card.id in a.blockers:
@@ -649,10 +694,10 @@ func _process(delta: float) -> void:
 	var hovered := _input.hovered if is_instance_valid(_input.hovered) else null
 	var away := _input.at.y < get_viewport().get_visible_rect().size.y * 0.72 and not (hovered and hovered.has_meta("hand"))
 	_hand_down = move_toward(_hand_down, 1.0 if away else 0.0, delta * 6)
-	for card: Card3D in cards.values():
+	for card in _going_along:
 		if card == _input.dragged:
-			card.goal = _under_mouse(card)
-		elif card.has_meta("hand"):
+			continue
+		if card.has_meta("hand"):
 			var at: Array = card.get_meta("hand")
 			card.goal = TableLayout.hand(camera, at[0], at[1], card == hovered, _hand_down if at[2] == _open_hand else AWAY)
 		elif card.has_meta("held"):
@@ -661,8 +706,20 @@ func _process(delta: float) -> void:
 		elif card.has_meta("stack"):
 			var at: Array = card.get_meta("stack")
 			card.goal = _layout.stack(camera, at[0], at[1], TableLayout.is_wide(card.data))
-		card.raised = 0.012 if card == hovered and card.lies() and not card.has_meta("pile") else 0.0
-		card.pointed_at = card == hovered
+	if is_instance_valid(_input.dragged) and cards.get(_input.dragged.id) == _input.dragged:
+		_input.dragged.goal = _under_mouse(_input.dragged)
+	var up := hovered if hovered and cards.get(hovered.id) == hovered and hovered.lies() and not hovered.has_meta("pile") else null
+	if is_instance_valid(_lifted) and _lifted != up:
+		_lifted.raised = 0.0
+	_lifted = up
+	if up:
+		up.raised = 0.012
+	var told := hovered if hovered and cards.get(hovered.id) == hovered else null
+	if is_instance_valid(_told) and _told != told:
+		_told.pointed_at = false
+	_told = told
+	if told:
+		told.pointed_at = true
 	var state: Dictionary = game.state.view
 	var thinks: int = state.waiting_for if state.waiting_for != null else state.active
 	for seat in _hands.size():

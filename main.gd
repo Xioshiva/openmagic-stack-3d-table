@@ -521,7 +521,8 @@ func _save_by_itself(now := false) -> void:
 		_saved_turn = 0
 	elif now or game.state.view.turn != _saved_turn:
 		_saved_turn = game.state.view.turn
-		Saves.write(Saves.LAST, _played, engine.record(), _about_game(), game.journal.times, game.answers.all, game.journal.seen)
+		var save := Saves.write if now else Saves.write_aside
+		save.call(Saves.LAST, _played, engine.record(), _about_game(), game.journal.times, game.answers.all, game.journal.seen)
 
 
 func _notification(what: int) -> void:
@@ -621,6 +622,7 @@ func _mark_running() -> void:
 
 
 func _exit_tree() -> void:
+	Saves.finish()
 	if _marked:
 		DirAccess.remove_absolute(running_file)
 

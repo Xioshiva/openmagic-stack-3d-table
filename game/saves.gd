@@ -8,17 +8,42 @@ static var folder := "user://records"
 ## The game that was played last. Written by itself, so that nothing is lost when the program ends.
 const LAST := "last"
 
+## The task that writes a game to the disk right now, or -1.
+static var _writing := -1
+
 
 ## `wish` is what StartScreen.begun says: {setup, pack, sitting}. `times` and `seen` are those of the Journal, `answers`
 ## are Answers.all.
 static func write(name: String, wish: Dictionary, record: String, about: String, times := [], answers := {}, seen := {}) -> bool:
-	DirAccess.make_dir_recursive_absolute(folder)
-	var path := folder.path_join(name + ".json")
+	finish()
+	return _store(folder.path_join(name + ".json"), _all_of(wish, record, about, times, answers, seen))
+
+
+## The same while the game goes on, because a disk can take longer than a picture. Nobody hears whether it went well.
+static func write_aside(name: String, wish: Dictionary, record: String, about: String, times := [], answers := {}, seen := {}) -> void:
+	finish()
+	# The game changes these in the meantime.
+	var all := _all_of(wish, record, about, times.duplicate(true), answers.duplicate(true), seen.duplicate(true))
+	_writing = WorkerThreadPool.add_task(_store.bind(folder.path_join(name + ".json"), all), false, "Save the game")
+
+
+## Waits until the last game is written.
+static func finish() -> void:
+	if _writing >= 0:
+		WorkerThreadPool.wait_for_task_completion(_writing)
+		_writing = -1
+
+
+static func _all_of(wish: Dictionary, record: String, about: String, times: Array, answers: Dictionary, seen: Dictionary) -> Dictionary:
+	return {"setup": wish.setup, "pack": wish.pack.name, "sitting": Array(wish.sitting), "record": record, "times": times, "answers": answers, "seen": seen, "about": about, "when": Time.get_datetime_string_from_system(false, true)}
+
+
+static func _store(path: String, all: Dictionary) -> bool:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	# First beside the old one, so that a crash in between does not take both.
 	var file := FileAccess.open(path + ".new", FileAccess.WRITE)
 	if not file:
 		return false
-	var all := {"setup": wish.setup, "pack": wish.pack.name, "sitting": Array(wish.sitting), "record": record, "times": times, "answers": answers, "seen": seen, "about": about, "when": Time.get_datetime_string_from_system(false, true)}
 	var done := file.store_string(JSON.stringify(JSON.from_native(all)))
 	file.close()
 	return done and DirAccess.rename_absolute(path + ".new", path) == OK
@@ -26,6 +51,7 @@ static func write(name: String, wish: Dictionary, record: String, about: String,
 
 ## {name, about, when, setup, pack, sitting, record, times, answers, seen}, or nothing if it is none of ours.
 static func read(name: String) -> Dictionary:
+	finish()
 	var text := FileAccess.get_file_as_string(folder.path_join(name + ".json"))
 	var found: Variant = JSON.parse_string(text) if text else null
 	var all: Variant = JSON.to_native(found) if found is Dictionary and found.has("type") else null
@@ -59,6 +85,7 @@ static func why_not(problem: String) -> String:
 
 
 static func remove(name: String) -> void:
+	finish()
 	var path := folder.path_join(name + ".json")
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)

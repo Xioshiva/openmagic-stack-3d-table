@@ -9,18 +9,16 @@ const DEEPEST := 60
 const EXACT := 9007199254740992.0
 
 
-## The message of one frame of the connection, or nothing if it is none. Long ones come packed with gzip.
-static func read(bytes: PackedByteArray, is_text: bool) -> Dictionary:
+## The message of one frame of the connection, or nothing if it is none. Long ones come packed with gzip. `reader` is a
+## MessageReader of the extension, because Godot itself needs several pictures for the update of a full table.
+static func read(bytes: PackedByteArray, is_text: bool, reader: RefCounted) -> Dictionary:
 	var plain := bytes if is_text else bytes.decompress_dynamic(LONGEST, FileAccess.COMPRESSION_GZIP)
-	var text := plain.get_string_from_utf8()
-	var json := JSON.new()
-	if json.parse(text) != OK or not json.data is Dictionary or not json.data.get("type") is String:
+	var out: Variant = reader.read(plain)
+	if not out is Dictionary or not out.get("type") is String:
 		return {}
-	var out: Dictionary = json.data
 	if out.type == "record":
 		# It is for the engine, and has numbers that Godot would round.
-		return {"type": "record", "record": _inside(text, "record")}
-	whole(out)
+		return {"type": "record", "record": _inside(plain.get_string_from_utf8(), "record")}
 	return out
 
 

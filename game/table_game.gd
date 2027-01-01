@@ -11,8 +11,8 @@ const STEPS: Array[String] = [
 	"first_strike_damage", "combat_damage", "end_combat", "postcombat_main", "end", "cleanup",
 ]
 
-## For how long to go on without a picture, in milliseconds. The table is drawn anew after every step of the rules, so
-## with more of them the picture would come late.
+## For how long to go on without a picture, in milliseconds. The table is drawn anew after every step that shows something,
+## so with more of them the picture would come late.
 const LONGEST := 2
 
 ## The RulesEngine of the extension, with a game that was started.
@@ -531,9 +531,15 @@ func run() -> void:
 			break
 		var visible := false
 		if is_bot(next):
-			if engine.run_bots(1) == 0:
+			if engine.run_bots_on(LONGEST * 1000) == 0:
 				problem = engine.problem
 				break
+			if engine.only_passed or Time.get_ticks_msec() - since >= LONGEST:
+				# Showing what happened takes as long again, so that is for the next picture.
+				await _pause(0.0)
+				since = Time.get_ticks_msec()
+				if engine.only_passed or closed:
+					continue
 			visible = ask({"type": "look"})
 		else:
 			var option: Variant = auto_choice()

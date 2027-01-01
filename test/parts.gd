@@ -122,6 +122,7 @@ func _run() -> void:
 	_test_powers()
 	await _test_bursts()
 	_test_card_words()
+	await _test_resting()
 	_test_turns()
 	_test_stack()
 	_test_journal()
@@ -1489,6 +1490,52 @@ func _test_bursts() -> void:
 	effects.free()
 
 
+## A card that lies still costs nothing, and everything that moves it wakes it up.
+func _test_resting() -> void:
+	var card := Card3D.new()
+	var other := Card3D.new()
+	root.add_child(card)
+	root.add_child(other)
+	var place := Transform3D(Basis.IDENTITY, Vector3(0.1, Look.TABLE_HEIGHT, 0.1))
+	var rests := func() -> bool:
+		for i in 400:
+			if not card.is_processing():
+				return true
+			card._process(0.02)
+		return false
+	card.jump_to(place)
+	other.jump_to(place.translated(Vector3(0.05, 0, 0)))
+	_check(rests.call(), "a card that lies there rests")
+	card.goal = place
+	card.raised = 0.0
+	_check(not card.is_processing(), "the same place again does not wake it")
+	var wakes := {
+		"another place": func() -> void: card.goal = place.translated(Vector3(0.2, 0, 0)),
+		"the mouse": func() -> void: card.raised = 0.01,
+		"a hop": card.bump,
+		"a blow": card.strike.bind(Vector3(0, Look.TABLE_HEIGHT, 0), 0.3),
+		"a flight that waits": card.fly.bind(0.3),
+	}
+	for what: String in wakes:
+		wakes[what].call()
+		_check(card.is_processing(), what + " wakes it")
+		var before := card.global_transform
+		var moved := false
+		for i in 400:
+			if card.is_processing():
+				card._process(0.02)
+				moved = moved or not card.global_transform.is_equal_approx(before)
+		_check(not card.is_processing() and (moved or what == "a flight that waits"), "it moves for %s, and rests again" % what)
+		_check(card.global_position.is_equal_approx(card.goal.origin + Vector3(0, card.raised, 0)), "it ends at its place after " + what)
+	other.set_process(false)
+	card._weight = 1.0
+	card._thud()
+	_check(other.is_processing(), "a heavy card beside it wakes it")
+	card.free()
+	other.free()
+	await process_frame
+
+
 ## Every step of the game writes on all cards, so nothing may be built anew for the same words.
 func _test_card_words() -> void:
 	var card := Card3D.new()
@@ -2400,6 +2447,16 @@ func _test_saves() -> void:
 	var seen: Dictionary = Saves.read("one").seen
 	_check(seen == {50: ["Zap", 2, 0], 7: ["", null, 1]} and typeof(seen.keys()[0]) == TYPE_INT and typeof(seen[50][1]) == TYPE_INT, "what the journal saw comes back different: %s" % [seen])
 	_check(Journal.new(null, [], seen).seen == seen, "the journal does not take it back")
+	var times := [[3, 1000]]
+	for round in 3:
+		Saves.write_aside("one", wish, "record %d" % round, "Turn 4", times)
+		# The game goes on while it is written.
+		times.append([4 + round, 2000])
+	var aside := Saves.read("one")
+	_check(aside.record == "record 2" and aside.times == [[3, 1000], [4, 2000], [5, 2000]], "what is written aside is not what was there: %s" % [aside])
+	Saves.write_aside("gone", wish, "the record", "Turn 4")
+	Saves.remove("gone")
+	_check(Saves.read("gone").is_empty(), "a game comes back after it was removed")
 	var answers := Answers.new()
 	answers.read(back.answers)
 	_check(answers.of("a key") == "yes", "a saved game forgets the answers to triggers")

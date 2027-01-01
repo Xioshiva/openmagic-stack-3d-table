@@ -267,6 +267,12 @@ func _write(one: Marble, count: int) -> void:
 	one.flash = 1.0
 
 
+## Draws all signs for the marbles, once.
+static func prepare() -> void:
+	for kind in KINDS.size():
+		_paint(kind)
+
+
 static func _paint(kind: int) -> ShaderMaterial:
 	if not _paints.has(kind):
 		var sign: String = KINDS[kind]

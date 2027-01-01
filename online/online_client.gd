@@ -78,6 +78,7 @@ var _key := ""
 var _code := ""
 var _token := ""
 var _peer: WebSocketPeer
+var _reader: RefCounted = ClassDB.instantiate("MessageReader")
 var _opening: Answer
 var _open := {}  # id: Answer
 var _next := 0
@@ -348,7 +349,7 @@ func _process(delta: float) -> void:
 	peer.poll()
 	while peer == _peer and peer.get_available_packet_count() > 0:
 		var bytes := peer.get_packet()
-		_receive(OnlineMessage.read(bytes, peer.was_string_packet()))
+		_receive(OnlineMessage.read(bytes, peer.was_string_packet(), _reader))
 	if peer != _peer:
 		return
 	var state := peer.get_ready_state()
