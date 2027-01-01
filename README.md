@@ -225,7 +225,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/stop_marks.gd` | The marks for stops and the switch for full control | Leave out `offer_stops` in `main.gd` |
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
 | `view/zzz.gd` | Letters that rise from creatures with summoning sickness | Change its shader, or leave it out in `card_3d.gd` |
-| `view/keywords.gd` | Which keywords the table shows, read from what the engine says about a card | Add one to `BITS` |
+| `view/card_powers.gd` | Which keywords the table shows with signs and effects, read from what the engine says about a card | Add one to `BITS` |
 | `view/keyword_signs.gd` | The signs at the edge of a card, its wings, and the mist, light and cracks around it, all drawn by one shader | Add a colour, a shape in `icon` and something in `around` for each new one, or leave it out in `card_3d.gd` |
 | `view/keyword_moments.gd` | What happens when a keyword matters: wings open, poison runs over a card, life streams to its player, the ground tears | Change the shaders, or leave out the calls in `table_story.gd` |
 | `view/card_drawer.gd` | Draws cards as text, with an own sign for each type | Change the drawing |

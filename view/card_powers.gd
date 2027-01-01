@@ -1,4 +1,4 @@
-class_name Keywords
+class_name CardPowers
 extends RefCounted
 ## The keyword abilities that the table shows on cards and in fights, as one number for each card. What has which
 ## keyword is only read from what the engine says: `now.keywords` of a card holds "flying", or {"ward": cost}.

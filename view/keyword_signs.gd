@@ -6,7 +6,7 @@ extends MeshInstance3D
 ## Everything is one mesh that the graphics card moves and draws by itself, without a picture and without a script that runs,
 ## like Zzz. So a full board of them costs the processor nothing.
 ##
-## For a new keyword, add a bit to Keywords, and here a colour, a shape in `icon` and, if it has any, what it does in
+## For a new keyword, add a bit to CardPowers, and here a colour, a shape in `icon` and, if it has any, what it does in
 ## `around`, all at the place of its bit.
 
 const CODE := "
@@ -18,7 +18,7 @@ uniform float facing = 0.0;
 uniform int level = 1;
 // Off for whoever wants no moving effects.
 uniform float moves = 1.0;
-// The bits of Keywords, and the numbers of the signs from the top on, five bits for each.
+// The bits of CardPowers, and the numbers of the signs from the top on, five bits for each.
 instance uniform int powers = 0;
 instance uniform int signs = 0;
 instance uniform float own = 0.0;
@@ -309,7 +309,7 @@ static func face(turn: float) -> void:
 	_material().set_shader_parameter("facing", turn)
 
 
-## Shows the signs of these keywords, see Keywords.
+## Shows the signs of these keywords, see CardPowers.
 func show_for(powers: int) -> void:
 	visible = powers != 0
 	if powers == _powers:
@@ -317,8 +317,8 @@ func show_for(powers: int) -> void:
 	_powers = powers
 	var signs := 0
 	# The wings say that it flies, and the highest place is theirs.
-	var count := 1 if powers & Keywords.FLYING else 0
-	for number in range(2, Keywords.BITS.size() + 1):
+	var count := 1 if powers & CardPowers.FLYING else 0
+	for number in range(2, CardPowers.BITS.size() + 1):
 		if powers & (1 << (number - 1)) and count < MOST:
 			signs |= number << (count * 5)
 			count += 1

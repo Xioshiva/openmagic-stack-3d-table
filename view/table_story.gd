@@ -192,7 +192,7 @@ func _take_wing(attackers: Array) -> void:
 	var before := 0
 	for id: int in attackers:
 		var card := view.card_of(id)
-		if card and card.powers & Keywords.FLYING and before < KeywordMoments.MOST:
+		if card and card.powers & CardPowers.FLYING and before < KeywordMoments.MOST:
 			view.moments.take_wing(card, before * 0.09)
 			before += 1
 
@@ -211,7 +211,7 @@ func _trampled(events: Array) -> Dictionary:
 	var out := {}
 	for id: int in blocked:
 		var card := view.card_of(id)
-		if through.has(id) and card and card.powers & Keywords.TRAMPLE and view.card_of(blocked[id]):
+		if through.has(id) and card and card.powers & CardPowers.TRAMPLE and view.card_of(blocked[id]):
 			out[id] = blocked[id]
 	return out
 
@@ -222,16 +222,16 @@ func _show_keywords(about: Dictionary, wait: float) -> void:
 	if not by or not by.powers:
 		return
 	var target := view.card_of(about.to.object) if about.to.has("object") else null
-	if by.powers & Keywords.DEATHTOUCH and target and target.data and "creature" in target.data.now.types and view.effects.strong:
+	if by.powers & CardPowers.DEATHTOUCH and target and target.data and "creature" in target.data.now.types and view.effects.strong:
 		view.moments.poison(target, wait)
 		_poisoned[about.to.object] = wait + KeywordMoments.POISONED
 		# It lies there until the poison has covered it.
 		target.hold(wait + KeywordMoments.POISONED + 0.15)
-	if by.powers & Keywords.LIFELINK and by.data and view.effects.strong:
+	if by.powers & CardPowers.LIFELINK and by.data and view.effects.strong:
 		_gives = {"seat": by.data.now.controller, "from": target.global_position if target else view.life_point(about.to.player), "wait": wait}
 	if by.signs and view.effects.strong:
 		by.signs.stir(maxf(wait - 0.2, 0))
-		if by.powers & Keywords.FLYING:
+		if by.powers & CardPowers.FLYING:
 			by.signs.open_wings(maxf(wait - 0.25, 0), 0.2)
 
 

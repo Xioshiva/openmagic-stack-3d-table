@@ -116,7 +116,7 @@ func _run() -> void:
 	await _test_mana()
 	_test_interface()
 	_test_sickness()
-	_test_keywords()
+	_test_powers()
 	await _test_bursts()
 	_test_card_words()
 	_test_turns()
@@ -1116,18 +1116,18 @@ func _test_sickness() -> void:
 
 
 ## The signs for keywords, and where what flies lies.
-func _test_keywords() -> void:
+func _test_powers() -> void:
 	var about := _permanent(1, 0, "creature")
-	_check(Keywords.of(about) == 0, "a card without keywords has none")
+	_check(CardPowers.of(about) == 0, "a card without keywords has none")
 	about.now.keywords = ["vigilance", {"ward": {"mana": "{2}"}}, "trample", "flying"]
-	_check(Keywords.of(about) == Keywords.FLYING | Keywords.TRAMPLE, "keywords are read, also beside those with a cost")
+	_check(CardPowers.of(about) == CardPowers.FLYING | CardPowers.TRAMPLE, "keywords are read, also beside those with a cost")
 	var all := 0
-	for word: String in Keywords.BITS:
-		_check(Keywords.BITS[word] == 1 << Keywords.BITS.values().find(Keywords.BITS[word]) and not all & Keywords.BITS[word], "%s has a bit of its own, at its place" % word)
-		all |= Keywords.BITS[word]
+	for word: String in CardPowers.BITS:
+		_check(CardPowers.BITS[word] == 1 << CardPowers.BITS.values().find(CardPowers.BITS[word]) and not all & CardPowers.BITS[word], "%s has a bit of its own, at its place" % word)
+		all |= CardPowers.BITS[word]
 	var vehicle := about.duplicate(true)
 	vehicle.now.types = ["artifact"]
-	_check(Keywords.of(vehicle) == 0, "what is no creature does not fly")
+	_check(CardPowers.of(vehicle) == 0, "what is no creature does not fly")
 	var card := Card3D.new()
 	root.add_child(card)
 	card.write(_permanent(1, 0, "creature"), true, "1/1")
@@ -1143,7 +1143,7 @@ func _test_keywords() -> void:
 	_check(not card.signs.visible, "but not below the top of a pile")
 	card.write(about, true, "1/1")
 	card.write(about, false, "1/1")
-	_check(not card.signs.visible and card.powers == Keywords.of(about), "nor when it has left, though it still strikes as what it was")
+	_check(not card.signs.visible and card.powers == CardPowers.of(about), "nor when it has left, though it still strikes as what it was")
 	card.free()
 	for each: int in [1, 40]:
 		var view := {"battlefield": [], "combat": []}

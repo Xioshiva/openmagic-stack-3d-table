@@ -50,7 +50,7 @@ var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
 var _shade: MeshInstance3D
 var _zzz: Zzz
-## The keywords that it has, or had when it was last on the battlefield, as the bits of Keywords.
+## The keywords that it has, or had when it was last on the battlefield, as the bits of CardPowers.
 var powers := 0
 ## What is to be seen of them, once it had any.
 var signs: KeywordSigns
@@ -289,7 +289,7 @@ func dress(front: Material, back: Material) -> void:
 func write(card: Dictionary, on_battlefield: bool, printed_strength: String, count := 1) -> void:
 	data = card
 	if card and on_battlefield:
-		powers = Keywords.of(card)
+		powers = CardPowers.of(card)
 	_show_signs(powers if card and on_battlefield and count > 0 else 0)
 	if card.is_empty() or not on_battlefield or count == 0:
 		_show_words("", Color.WHITE, "", false)
@@ -386,7 +386,7 @@ func bump(high := 0.03) -> void:
 func weight() -> float:
 	var power: Variant = data.now.power if data else null
 	var out := clampf(0.12 + 0.88 * (power - 1) / 7.0, 0.12, 1.0) if power != null else 0.0
-	return out * 0.35 if powers & Keywords.FLYING else out
+	return out * 0.35 if powers & CardPowers.FLYING else out
 
 
 ## The number font of this table: smooth from far away.
@@ -436,7 +436,7 @@ func lies() -> bool:
 ## time until it hits.
 func strike(at: Vector3, wait := 0.0) -> float:
 	_blow = -wait / BLOW
-	_blow_high = 0.16 if powers & Keywords.FLYING else 0.0
+	_blow_high = 0.16 if powers & CardPowers.FLYING else 0.0
 	var far := at - _place.origin
 	_blow_by = far.limit_length(clampf(far.length() * 0.6, 0.04, 0.42)) + Vector3(0, 0.03, 0)
 	if is_flying():
@@ -545,7 +545,7 @@ func _cast_shade() -> void:
 	var size := global_basis.x.length()
 	var flat := Vector3(global_basis.z.x, 0, global_basis.z.z).normalized()
 	# What hovers shows it by how far its shadow is away.
-	var beside := up * (0.55 if powers & Keywords.FLYING and lies() else 0.12)
+	var beside := up * (0.55 if powers & CardPowers.FLYING and lies() else 0.12)
 	_shade.global_transform = Transform3D(Basis(Vector3.UP.cross(flat), Vector3.UP, flat).scaled(Vector3.ONE * size * (1 + up * 1.6)), Vector3(global_position.x + beside, Look.TABLE_HEIGHT + 0.0006, global_position.z + beside))
 	_shade.set_instance_shader_parameter("strength", (0.2 if faded else 0.62) * exp(-up * 9))
 
