@@ -41,6 +41,11 @@ var steps: Control
 var rows: Array = []
 var full_control: Button
 
+## The step that full control ends with, as [turn, step], or nothing if it stays.
+var _until := []
+## Control went down, and no other key since.
+var _only_control := false
+
 var _marks: Array[Mark] = []
 
 
@@ -78,12 +83,14 @@ func _ready() -> void:
 	full_control.focus_mode = Control.FOCUS_NONE
 	full_control.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	full_control.add_theme_font_size_override("font_size", 14)
-	full_control.tooltip_text = "While this is on, the game asks you at every chance to act and passes nothing for you (F)"
+	full_control.tooltip_text = "While this is on, the game asks you at every chance to act and passes nothing for you.\nF or Shift + Ctrl: until you switch it off. Ctrl: for this step."
 	full_control.toggled.connect(func(on: bool) -> void:
+		_until = []
 		if on != game.full_control:
 			game.set_full_control(on)
 		_show_control())
 	steps.add_sibling(full_control)
+	game.changed.connect(_end_with_step)
 	_show_control()
 
 
@@ -113,10 +120,50 @@ func _mark(whose: String, step: String) -> Mark:
 ## It has to be seen that this is on, because the game asks much more then.
 func _show_control() -> void:
 	full_control.set_pressed_no_signal(game.full_control)
-	Style.mark(full_control, Style.GOLD, game.full_control)
+	full_control.text = "Control: this step" if _until else "Full control"
+	Style.mark(full_control, Style.MINT if _until else Style.GOLD, game.full_control)
+
+
+## Full control for this step only, or no more of it.
+func control_step() -> void:
+	full_control.button_pressed = not full_control.button_pressed
+	if full_control.button_pressed:
+		_until = [game.state.view.turn, game.state.view.step]
+		_show_control()
+
+
+## Full control until it is switched off. Also makes one that is only for this step stay.
+func keep_control() -> void:
+	if _until:
+		_until = []
+		_show_control()
+	else:
+		full_control.button_pressed = not full_control.button_pressed
+
+
+func _end_with_step(_events: Array) -> void:
+	if _until and _until != [game.state.view.turn, game.state.view.step]:
+		full_control.button_pressed = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("full_control"):
-		full_control.button_pressed = not full_control.button_pressed
+		keep_control()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and not event.echo:
+		_hear_control(event)
+	elif event is InputEventMouseButton:
+		_only_control = false
+
+
+## Control is also a part of other keys, so on its own it counts when it is let go.
+func _hear_control(event: InputEventKey) -> void:
+	if event.pressed and (event.keycode == KEY_CTRL and event.shift_pressed or event.keycode == KEY_SHIFT and event.ctrl_pressed):
+		_only_control = false
+		keep_control()
+	elif event.keycode == KEY_CTRL and not event.pressed:
+		if _only_control:
+			control_step()
+		_only_control = false
+	else:
+		_only_control = event.pressed and event.keycode == KEY_CTRL

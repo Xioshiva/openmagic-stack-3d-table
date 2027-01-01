@@ -288,11 +288,11 @@ func can_skip() -> bool:
 
 
 ## Passes until this step, or until the next turn, starting with the question on the table. Stops for anything
-## the player can answer, and where they marked a stop.
-func skip_to(step := "") -> void:
+## the player can answer, and where they marked a stop, unless `whatever_happens`. Blocks are always asked for.
+func skip_to(step := "", whatever_happens := false) -> void:
 	if not can_skip():
 		return
-	skip = {"turn": state.view.turn, "step": step}
+	skip = {"turn": state.view.turn, "step": step, "whatever_happens": whatever_happens}
 	if _way_to_skip() == "before":
 		var on: Variant = _find(state.decision.options, {"priority": "pass", "declare_attackers": "done"}.get(kind_of(state.decision), ""))
 		if on != null:
@@ -395,7 +395,8 @@ func auto_choice() -> Variant:
 		return _find(options, "auto_pay") if settings.auto_pay and not costs_life else null
 	if full_control:
 		return null
-	var stop := Stops.here(stops(), view, seat)
+	var past_all: bool = skipping and skip.get("whatever_happens", false)
+	var stop := not past_all and Stops.here(stops(), view, seat)
 	if kind == "declare_attackers" and skipping and not stop:
 		return _find(options, "done")
 	if kind != "priority":
@@ -410,7 +411,7 @@ func auto_choice() -> Variant:
 	if stop and top == null:
 		return null
 	if skipping:
-		return null if theirs and can_act else pass_on
+		return null if theirs and can_act and not past_all else pass_on
 	if settings.stops == "always" or way == "there":
 		return null
 	if not can_act:

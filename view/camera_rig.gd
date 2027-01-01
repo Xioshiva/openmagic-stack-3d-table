@@ -77,7 +77,7 @@ func shake(how: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not active:
+	if not active or _is_covered():
 		return
 	if event is InputEventMouseMotion:
 		if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
@@ -101,7 +101,7 @@ func _move(by: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
-	if active and not get_viewport().gui_get_focus_owner() is LineEdit and not get_viewport().gui_get_focus_owner() is TextEdit:
+	if active and not _is_covered() and not get_viewport().gui_get_focus_owner() is LineEdit and not get_viewport().gui_get_focus_owner() is TextEdit:
 		var by := Vector2(_held(KEY_D) - _held(KEY_A), _held(KEY_S) - _held(KEY_W))
 		if by:
 			_move(by * delta * _distance * 0.6)
@@ -117,6 +117,10 @@ func _process(delta: float) -> void:
 	_shaken = move_toward(_shaken, 0, delta * 1.7)
 	_time += delta
 	_place()
+
+
+func _is_covered() -> bool:
+	return get_tree().get_node_count_in_group(GameMenu.GROUP) > 0
 
 
 static func _held(key: Key) -> float:

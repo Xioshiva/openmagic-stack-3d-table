@@ -1,59 +1,135 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://view/game_menu.gd" id="1"]
-[ext_resource type="Script" path="res://view/fitting_scroll.gd" id="2"]
+[ext_resource type="Shader" path="res://view/ui/night.gdshader" id="2"]
+[ext_resource type="Texture2D" path="res://view/ui/rule.svg" id="3"]
 
-[node name="GameMenu" type="PanelContainer"]
+[sub_resource type="ShaderMaterial" id="Night"]
+shader = ExtResource("2")
+
+[node name="GameMenu" type="Control"]
 script = ExtResource("1")
-theme_type_variation = &"SolidPanel"
-anchors_preset = 1
-anchor_left = 1.0
+layout_mode = 3
+anchors_preset = 15
 anchor_right = 1.0
-offset_left = -12.0
-offset_top = 60.0
-offset_right = -12.0
-offset_bottom = 60.0
-grow_horizontal = 0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Night" type="ColorRect" parent="."]
+material = SubResource("Night")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
 
 [node name="Lines" type="VBoxContainer" parent="."]
-layout_mode = 2
-theme_override_constants/separation = 8
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = 14.0
+offset_right = -24.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 6
 
-[node name="Scroll" type="ScrollContainer" parent="Lines"]
-layout_mode = 2
-follow_focus = true
-horizontal_scroll_mode = 0
-script = ExtResource("2")
-away = 72.0
-
-[node name="Inside" type="VBoxContainer" parent="Lines/Scroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="Options" type="VBoxContainer" parent="Lines/Scroll/Inside"]
+[node name="Title" type="Label" parent="Lines"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Title"
+theme_override_font_sizes/font_size = 54
+text = "Options"
+horizontal_alignment = 1
 
-[node name="Keys" type="Label" parent="Lines/Scroll/Inside"]
+[node name="Rule" type="TextureRect" parent="Lines"]
+custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
-theme_type_variation = &"Quiet"
-text = "Right mouse button: turn the view. Wheel: closer.\nMiddle button or W A S D: move.\n1: my seat, 2: from above, 3 to 5: the others.\nSpace: the main button. Arrows and Enter: choose a card."
+texture = ExtResource("3")
+expand_mode = 1
+stretch_mode = 3
+clip_contents = true
 
-[node name="Save" type="Button" parent="Lines"]
+[node name="Ways" type="CenterContainer" parent="Lines"]
 unique_name_in_owner = true
 layout_mode = 2
-focus_mode = 0
+size_flags_vertical = 3
+
+[node name="Column" type="VBoxContainer" parent="Lines/Ways"]
+layout_mode = 2
+theme_override_constants/separation = 22
+
+[node name="Gameplay" type="Button" parent="Lines/Ways/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(400, 68)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"WideButton"
+text = "Gameplay"
+
+[node name="Graphics" type="Button" parent="Lines/Ways/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(400, 68)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"WideButton"
+text = "Graphics"
+
+[node name="Audio" type="Button" parent="Lines/Ways/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(400, 68)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"WideButton"
+text = "Audio"
+
+[node name="OfGame" type="HBoxContainer" parent="Lines/Ways/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Save" type="Button" parent="Lines/Ways/Column/OfGame"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 46)
+layout_mode = 2
 text = "Save this game"
 
-[node name="GiveUp" type="Button" parent="Lines"]
+[node name="GiveUp" type="Button" parent="Lines/Ways/Column/OfGame"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 46)
 layout_mode = 2
-focus_mode = 0
 text = "Give up this game"
 
-[node name="Leave" type="Button" parent="Lines"]
+[node name="Leave" type="Button" parent="Lines/Ways/Column/OfGame"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 46)
+layout_mode = 2
+text = "Leave the game"
+
+[node name="Scroll" type="ScrollContainer" parent="Lines"]
 unique_name_in_owner = true
 layout_mode = 2
-focus_mode = 0
-text = "Leave the game"
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="Lists" type="MarginContainer" parent="Lines/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_top = 26
+
+[node name="Back" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 46)
+layout_mode = 0
+offset_left = 30.0
+offset_top = 26.0
+offset_right = 160.0
+offset_bottom = 72.0
+text = "Back"

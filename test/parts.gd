@@ -35,6 +35,7 @@ func _run() -> void:
 	_test_interface()
 	_test_sickness()
 	_test_cut_off()
+	_test_volumes()
 	_test_signs()
 	_test_saves()
 	_test_keys()
@@ -430,6 +431,13 @@ func _test_stops() -> void:
 	game.set_full_control(false)
 	_check(game.engine.asked == 0, "switching it off does not answer the question")
 
+	# Passing the whole turn does not stop for what somebody casts, or for a stop.
+	for all: bool in [false, true]:
+		game = at.call("end", 1)
+		game.settings.stop_at = {"mine": [], "theirs": ["end"]}
+		game.skip = {"turn": 3, "step": "", "whatever_happens": all}
+		_check(_taken(game) == ("pass" if all else "ask"), "a stop holds unless the whole turn is passed: %s" % all)
+
 	_check(Wording.question(at.call("first_strike_damage", 1)) == "Bo's turn, combat damage. You can use nothing now.", "the question says where the game is")
 	_check(Wording.question(at.call("upkeep")) == "Your turn, upkeep step. You can use nothing now.", "also in one's own turn")
 
@@ -463,6 +471,26 @@ func _test_stops() -> void:
 	_check(game.full_control and marks.full_control.button_pressed, "a key switches full control on")
 	marks.full_control.button_pressed = false
 	_check(not game.full_control, "a click switches it off")
+	marks.control_step()
+	_check(game.full_control and marks._until == [3, "draw"], "full control for one step")
+	game.changed.emit([])
+	_check(game.full_control, "it stays as long as the step does")
+	game.state.view.step = "end"
+	game.changed.emit([])
+	_check(not game.full_control, "and ends with it")
+	marks.control_step()
+	marks.keep_control()
+	game.state.view.step = "upkeep"
+	game.changed.emit([])
+	_check(game.full_control, "unless the player wants to keep it")
+	marks.full_control.button_pressed = false
+	for down: bool in [true, false]:
+		var ctrl := InputEventKey.new()
+		ctrl.keycode = KEY_CTRL
+		ctrl.pressed = down
+		marks._unhandled_input(ctrl)
+		_check(game.full_control != down, "Control counts when it is let go")
+	marks.full_control.button_pressed = false
 	hud.free()
 
 
@@ -496,13 +524,54 @@ func _test_interface() -> void:
 
 	var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()
 	root.add_child(menu)
-	menu.open({"stops": "useful", "auto_pay": true, "face_me": false, "delay": 0.5, "sound": 0.5, "room": 0.5, "music": 0.5, "effects": true, "quality": "high", "graphics": {}, "full": false}, false)
-	_test_graphics(menu._list)
+	menu.open(OPTIONS.duplicate(), false)
+	_test_graphics(menu.pages.graphics)
 	menu.always_asks(true)
-	_check(menu._list.stops.disabled, "with full control there is nothing to choose about when to ask")
+	_check(menu.pages.gameplay.stops.disabled, "with full control there is nothing to choose about when to ask")
 	menu.always_asks(false)
-	_check(not menu._list.stops.disabled, "without it there is")
+	_check(not menu.pages.gameplay.stops.disabled, "without it there is")
+	_test_pages(menu)
 	menu.free()
+
+
+## The way through the pages of the options, and what is on them.
+func _test_pages(menu: GameMenu) -> void:
+	var closed := [0]
+	menu.close_wanted.connect(func() -> void: closed[0] += 1)
+	var seen := func() -> Array: return menu.pages.keys().filter(func(name: String) -> bool: return menu.pages[name].is_visible_in_tree())
+	_check(seen.call() == [] and menu.get_node("%Ways").visible, "the options begin with the way to each page")
+	for name: String in GameMenu.PAGES:
+		(menu.get_node("%" + GameMenu.PAGES[name]) as Button).pressed.emit()
+		_check(seen.call() == [name] and menu.get_node("%Title").text == GameMenu.PAGES[name], "a button opens %s" % name)
+		menu.back()
+		_check(seen.call() == [] and closed[0] == 0, "from there one goes back to the first page")
+	menu.back()
+	_check(closed[0] == 1, "and from the first page out of the options")
+
+	var values: Dictionary = menu.pages.audio.values
+	_check(is_same(values, menu.pages.gameplay.values) and is_same(values, menu.pages.graphics.values), "all pages set the same things")
+	var sliders: Array = menu.pages.audio.find_children("*", "HSlider", true, false)
+	_check(sliders.size() == OptionList.SOUNDS.size(), "every volume has a slider")
+	(sliders[0] as HSlider).value = 0.25
+	_check(values.master == 0.25, "the first one is for everything")
+	for one: Array in OptionList.KEYS:
+		for name: String in one[0] if one else []:
+			_check(OptionList.name_of(name) != "", "%s is written on a key" % name)
+	_check(OptionList.name_of("pass_turn") == "Shift + Enter" and OptionList.name_of("undo") == "Z", "the keys are called by their names")
+
+
+## The volume of everything together, and silence while another window is used.
+func _test_volumes() -> void:
+	var sounds := Sounds.new()
+	var bus := func(name: StringName) -> int: return AudioServer.get_bus_index(name)
+	sounds.set_volumes({"master": 0.5, "sound": 1.0, "room": 0.0, "music": 0.4, "background": false})
+	_check(is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.25) and is_equal_approx(AudioServer.get_bus_volume_linear(bus.call(&"Table")), 1.0), "each volume has its own bus")
+	_check(AudioServer.is_bus_mute(bus.call(&"Room")) and not AudioServer.is_bus_mute(0), "nothing is heard of what is on 0")
+	sounds.set_volumes({"master": 1.0, "background": false}, true)
+	_check(AudioServer.is_bus_mute(0), "the table is silent while another window is used, if the player wants that")
+	sounds.set_volumes({"master": 1.0, "background": true}, true)
+	_check(not AudioServer.is_bus_mute(0), "and otherwise it is not")
+	sounds.free()
 
 
 ## A level sets all parts, and whoever changes a part has graphics of their own.
@@ -558,6 +627,17 @@ func _test_cut_off() -> void:
 	_check(third._was_cut_off and third._settings.quality == "low", "but not after the computer stopped")
 	third._exit_tree()
 	third.free()
+
+	# From before there was a volume for everything.
+	var old := ConfigFile.new()
+	for one: Array in [["sound", 0.35], ["auto_pay", false], ["stops", "always"]]:
+		old.set_value("play", one[0], one[1])
+	old.save(FILES[0])
+	var older: Node = start.call()
+	_check(older._settings.sound == 0.35 and not older._settings.auto_pay and older._settings.stops == "always", "settings of an older version stay")
+	_check(older._settings.master == 1.0 and older._settings.phases and older._settings.background, "and what is new changes nothing for the player")
+	older._exit_tree()
+	older.free()
 	var fourth: Node = start.call()
 	_check(not fourth._was_cut_off and fourth._settings.quality == "low", "and that is forgotten after the next normal end")
 	fourth._exit_tree()
@@ -836,14 +916,14 @@ func _test_saves() -> void:
 # ---- The screens ----
 
 func _test_keys() -> void:
-	for one: Array in [["table_next", KEY_RIGHT], ["table_previous", KEY_LEFT], ["table_use", KEY_ENTER], ["table_main", KEY_SPACE], ["table_back", KEY_ESCAPE], ["view_home", KEY_1], ["view_above", KEY_2], ["full_control", KEY_F], ["full_screen", KEY_F11]]:
+	for one: Array in [["table_next", KEY_RIGHT], ["table_previous", KEY_LEFT], ["table_use", KEY_ENTER], ["table_main", KEY_SPACE], ["table_back", KEY_ESCAPE], ["view_home", KEY_1], ["view_above", KEY_2], ["full_control", KEY_F], ["full_screen", KEY_F11], ["pass_on", KEY_ENTER], ["undo", KEY_Z], ["show_phases", KEY_L]]:
 		var e := InputEventKey.new()
 		e.physical_keycode = one[1]
 		e.pressed = true
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "auto_pay": true, "delay": 0.5, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false}
+const OPTIONS := {"stops": "useful", "auto_pay": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.
@@ -871,6 +951,11 @@ func _test_screens() -> void:
 		hud.back()
 		await _look_inside(hud, size)
 		_check(screen.gui_get_focus_owner() != null, "a gamepad finds something in the menu of the game")
+		for name: String in GameMenu.PAGES:
+			(hud._menu as GameMenu).turn_to(name)
+			await _look_inside(hud, size)
+			_check(hud._menu.pages[name].is_ancestor_of(screen.gui_get_focus_owner()), "and something on the page %s" % name)
+			_check(not (hud._menu.get_node("%Scroll") as ScrollContainer).get_v_scroll_bar().visible, "the page %s does not scroll on a screen of %s" % [name, size])
 		var question: Control = hud.get_node("Root/Prompt")
 		_check(is_equal_approx(size.x - question.position.x, TableLayout.QUESTION - 6), "TableLayout knows how wide the question is")
 		_check(hud._phases.get_child_count() == Hud.PHASES.size() + 1, "every step of a turn has its button")

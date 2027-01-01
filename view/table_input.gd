@@ -278,6 +278,11 @@ func _step(by: int) -> void:
 		_button.modulate = Color(1.5, 1.35, 1.0)
 
 
+## Whether the keyboard or a gamepad has gone to a card or a button.
+func chosen_by_keys() -> bool:
+	return _by_keys and (_is_there(_button) or _is_there(hovered))
+
+
 func _leave_button() -> void:
 	if _is_there(_button):
 		_button.modulate = Color.WHITE

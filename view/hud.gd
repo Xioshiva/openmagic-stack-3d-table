@@ -56,7 +56,7 @@ var _preview_right := false
 var _nudge: Tween
 var _over := false
 var _summary: Summary
-var _menu: PanelContainer
+var _menu: Control
 ## The state of the game that the ways in the menu belong to.
 var _menu_of := -1
 var _tray: CardList
@@ -600,6 +600,7 @@ func _open_options() -> void:
 	menu.settings_changed.connect(settings_changed.emit)
 	menu.save_wanted.connect(save_wanted.emit)
 	menu.leave_wanted.connect(leave_wanted.emit)
+	menu.close_wanted.connect(close_menu)
 	menu.concede_wanted.connect(func() -> void:
 		close_menu()
 		concede_wanted.emit())
