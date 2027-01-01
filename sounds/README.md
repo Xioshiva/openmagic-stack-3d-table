@@ -28,6 +28,8 @@ music, which stays in A minor and C major. What is heard all the time is plain a
 | `cast_b` | Black: something large breathes in under the table, and a gong answers. |
 | `cast_r` | Red: a match as large as a door is struck and the flame flares up. |
 | `cast_g` | Green: hollow wood is struck from low to high, with leaves around it. |
+| `mana` | Mana floats: a marble of glass lights up over the table. |
+| `mana_gone` | Floating mana is lost: the marble falls, and only a breath of it is left. |
 | `ability` | A card does something: two soft notes. |
 | `trigger` | Something happens by itself: one high note with a spark. |
 | `counter` | A spell is stopped: it is sucked in, breaks off and falls. |

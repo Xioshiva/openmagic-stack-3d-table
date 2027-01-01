@@ -410,6 +410,21 @@ add('ignite', 'magic', -5, 'The fire of a player is lit.', [
     thump(0.08, 110, 55, 0.25, gain=-9),
 ], variants=4, vary={'pitch_cents': 80, 'gain_db': 1})
 
+# ---- Floating mana ----
+
+add('mana', 'magic', -13, 'Mana floats: a marble of glass lights up over the table.', [
+    bell(0.0, A5, 0.7),
+    vibe(0.0, E5, 0.5, gain=-7),
+    glitter(0.0, 0.22, gain=-15, low=5000),
+], variants=4, vary={'pitch_cents': 8, 'time_pct': 6, 'gain_db': 1})
+
+add('mana_gone', 'magic', -8, 'Floating mana is lost: the marble falls, and only a breath of it is left.', [
+    bell(0.0, E5, 0.35),
+    bell(0.11, A4, 0.8, gain=-2),
+    vibe(0.11, A3, 0.8, gain=-5),
+    rec(E, turned(SWING, 1), 0.10, 0.5, gain=-10, cents=-700, filt=lp(1200), env=clip(0.5, 0.05, 0.35)),
+], variants=3, vary={'pitch_cents': 8, 'time_pct': 6, 'gain_db': 1})
+
 # ---- The music plays these two, from C4 ----
 
 add('pluck', 'magic', 5, 'The melody.', [vibe(0.0, C4, 4.5)], variants=1, **DRY)
