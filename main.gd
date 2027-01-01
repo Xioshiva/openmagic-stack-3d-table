@@ -227,6 +227,9 @@ func show_start() -> void:
 		_curtain.open())
 	add_child(start)
 	_show_choice()
+	if online.is_open():
+		start.show_online()
+		_join_game()
 
 
 ## The table for so many players, and everybody at it. The chair at the camera stays empty, as it would hide the table.
@@ -260,9 +263,6 @@ func _show_choice() -> void:
 	_idle = Attention.new(everybody, rig)
 	_idle.moving = [_dice.held_at]
 	start.add_child(_idle)
-	if online.is_open():
-		start.show_online()
-		_join_game()
 
 
 ## The faces for the cards of this pack, which the engine now uses.
