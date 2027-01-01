@@ -17,7 +17,7 @@ func _ready() -> void:
 ## `colors` and `portraits` by seat.
 func show_game(game: TableGame, colors: Array[Color], portraits: Array[Texture2D]) -> void:
 	(%Result as Label).text = Wording.result(game)
-	var turns: int = game.state.view.turn
+	var turns := game.table_turn
 	(%Turns as Label).text = "after %d turns" % turns if turns != 1 else "after one turn"
 	# Who is still in needs no reason why not.
 	var somebody_out: bool = game.state.view.players.any(func(p: Dictionary) -> bool: return p.lost)

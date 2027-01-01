@@ -379,7 +379,7 @@ func _run() -> void:
 func _about_game() -> String:
 	var names: Array = game.state.names.duplicate()
 	names.remove_at(game.seat)
-	return "Turn %d against %s" % [game.state.view.turn, " and ".join(PackedStringArray(names))]
+	return "Turn %d against %s" % [game.table_turn, " and ".join(PackedStringArray(names))]
 
 
 func save_record() -> void:

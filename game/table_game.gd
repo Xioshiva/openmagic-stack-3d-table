@@ -47,8 +47,12 @@ var hold := 0.0
 var rush := false
 ## What each seat did so far: {spells, damage: taken, out: why it lost}.
 var tally: Array[Dictionary] = []
+## The turn of the whole table: it is over when everybody has had theirs. The engine counts the turn of each player.
+var table_turn := 0
 
 var _fight := FightPlan.new()
+## Who began a turn since the whole table began one, in this order.
+var _had_turn: Array[int] = []
 var _seen := 0
 var _hurried := false
 
@@ -206,17 +210,34 @@ func ask(request: Dictionary, tell := true) -> bool:
 	_seen = answer.seen
 	var visible := false
 	for e: Dictionary in answer.events:
+		_count(e.event)
 		if e.text:
 			visible = true
-			log.append(with_names(e.text) if e.event.type != "player_lost" else "%s is out: %s" % [state.names[e.event.player], Wording.WHY_OUT.get(e.event.reason, "")])
-		_count(e.event)
+			log.append(_told(e))
 	if tell:
 		changed.emit(answer.events)
 	return visible
 
 
+## An event in words, for the log.
+func _told(e: Dictionary) -> String:
+	match e.event.type:
+		"player_lost":
+			return "%s is out: %s" % [state.names[e.event.player], Wording.WHY_OUT.get(e.event.reason, "")]
+		"turn_began":
+			return "--- Turn %d: %s ---" % [table_turn, state.names[e.event.player]]
+	return with_names(e.text)
+
+
 func _count(event: Dictionary) -> void:
 	match event.type:
+		"turn_began":
+			# One more turn right after one's own belongs to the same turn of the table.
+			if _had_turn.is_empty() or event.player in _had_turn and event.player != _had_turn[-1]:
+				table_turn += 1
+				_had_turn.clear()
+			if event.player not in _had_turn:
+				_had_turn.append(event.player)
 		"spell_cast":
 			tally[event.player].spells += 1
 		"damage":

@@ -35,6 +35,7 @@ func _run() -> void:
 	await _test_stops()
 	_test_interface()
 	_test_sickness()
+	_test_turns()
 	_test_cut_off()
 	_test_volumes()
 	_test_signs()
@@ -853,6 +854,24 @@ func _test_acting_for() -> void:
 	var said: Array = range(3).map(func(seat: int) -> String: return Wording.new_turn(turn, seat))
 	turn.state.view.players = [{"controlled_by": 2}]
 	_check(said + [Wording.new_turn(turn, 0)] == ["Your turn", "You play Bo's turn", "", "Cy plays your turn"], "says the wrong thing about a new turn: %s" % [said])
+
+
+## A turn is over when everybody at the table had theirs.
+func _test_turns() -> void:
+	for one: Array in [
+			[[0, 1, 2, 0, 1, 2, 0], [1, 1, 1, 2, 2, 2, 3], "everybody has a turn"],
+			[[2, 0, 1, 2, 0], [1, 1, 1, 2, 2], "somebody else begins"],
+			[[0, 1, 1, 2, 0, 0, 1], [1, 1, 1, 1, 2, 2, 2], "one more turn belongs to the same one"],
+			[[0, 1, 2, 1, 2, 1], [1, 1, 1, 2, 2, 3], "whoever began is out"],
+			[[0, 2, 0, 1, 2], [1, 1, 2, 2, 2], "a turn is skipped"]]:
+		var game := _game("upkeep", 0, "priority", ["pass"])
+		var counted := []
+		for i in one[0].size():
+			game.state.events = [{"event": {"type": "turn_began", "player": one[0][i], "turn": i + 1}, "text": "--- Turn %d: Player %d ---" % [i + 1, one[0][i]]}]
+			game.ask({"type": "look"})
+			counted.append(game.table_turn)
+		_check(counted == one[1], "wrong turns when %s: %s" % [one[2], counted])
+		_check(game.log[-1] == "--- Turn %d: %s ---" % [one[1][-1], ["Ann", "Bo", "Cy"][one[0][-1]]], "the log counts other turns: " + game.log[-1])
 
 
 func _test_choices() -> void:
