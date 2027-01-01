@@ -16,6 +16,8 @@ signal fight_confirmed
 signal pile_wanted(seat: int, which: String)
 signal concede_wanted
 signal take_back
+## The answer to a triggered ability for the rest of the game, or "" to be asked again.
+signal always(answer: String)
 signal skip_to(step: String)
 signal settings_changed
 signal save_wanted
@@ -206,6 +208,13 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 		var o: Dictionary = plain[i]
 		var last := TableGame.choice_of(o) in ["pass", "done", "keep", "auto_pay", "yes"]
 		_add_button(Wording.button(game, o), func() -> void: chosen.emit(o), last and not _main and not Wording.gives_up(game, o))
+	var again := game.asks_again()
+	var answered := game.answers.of(again.get("key", ""))
+	for answer: String in again.get("ways", []):
+		if answer != answered:
+			_add_button(Answers.WORDS[answer], func() -> void: always.emit(answer)).tooltip_text = "Whenever this ability asks, until the game is over. You can change it in the options, under Gameplay"
+	if answered:
+		_add_button("Ask me again", func() -> void: always.emit(""))
 
 
 ## Who attacks or blocks: first a creature, then whom it fights, and at the end one button for all of it.
@@ -637,7 +646,7 @@ func _open_options() -> void:
 		close_menu()
 		concede_wanted.emit())
 	_root.add_child(menu)
-	menu.open(game_settings, _over)
+	menu.open(game_settings, _over, true, _fight.answers if _fight else null)
 	menu.always_asks(_fight != null and _fight.full_control)
 	Polish.appear(menu)
 	_enter(menu)

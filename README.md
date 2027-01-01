@@ -56,6 +56,11 @@ inside, which `tools/licences.py` collects.
 - With **Full control** on, the game asks you at every chance to act and passes nothing for you. Only paying mana for
   you still works. The switch is below the steps, and on F or Shift + Ctrl. Ctrl alone switches it on for the step that
   the game is in. It is off when a game starts.
+- Your triggered abilities go on the stack by themselves, and what triggered first happens first. To choose the order
+  yourself, switch off **Auto order triggered abilities** in the options. Targets are always asked for.
+- When a triggered ability says "you may", **Always yes** and **Always no** answer it for the rest of the game, for all copies
+  of that card. A trigger that came back can get **Always pass**, if you could answer it and it has no target. The options list
+  these answers under Gameplay, where you can change them or be asked again. Full control asks about everything.
 - To attack, click the creatures that shall attack, and then whom: a character, their life total, their part of the table, a
   planeswalker or a battle. Attackers step in front of whoever they attack, and above that player you read how much damage
   is coming. With only one player to attack, clicking the creatures is enough. Dragging a creature to its target works as well.
@@ -110,7 +115,7 @@ inside, which `tools/licences.py` collects.
   tapped, cast, countered, attacked with and lost. Point at the name of a card to see it. You can search, leave out kinds
   of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
   only tells what you were allowed to see, and a saved game keeps it.
-- **Options** has three pages. **Gameplay** sets whether mana is paid for you (Auto tap), whether the steps of the turn
+- **Options** has three pages. **Gameplay** sets whether mana is paid for you (Auto tap), whether your triggers are put in order for you, whether the steps of the turn
   are shown (also on L), whether everyone's cards face you, how often you are asked and the pace, and lists all keys, by
   the names that they have on your keyboard. **Audio** has the volume of everything, the music, the effects and the room,
   and whether the table is heard while you use another window.
@@ -177,6 +182,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/journal.gd`, `view/journal_page.gd` | Puts the engine's events into words with their time, and the page that shows them | Change the words in `_tell`; the first one works without the page |
 | `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
 | `game/stops.gd` | The steps where the player wants to be asked | |
+| `game/answers.gd` | What the player always answers to a triggered ability | |
 | `game/table_game.gd` | Runs a game: messages, bots, when to ask the player | Reuse it; it knows nothing about the screen |
 | `engine/` | The engine as the Godot class `RulesEngine` | Reuse it in any Godot project |
 | `main.gd` | Connects the parts | |

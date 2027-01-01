@@ -24,7 +24,7 @@ var view: TableView
 var hud: Hud
 var start: StartScreen
 
-var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "full": false}
+var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "full": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
@@ -340,6 +340,7 @@ func play(wish: Dictionary, short := false) -> void:
 	_saved_turn = -1
 	game = TableGame.new(engine, wish.setup, wish.get("times"))
 	game.settings = _settings
+	game.answers.read(wish.get("answers"))
 	game.changed.connect(func(_events: Array) -> void: _save_by_itself())
 	hud = hud_scene.instantiate()
 	hud.faces = _faces
@@ -357,6 +358,7 @@ func play(wish: Dictionary, short := false) -> void:
 	hud.plan_cleared.connect(func() -> void: view.plan_anew(game.fight.clear))
 	hud.fight_confirmed.connect(game.confirm_fight)
 	hud.take_back.connect(game.take_back)
+	hud.always.connect(game.always)
 	hud.skip_to.connect(game.skip_to)
 	hud.settings_changed.connect(_use_settings)
 	hud.save_wanted.connect(save_record)
@@ -402,7 +404,7 @@ func _about_game() -> String:
 
 func save_record() -> void:
 	var name := Time.get_datetime_string_from_system().replace(":", "-")
-	hud.say("Saved. The start screen opens it again." if Saves.write(name, _played, engine.record(), _about_game(), game.journal.times) else "The game could not be saved.")
+	hud.say("Saved. The start screen opens it again." if Saves.write(name, _played, engine.record(), _about_game(), game.journal.times, game.answers.all) else "The game could not be saved.")
 
 
 ## Keeps the last game on the disk, once a turn, for when the program or the computer stops.
@@ -415,7 +417,7 @@ func _save_by_itself(now := false) -> void:
 		_saved_turn = 0
 	elif now or game.state.view.turn != _saved_turn:
 		_saved_turn = game.state.view.turn
-		Saves.write(Saves.LAST, _played, engine.record(), _about_game(), game.journal.times)
+		Saves.write(Saves.LAST, _played, engine.record(), _about_game(), game.journal.times, game.answers.all)
 
 
 func _notification(what: int) -> void:

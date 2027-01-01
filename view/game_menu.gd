@@ -24,10 +24,10 @@ func _ready() -> void:
 	add_to_group(GROUP)
 
 
-## `over` when there is nothing left to give up. Without a game there is also nothing to save or leave.
-func open(settings: Dictionary, over: bool, playing := true) -> void:
+## `over` when there is nothing left to give up. `answers` are those to triggered abilities. Without a game there is also nothing to save or leave.
+func open(settings: Dictionary, over: bool, playing := true, answers: Answers = null) -> void:
 	for name: String in PAGES:
-		var list := OptionList.new(settings, name)
+		var list := OptionList.new(settings, name, answers)
 		list.changed.connect(settings_changed.emit)
 		%Lists.add_child(list)
 		pages[name] = list

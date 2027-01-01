@@ -157,6 +157,11 @@ static func _question(game: TableGame, me: int) -> String:
 			var card := game.permanent(TableGame.details_of(decision).get("source", -1))
 			if card and "battle" in card.now.types and card.get("protector") == null:
 				return "Who protects %s? Everyone else can attack it." % card.now.name
+		"may", "may_pay":
+			# What the ability says, because the engine only names the card.
+			var one := game.asks_again()
+			if one.get("text"):
+				return Signs.text("%s\n%s" % [game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me]), game.with_names(one.text)])
 		"choose_pile":
 			# The engine names all the cards, but they are on the screen.
 			return game.with_names(decision.question).get_slice(": ", 0).trim_suffix("?") + "?"
