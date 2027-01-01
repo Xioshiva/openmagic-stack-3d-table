@@ -108,6 +108,7 @@ func _run() -> void:
 	_test_tapped()
 	_test_attackers()
 	_test_names()
+	_test_own_places()
 	_test_hand()
 	await _test_choices()
 	await _test_order()
@@ -604,6 +605,28 @@ func _test_names() -> void:
 	_check(Hud.beside_corner(Rect2(1420, 6, 180, 52), none, 1584, large, 740) == Vector2(1327, 64), "a large picture leaves its place without a chat")
 	_check(Hud.beside_corner(Rect2(1420, 6, 180, 160), none, 1584, large, 740) == Vector2(1327, 168), "a large picture covers the chat")
 	_check(Hud.beside_corner(Rect2(1420, 6, 180, 400), none, 1584, large, 740) == Vector2(1163, 64), "a large picture covers a long chat")
+
+
+## Our own life and our commander lie beside the list of the steps, and not under it. Nor do they lie under the hand.
+func _test_own_places() -> void:
+	var rig := CameraRig.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	rig.add_child(camera)
+	root.add_child(rig)
+	for size: Vector2i in [Vector2i(1600, 900), Vector2i(1600, 1000), Vector2i(1600, 1200), Vector2i(2150, 900)]:
+		root.size = size
+		for players in range(2, TableShape.MOST + 1):
+			var layout := TableLayout.new(players, 0)
+			rig.shape = layout.shape
+			rig.go_home(true)
+			var life := layout.life(0)
+			var command := layout.pile(0, "command")
+			var left := minf(camera.unproject_position(life - camera.global_basis.x * 0.075).x, camera.unproject_position(command * Vector3(-Card3D.WIDTH / 2, 0, Card3D.HEIGHT / 2)).x)
+			var hand := camera.unproject_position(TableLayout.hand(camera, 3, 7, false) * Vector3(0, Card3D.HEIGHT / 2, 0)).y
+			_check(left > TableLayout.PLATE - 10, "with %d players at %s, the steps cover our own life or commander: %d" % [players, size, left])
+			_check(camera.unproject_position(life).y < hand, "with %d players at %s, the hand covers our own life" % [players, size])
+	rig.free()
 
 
 func _test_hand() -> void:
