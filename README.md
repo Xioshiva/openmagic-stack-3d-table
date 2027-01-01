@@ -45,6 +45,11 @@ inside, which `tools/licences.py` collects.
 - Enter passes until there is something to answer, or until the next turn. Shift + Enter passes the whole turn, also past
   what others cast and past your stops, and only asks you about blocks. Z takes back a spell that you are still paying
   for, or who fights whom. Who attacks or blocks is only settled by its button or Space, never by Enter.
+- Mana that nobody has used yet floats over the life of its owner, as glowing marbles. Click a land and then **Tap** to get
+  mana before you need it. With Q held down one click is enough, and Q pressed twice taps everything that gives mana for
+  nothing, except creatures; a land with more than one kind of mana asks which. The engine cannot take back mana from
+  before a spell. Mana is lost when a step ends, so the game waits for you while you could still use some, and the
+  button says what you would lose.
 - **Stops** are steps where the game always waits for you. Click the marks beside a step at the left, one for your
   own turns and one for your opponents'. A stop also interrupts going on to a later step or to the next turn. They
   stay for the next game.
@@ -66,7 +71,7 @@ inside, which `tools/licences.py` collects.
 - To aim at a player, click their character, their life total or their button.
 - What the others cast appears large at the top right, and stays while you can answer it.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
-- Hold the right mouse button to turn the view, the middle one or W A S D to move it, and use
+- Hold the right mouse button to turn the view, the middle one or W A S D to move it, X and C also turn it, and use
   the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 5 the other seats.
 - The table is an island in the air with a world at each corner: a volcano, a pond with a village, crystals and a piece
   of night sky. Spells wake the world of their colour, and green ones make everything bloom. A dragon goes from corner
@@ -86,7 +91,7 @@ inside, which `tools/licences.py` collects.
   project settings, under Input Map.
 - Point at a character, a life total or a library to see the name of that player and how many cards they have in hand
   and library. Otherwise nothing is written about them, except for what the table does not show: poison, counters,
-  damage from commanders, unused mana, and their life while something hides its fire. Whoever chooses with the keyboard
+  damage from commanders, and their life while something hides its fire. Whoever chooses with the keyboard
   sees names and numbers for everybody.
 - Cards face their owner, as on a real table, and numbers on them face you. **Options** can turn all cards to you.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
@@ -143,6 +148,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
 | `view/game_menu.gd`, `view/option_list.gd` | The options: the first page, and what is on the others | Add a line to a page, and its setting to `_settings` in `main.gd` |
+| `view/mana_pool.gd`, `view/floating_mana.gd` | The marbles of floating mana, and tapping for it with Q | Change the colors and the size at the top |
 | `view/shortcuts.gd` | The keys for passing, taking back and showing the steps | Change them under Input Map, or leave it out in `main.gd` |
 | `view/stop_marks.gd` | The marks for stops and the switch for full control | Leave out `offer_stops` in `main.gd` |
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |

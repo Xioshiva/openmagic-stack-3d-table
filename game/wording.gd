@@ -33,9 +33,9 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 		"pass":
 			if view.stack:
 				return "Let %s resolve" % view.stack[-1].name
-			if view.active != game.whose():
-				return "Continue"
-			return {"precombat_main": "Go to combat", "postcombat_main": "End turn"}.get(view.step, "Continue")
+			var words: String = "Continue" if view.active != game.whose() else {"precombat_main": "Go to combat", "postcombat_main": "End turn"}.get(view.step, "Continue")
+			var lost := game.fleeting_mana()
+			return "%s, lose %s" % [words, mana(lost)] if lost else words
 		"done":
 			match kind:
 				"declare_attackers", "declare_blockers":
@@ -75,6 +75,15 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 	return title(game.with_names(option.text))
 
 
+## The signs for this much mana, in the order W U B R G C.
+static func mana(pool: Array) -> String:
+	var out := ""
+	for i in mini(pool.size(), MANA.length()):
+		out += "{%s}" % MANA[i] if pool[i] == 1 else "%d{%s}" % [pool[i], MANA[i]] if pool[i] > 0 else ""
+	return out
+
+
+const MANA := "WUBRGC"
 const WHY_OUT := {
 	"life": "no life left", "empty_library": "no cards left to draw", "poison": "poison", "commander_damage": "commander damage",
 	"conceded": "gave up", "effect": "a card said so",
@@ -128,6 +137,9 @@ static func _question(game: TableGame, me: int) -> String:
 			if view.stack and view.stack[-1].controller != me:
 				return "%s is using %s. Respond?" % [game.state.names[view.stack[-1].controller], view.stack[-1].name]
 			var turn: String = "%s's turn. " % game.state.names[view.active] if view.active != me else "Your move. " if me == game.seat else ""
+			var lost := game.fleeting_mana()
+			if lost:
+				return turn + Signs.text("%s %s floating. What you don't use is lost after this step." % ["You have" if me == game.seat else "They have", mana(lost)])
 			# At a stop, or with full control.
 			if decision.options.all(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "pass"):
 				var step: String = Stops.NAMES.get(Stops.SHARES.get(view.step, view.step), view.step).to_lower()

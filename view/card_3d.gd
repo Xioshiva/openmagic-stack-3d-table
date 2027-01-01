@@ -10,7 +10,8 @@ const HEIGHT := 0.14
 const THICKNESS := 0.0012
 
 const GLOW := {
-	"none": Color(0, 0, 0, 0), "usable": Color("ffd76b"), "attack": Color("ff5b3d"), "block": Color("5bb8ff"), "hover": Color("fff4d0"), "picked": Color("fffbe8"),
+	"none": Color(0, 0, 0, 0), "usable": Color("ffd76b"), "attack": Color("ff5b3d"), "block": Color("5bb8ff"), "hover": Color("fff4d0"),
+	"mana": Color("7fe3d2"), "picked": Color("fffbe8"),
 }
 
 ## How far the glow reaches beyond the card.
