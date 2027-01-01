@@ -58,6 +58,7 @@ func _run() -> void:
 	await _test_seats()
 	await _test_opening()
 	await _test_picking()
+	await _test_pictures()
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
 
@@ -70,6 +71,33 @@ func _check(good: bool, what: String) -> void:
 
 
 # ---- What is heard ----
+
+## Writes down what it would ask, and gets no answers.
+class Unanswered extends Pictures:
+	var asked: PackedStringArray = []
+	func _ask(address: String, body := "") -> Dictionary:
+		asked.append(address.trim_prefix(API).uri_decode() + body)
+		return {}
+
+
+func _test_pictures() -> void:
+	var usual := Pictures.folder
+	Pictures.folder = "user://test-pictures"
+	var pictures := Unanswered.new()
+	root.add_child(pictures)
+	pictures.want("a", {"name": "Goblin", "colors": ["R"], "power": 1, "toughness": 1}, true)
+	pictures.want("b", {"name": "Treasure", "colors": [], "power": null, "toughness": null}, true)
+	# The colours of a real card come from its cost, also when a token is a copy of it.
+	pictures.want("c", {"name": "Grizzly Bears", "colors": null, "power": 2, "toughness": 2}, true)
+	pictures.want("d", {"name": "Forest", "colors": null}, false)
+	for i in 3:
+		await process_frame
+	_check(Array(pictures.asked) == ["/collection{\"identifiers\":[{\"name\":\"Grizzly Bears\"},{\"name\":\"Forest\"}]}",
+		"/search?q=include:extras layout:token !\"Goblin\" c=R pow=1 tou=1", "/search?q=include:extras layout:token !\"Treasure\" c=c"], "asks for pictures in another way: %s" % pictures.asked)
+	pictures.free()
+	DirAccess.remove_absolute(Pictures.folder)
+	Pictures.folder = usual
+
 
 func _test_sounds() -> void:
 	var all := Sounds.files()
