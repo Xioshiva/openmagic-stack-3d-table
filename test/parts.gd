@@ -2573,6 +2573,8 @@ func _test_messages() -> void:
 	var texts := [
 		'{"type":"update","seat":1,"names":["Ann","Bo"],"view":{"battlefield":[{"id":7,"now":{"power":2,"name":"Ä \\"x\\""},"tapped":false}],"half":0.5,"none":null}}',
 		'{"type":"record","record":{"seed":9007199254740993,"list":[1,2]}}', '{"type":"said","text":"}{"}', '{"type":3}', '[1]', 'x', '',
+		# More names than a reader keeps, and one that is too long for that.
+		'{"type":"said",%s,"%s":1,"field 2900":2}' % [",".join(range(1500).map(func(i: int) -> String: return '"field %d":%d' % [i, i])), "long".repeat(30)],
 	]
 	var reader: RefCounted = ClassDB.instantiate("MessageReader")
 	for text: String in texts:

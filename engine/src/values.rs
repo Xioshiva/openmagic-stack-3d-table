@@ -36,13 +36,20 @@ pub struct Kept {
     names: HashMap<Box<str>, Variant>,
 }
 
+/// Fields of the engine and the server are far fewer, and shorter.
+const MOST_NAMES: usize = 1000;
+const LONGEST_NAME: usize = 40;
+
 impl Kept {
     fn name(&mut self, name: &str) -> Variant {
         if let Some(known) = self.names.get(name) {
             return known.clone();
         }
         let new = GString::from(name).to_variant();
-        self.names.insert(name.into(), new.clone());
+        // A server could send new ones for ever.
+        if name.len() <= LONGEST_NAME && self.names.len() < MOST_NAMES {
+            self.names.insert(name.into(), new.clone());
+        }
         new
     }
 }
