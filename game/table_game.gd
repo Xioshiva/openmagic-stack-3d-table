@@ -35,8 +35,6 @@ var skip := {}
 var full_control := false
 ## Whether the player tapped something for mana in this step, before there was anything to pay.
 var _tapped := false
-## The mana of each seat that has outlasted a step.
-var _staying := {}
 var running := false
 var closed := false
 ## What the player plans while they have to say who attacks or blocks.
@@ -212,7 +210,8 @@ func ask(request: Dictionary, tell := true) -> bool:
 	problem = ""
 	var before: Dictionary = state.get("view", {})
 	state = answer
-	_watch_mana(before)
+	if before.get("turn") != state.view.get("turn") or before.get("step") != state.view.get("step"):
+		_tapped = false
 	_seen = answer.seen
 	var visible := false
 	for e: Dictionary in answer.events:
@@ -235,24 +234,11 @@ func _told(e: Dictionary) -> String:
 	return with_names(e.text)
 
 
-## Mana goes away when a step ends. The engine does not say which mana stays, so what has outlasted a step counts as staying.
-func _watch_mana(before: Dictionary) -> void:
-	var view: Dictionary = state.view
-	var same: bool = before.get("turn") == view.get("turn") and before.get("step") == view.get("step")
-	if not same:
-		_tapped = false
-	for p: Dictionary in view.get("players", []):
-		var old: Array = before.players[p.id].get("mana", []) if before.has("players") else []
-		var most: Array = _staying.get(p.id, []) if same else old
-		var now: Array = p.get("mana", [])
-		_staying[p.id] = range(now.size()).map(func(i: int) -> int: return mini(most[i], now[i]) if i < most.size() else 0)
-
-
 ## The mana of whoever decides that will be gone when this step ends, in the order W U B R G C, or nothing.
 func fleeting_mana() -> Array:
 	for p: Dictionary in state.view.get("players", []):
 		if p.id == whose():
-			var out: Array = range(p.get("mana", []).size()).map(func(i: int) -> int: return p.mana[i] - _staying[p.id][i])
+			var out: Array = p.get("mana_leaves", [])
 			return out if out.any(func(n: int) -> bool: return n > 0) else []
 	return []
 

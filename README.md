@@ -47,9 +47,9 @@ inside, which `tools/licences.py` collects.
   for, or who fights whom. Who attacks or blocks is only settled by its button or Space, never by Enter.
 - Mana that nobody has used yet floats over the life of its owner, as glowing marbles. Click a land and then **Tap** to get
   mana before you need it. With Q held down one click is enough, and Q pressed twice taps everything that gives mana for
-  nothing, except creatures; a land with more than one kind of mana asks which. The engine cannot take back mana from
-  before a spell. Mana is lost when a step ends, so the game waits for you while you could still use some, and the
-  button says what you would lose.
+  nothing, except creatures; a land with more than one kind of mana asks which. Z takes back
+  the last land that you tapped, until you do anything else. Mana is lost when a step ends, so the game waits for you while
+  you could still use some, and the button says what you would lose.
 - **Stops** are steps where the game always waits for you. Click the marks beside a step at the left, one for your
   own turns and one for your opponents'. A stop also interrupts going on to a later step or to the next turn. They
   stay for the next game.
