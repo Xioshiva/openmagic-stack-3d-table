@@ -15,18 +15,23 @@ var has_pictures := false
 var printings := {}
 
 
-## Tells the engine which cards to use.
+## Tells the engine which cards to use, and with them which formats there are.
 func load_into(_engine: RefCounted) -> void:
 	pass
 
 
-## The ready decks for a format of the engine.
-func decks_for(format: Dictionary) -> Dictionary:
+## The ready decks for a format of the engine, which has these cards in use.
+func decks_for(format: Dictionary, _engine: RefCounted) -> Dictionary:
 	return commander_decks if format.get("commander", false) else decks
 
 
 static func all() -> Array[CardPack3D]:
 	return [RealPack.new(), StarterPack.new()]
+
+
+## Which of them a server uses, by what it says as it welcomes somebody.
+static func of_server(welcome: Dictionary) -> int:
+	return 0 if welcome.get("card_set") == "all" else 1
 
 
 ## The engine's own cards.
@@ -46,10 +51,18 @@ class RealPack extends CardPack3D:
 	func _init() -> void:
 		name = "Real Magic cards, with pictures"
 		credit = "Card names and pictures belong to Wizards of the Coast. Pictures come from Scryfall. This is an unofficial fan project, not approved by either."
-		decks = Decks.REAL
-		commander_decks = Decks.REAL_COMMANDER
 		has_pictures = true
 		printings = Decks.PRINTINGS
 
 	func load_into(engine: RefCounted) -> void:
 		engine.use_real_cards()
+
+	## The engine has them, because they have to fit its lists of sets and bans. They begin with those of the format
+	## with the strongest cards. Where every card is allowed, easy ones come first.
+	func decks_for(format: Dictionary, engine: RefCounted) -> Dictionary:
+		var ready: Dictionary = engine.ready_decks(format.id)
+		var out := {}
+		for deck: String in ([] if format.get("pool") else Decks.EASY) + ready.keys():
+			if deck in ready:
+				out[deck] = ready[deck]
+		return out

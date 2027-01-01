@@ -39,9 +39,11 @@ inside, which `tools/licences.py` collects.
 
 - New to this? **First game** on the start screen deals two decks of easy cards, and a hint above the question says what you can
   do and why, the first times that it comes up.
-- The **Format** on the start screen comes first: it decides how large a deck is, how many copies of a card and how much life, and
+- The **Format** on the start screen comes first: Commander, Standard, Modern and the other formats of real cards, with their
+  sets and lists of banned cards. It decides how large a deck is, how many copies of a card and how much life, and
   which ready decks are offered to you and the bots. **My own list** takes any list, one card per line. In a format
-  with commanders you choose below your list which of its cards leads it, unless the list already says so.
+  with commanders you choose below your list which of its cards leads it, unless the list already says so. The formats and
+  the ready decks of real cards come from the engine, where a program brings them up to date after a new set.
 - **Save deck**, below your own list, keeps it with a name and its format. From then on it stands with the ready decks under
   **Your saved decks**, where you can change, rename or delete it. Each deck is a text file in `decks` in the program's folder
   for user files, so a newer version of the table still has them, and a list from somewhere else can be put there as well.

@@ -54,6 +54,8 @@ var _bot_rows: Array[Array] = []
 var _import: DeckImport
 ## The host of a room chooses the format for everybody in it.
 var _format_is_fixed := false
+## And its server has the cards, as a position in `_packs`. Otherwise -1.
+var _pack_of_room := -1
 
 @onready var _bots := Array(engine.bots())
 @onready var _problem: Label = %Problem
@@ -161,6 +163,13 @@ func _fill() -> void:
 	for i in %Count.get_child_count():
 		Style.mark(%Count.get_child(i), Style.GOLD, i + 1 == wish.opponents)
 
+	wish.pack = clampi(wish.pack, 0, _packs.size() - 1)
+	var pack := _packs[wish.pack]
+	# The formats and the ready decks come with the cards.
+	if faces_of:
+		faces_of.call(pack)
+	else:
+		pack.load_into(engine)
 	_formats = engine.formats()
 	if _format().max_players <= wish.opponents:
 		wish.format = "open"
@@ -172,10 +181,10 @@ func _fill() -> void:
 	(%Rules as OptionButton).tooltip_text = "The host of the room chooses the format" if _format_is_fixed else ""
 	(%InFormat as Label).text = in_words(format)
 
-	wish.pack = clampi(wish.pack, 0, _packs.size() - 1)
-	var pack := _packs[wish.pack]
 	(%Pack as OptionButton).select(wish.pack)
-	_lists = pack.decks_for(format).duplicate()
+	(%Pack as OptionButton).disabled = _pack_of_room >= 0
+	(%Pack as OptionButton).tooltip_text = "The server of the room decides" if _pack_of_room >= 0 else ""
+	_lists = pack.decks_for(format, engine).duplicate()
 	_ready_made = _lists.keys()
 	for one in _shelf:
 		if _fits(one) or _format_is_fixed:
@@ -234,8 +243,13 @@ func _take_format(format: Dictionary) -> void:
 	_fill()
 
 
-## In a room, its format counts, and only the host can change it. Without a format, the player's own choice counts.
-func play_in(format: String, may_change: bool) -> void:
+## In a room, its format counts, and only the host can change it. Its server says which cards there are, as a position
+## in CardPack3D.all(). Without a format, the player's own choice counts.
+func play_in(format: String, may_change: bool, pack := -1) -> void:
+	if pack != _pack_of_room:
+		_pack_of_room = pack
+		wish.pack = pack if pack >= 0 else wish.pack
+		_fill()
 	var known := format_called(format)
 	# In a room, each free seat has the choice for its bot.
 	%Theirs.visible = format.is_empty()
@@ -250,12 +264,14 @@ static func in_words(format: Dictionary) -> String:
 	var out := PackedStringArray()
 	if format.get("min_main"):
 		var cards := "%d cards" % format.min_main
-		out.append((cards if format.get("max_main") == format.min_main else "At least " + cards) + (" with the commander" if format.get("commander") else ""))
+		var led := "" if not format.get("commander") else " with a planeswalker and its spell" if format.leaders == "oathbreaker" else " with the commander"
+		out.append((cards if format.get("max_main") == format.min_main else "At least " + cards) + led)
 	else:
 		out.append("Any deck")
 	if format.get("max_copies"):
 		out.append("one of each" if format.max_copies == 1 else "up to %d of each" % format.max_copies)
-	out.append("%d life" % format.config.starting_life)
+	var more: Variant = format.config.get("multiplayer_life")
+	out.append("%d life" % format.config.starting_life + (", or %d with more than two players" % more if more else ""))
 	out.append("%d players" % format.max_players if format.max_players == format.min_players else "%d to %d players" % [format.min_players, format.max_players])
 	return ", ".join(out)
 
@@ -353,7 +369,9 @@ func _choose_deck(key: String) -> void:
 		if SAVED + one.name == key and not _fits(one) and not _format_is_fixed:
 			var pack := _pack_called(one.pack)
 			wish.pack = pack if pack >= 0 else wish.pack
-			_take_format(format_called(one.format, _format()))
+			wish.format = one.format if one.format else wish.format
+			_fill()
+			_take_format(_format())
 	_fill()
 	changed.emit()
 
@@ -443,7 +461,7 @@ func _show_deck() -> void:
 		(%Leader as OptionButton).disabled = ways.is_empty()
 		var chosen: String = wish.leader if wish.leader in ways else "" if ways.is_empty() else ways.keys()[0]
 		_offer(%Leader, ways.keys() if ways else ["No card in your list can be one"], chosen if ways else null)
-		deck = ways.get(chosen, deck)
+		deck = ways[chosen].deck if ways else deck
 	_name_keep()
 	var kinds := {"creature": 0, "land": 0, "": 0}
 	var best: Array[Dictionary] = []
@@ -680,40 +698,16 @@ func _deck(list: String, owner: String, problems: PackedStringArray) -> Dictiona
 
 # ---- The commander of a list ----
 
-## The deck with each of its cards that can lead it, by their names. What the list itself says comes first, and otherwise
-## the one that the other cards fit best.
+## The deck with each of its cards that can lead it: {deck, list} by their names. What the list itself says comes first,
+## and otherwise the one that the other cards fit best.
 func _leaders(deck: Dictionary) -> Dictionary:
 	var out := {}
-	if deck.get("commanders"):
-		out[" and ".join(deck.commanders)] = deck
-	var found := []
-	for line: Array in deck.get("main", []):
-		var alone: Array = engine.check_deck(wish.format, {"main": [], "commanders": [line[0]]})
-		if alone.any(func(p: Dictionary) -> bool: return p.card == line[0]):
-			continue
-		var led := deck.duplicate()
-		led.commanders = [line[0]]
-		led.main = deck.main.map(func(one: Array) -> Array: return [one[0], one[1] - 1] if is_same(one, line) else one).filter(func(one: Array) -> bool: return one[1] > 0)
-		led.main += deck.commanders.map(func(name: String) -> Array: return [name, 1])
-		var wrong := 0
-		for p: Dictionary in engine.check_deck(wish.format, led):
-			wrong += led.main.reduce(func(n: int, one: Array) -> int: return n + one[1] if one[0] == p.card else n, 0)
-		found.append([wrong, found.size(), led])
-	found.sort()
-	for one: Array in found:
-		out.get_or_add(one[2].commanders[0], one[2])
+	for led: Dictionary in engine.with_leaders(wish.format, deck):
+		out.get_or_add(" and ".join(led.deck.commanders), led)
 	return out
 
 
 ## The list as a text that says who leads the deck, if the format wants to know.
 func _with_leader(list: String, leader: String) -> String:
 	var ways := _leaders(_read(list)) if _format().commander else {}
-	if ways.is_empty():
-		return engine.import_deck(list).list.strip_edges()
-	var deck: Dictionary = ways.get(leader, ways.values()[0])
-	var out := PackedStringArray()
-	for part: Array in [["Commander", "commanders"], ["Deck", "main"], ["Sideboard", "sideboard"], ["Attractions", "attractions"], ["Stickers", "stickers"]]:
-		var lines: Array = deck.get(part[1], []).map(func(one: Variant) -> String: return "%d %s" % [one[1], one[0]] if one is Array else "1 " + one)
-		if lines:
-			out.append("\n".join([part[0]] + lines))
-	return "\n\n".join(out)
+	return (engine.import_deck(list) if ways.is_empty() else ways.get(leader, ways.values()[0])).list.strip_edges()
