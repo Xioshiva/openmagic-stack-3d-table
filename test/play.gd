@@ -19,9 +19,15 @@ func _run() -> void:
 	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
 	for pack in CardPack3D.all():
 		pack.load_into(engine)
-		var decks: Array = pack.decks.values().map(func(list: String) -> Dictionary: return engine.parse_deck(list))
-		for i in decks.size():
-			_check(engine.check_deck("sixty_card", decks[i]).is_empty(), "%s: %s" % [pack.name, pack.decks.keys()[i]])
+		var ready := {}
+		for format: Dictionary in engine.formats():
+			var lists: Dictionary = pack.decks_for(format, engine)
+			ready[format.id] = lists.values().map(func(list: String) -> Dictionary: return engine.parse_deck(list))
+			_check(ready[format.id].size() >= 3, "%s: decks for %s" % [pack.name, format.name])
+			for i in lists.size():
+				_check(engine.check_deck(format.id, ready[format.id][i]).is_empty(), "%s: %s" % [pack.name, lists.keys()[i]])
+		# Of the many decks of real cards, those of a smaller format are enough.
+		var decks: Array = ready.get("pioneer", ready.sixty_card)
 		var bots := func(count: int) -> Array:
 			return range(count).map(func(n: int) -> Dictionary: return {"name": "Bot %d" % (n + 1), "deck": decks[(n + 1) % decks.size()], "bot": "rules"})
 		for stops: String in ["useful", "always"]:
@@ -31,11 +37,11 @@ func _run() -> void:
 		for others: int in [3, 5]:
 			await _play(engine, {"format": "open", "seed": 3, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(others)}, {"stops": "useful", "auto_pay": true, "delay": 0.0})
 		await _test_stops(engine, {"format": "sixty_card", "seed": 5, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(1)})
-		var led: Array = pack.commander_decks.values().map(func(list: String) -> Dictionary: return engine.parse_deck(list))
-		for i in led.size():
-			_check(engine.check_deck("commander", led[i]).is_empty(), "%s: %s" % [pack.name, pack.commander_decks.keys()[i]])
-		var lords := range(3).map(func(n: int) -> Dictionary: return {"name": "Bot %d" % (n + 1), "deck": led[(n + 1) % led.size()], "bot": "rules"})
-		await _play(engine, {"format": "commander", "seed": 2, "seats": [{"name": "Ann", "deck": led[0]}] + lords}, {"stops": "useful", "auto_pay": true, "delay": 0.0})
+		for format: String in ["commander", "brawl", "oathbreaker"]:
+			var led: Array = ready.get(format, [])
+			if led:
+				var lords := range(3).map(func(n: int) -> Dictionary: return {"name": "Bot %d" % (n + 1), "deck": led[(n + 1) % led.size()], "bot": "rules"})
+				await _play(engine, {"format": format, "seed": 2, "seats": [{"name": "Ann", "deck": led[0]}] + lords}, {"stops": "useful", "auto_pay": true, "delay": 0.0})
 		if pack.has_pictures:
 			await _test_triggers(engine)
 			await _test_shown_cards(engine)

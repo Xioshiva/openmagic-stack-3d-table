@@ -34,6 +34,8 @@ struct RulesEngine {
     problem: GString,
     #[init(val = rules_cards::starter_db())]
     db: Arc<CardDb>,
+    #[init(val = builtin())]
+    formats: Vec<DeckRules>,
     game: Option<Running>,
 }
 
@@ -43,12 +45,16 @@ impl RulesEngine {
     #[func]
     fn use_starter_cards(&mut self) {
         self.db = rules_cards::starter_db();
+        self.formats = builtin();
     }
 
-    /// The real Magic cards that the engine can play: names and rules, no text or pictures.
+    /// The real Magic cards that the engine can play: names and rules, no text or pictures. They bring the formats with
+    /// their sets and ban lists.
     #[func]
     fn use_real_cards(&mut self) {
         self.db = rules_cards::full_db();
+        let formats = rules_formats::formats(rules_cards::MAGIC_FORMATS, rules_cards::MAGIC_POOLS);
+        self.formats = self.note(formats).unwrap_or_else(builtin);
     }
 
     /// Your own cards: a JSON list as in the engine's `docs/CARD_FORMAT.md`, or a text with one card per line.
@@ -61,6 +67,7 @@ impl RulesEngine {
             rules_cards::build_db(&[&CardPack::new(text)])
         };
         let db = self.note(db);
+        self.formats = builtin();
         db.map(|db| self.db = Arc::new(db)).is_some()
     }
 
@@ -79,10 +86,23 @@ impl RulesEngine {
         self.note(card).unwrap_or_default()
     }
 
-    /// The built-in formats.
+    /// The formats for the cards in use.
     #[func]
     fn formats(&self) -> VarArray {
-        list(&builtin())
+        list(&self.formats)
+    }
+
+    /// The engine's ready decks of real cards that a format allows: lists by name.
+    #[func]
+    fn ready_decks(&mut self, format_id: GString) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let format = self.format(&format_id.to_string());
+        if let Some(format) = self.note(format) {
+            for (name, list) in format.ready_decks(rules_cards::MAGIC_DECKS, &self.db) {
+                out.set(name, list);
+            }
+        }
+        out
     }
 
     /// Names of the bots a seat can have, the best one first.
@@ -102,8 +122,29 @@ impl RulesEngine {
     #[func]
     fn check_deck(&mut self, format_id: GString, deck: VarDictionary) -> VarArray {
         let problems = read::<Deck>(&deck.to_variant())
-            .and_then(|deck| Ok(list(&format(&format_id.to_string())?.check(&deck, &self.db))));
+            .and_then(|deck| Ok(list(&self.format(&format_id.to_string())?.check(&deck, &self.db))));
         self.note(problems).unwrap_or_default()
+    }
+
+    /// The deck with each of its cards that can lead it in this format: `[{"deck", "list"}]`. What it says itself comes
+    /// first, and then those that the other cards fit best.
+    #[func]
+    fn with_leaders(&mut self, format_id: GString, deck: VarDictionary) -> VarArray {
+        #[derive(Serialize)]
+        struct Led {
+            list: String,
+            deck: Deck,
+        }
+        let decks = read::<Deck>(&deck.to_variant())
+            .and_then(|deck| Ok(self.format(&format_id.to_string())?.with_leaders(&deck, &self.db)));
+        let led = decks.map(|all| {
+            let all = all.into_iter().map(|deck| Led {
+                list: deck.to_string(),
+                deck,
+            });
+            list(&all.collect::<Vec<_>>())
+        });
+        self.note(led).unwrap_or_default()
     }
 
     /// Starts a game from `{"format", "seed", "seats": [{"name", "deck", "bot"}]}`.
@@ -162,6 +203,11 @@ impl RulesEngine {
 }
 
 impl RulesEngine {
+    fn format(&self, id: &str) -> Outcome<DeckRules> {
+        let found = self.formats.iter().find(|f| f.id() == id);
+        found.cloned().ok_or_else(|| format!("unknown format {id:?}"))
+    }
+
     fn note<T>(&mut self, result: Outcome<T>) -> Option<T> {
         self.problem = GString::from(result.as_ref().err().map_or("", |e| e.as_str()));
         result.ok()
@@ -174,7 +220,7 @@ impl RulesEngine {
 
     fn begin(&self, setup: &Variant) -> Outcome<Running> {
         let setup = from_godot(setup);
-        let format = format(setup["format"].as_str().unwrap_or("sixty_card"))?;
+        let format = self.format(setup["format"].as_str().unwrap_or("sixty_card"))?;
         let seed = setup["seed"].as_i64().unwrap_or_default() as u64;
         let seats: Vec<Seat> = serde_json::from_value(setup["seats"].clone()).map_err(|e| e.to_string())?;
         self.with_bots(Session::start(self.db.clone(), &format, seats, seed)?)
@@ -208,11 +254,6 @@ impl Running {
         }
         Ok(limit)
     }
-}
-
-fn format(id: &str) -> Outcome<DeckRules> {
-    let found = builtin().into_iter().find(|f| f.id() == id);
-    found.ok_or_else(|| format!("unknown format {id:?}"))
 }
 
 // ---- Between Rust and Godot ----

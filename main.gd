@@ -342,7 +342,7 @@ func _join_game() -> void:
 	var packs := CardPack3D.all()
 	_keep_picture()
 	_close_start()
-	play({"online": true, "pack": packs[0 if online.welcome.get("card_set") == "all" else 1], "sitting": _sitting_online()},
+	play({"online": true, "pack": packs[CardPack3D.of_server(online.welcome)], "sitting": _sitting_online()},
 		online.update.view.turn > 0)
 
 

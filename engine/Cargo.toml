@@ -14,10 +14,10 @@ crate-type = ["cdylib"]
 [dependencies]
 godot = "0.5.6"
 # The rules engine. All five need the same `rev`, see "A newer engine" in README.md.
-rules-bots = { git = "https://github.com/Xioshiva/openmagic-stack", rev = "e1a8009216202e926e9f9a32d15598b72f65731f" }
-rules-cards = { git = "https://github.com/Xioshiva/openmagic-stack", rev = "e1a8009216202e926e9f9a32d15598b72f65731f", features = ["magic"] }
-rules-core = { git = "https://github.com/Xioshiva/openmagic-stack", rev = "e1a8009216202e926e9f9a32d15598b72f65731f" }
-rules-formats = { git = "https://github.com/Xioshiva/openmagic-stack", rev = "e1a8009216202e926e9f9a32d15598b72f65731f" }
-rules-session = { git = "https://github.com/Xioshiva/openmagic-stack", rev = "e1a8009216202e926e9f9a32d15598b72f65731f" }
+rules-bots = { git = "https://github.com/Xioshiva/openmagic-stack", rev = "a1ecf602cc96404d471e74be54942e879f1009e8" }
+rules-cards = { git = "https://github.com/Xioshiva/openmagic-stack", rev = "a1ecf602cc96404d471e74be54942e879f1009e8", features = ["magic"] }
+rules-core = { git = "https://github.com/Xioshiva/openmagic-stack", rev = "a1ecf602cc96404d471e74be54942e879f1009e8" }
+rules-formats = { git = "https://github.com/Xioshiva/openmagic-stack", rev = "a1ecf602cc96404d471e74be54942e879f1009e8" }
+rules-session = { git = "https://github.com/Xioshiva/openmagic-stack", rev = "a1ecf602cc96404d471e74be54942e879f1009e8" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

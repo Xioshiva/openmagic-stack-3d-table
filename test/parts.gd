@@ -1809,9 +1809,23 @@ func _test_formats() -> void:
 				rules.select(i)
 				rules.item_selected.emit(i)
 	start._change("opponents", 5)
-	_check(start.wish.format == "open", "no format for two players with five opponents")
-	choose.call("sixty_card")
-	_check(start.wish.opponents == 1, "a format for two players leaves one opponent")
+	for id: String in ["standard", "modern", "brawl", "oathbreaker"]:
+		choose.call(id)
+		_check(start.wish.format == id and start.wish.opponents == 5 and start._ready_made.size() >= 3, "%s with ready decks for six players" % id)
+	_check(StartScreen.in_words(start.format_called("brawl")) == "100 cards with the commander, one of each, 25 life, or 30 with more than two players, 2 to 6 players", "Brawl in words: " + StartScreen.in_words(start.format_called("brawl")))
+	# The sets and bans of a format.
+	choose.call("modern")
+	var wrong := PackedStringArray()
+	start._deck("52 Forest\n4 Mental Misstep\n4 Counterspell\n4 Black Lotus", "Ann", wrong)
+	_check(wrong == PackedStringArray(["Ann: Black Lotus is not part of this format", "Ann: Mental Misstep is banned"]), "what Modern does not allow: %s" % [wrong])
+	# The original cards have other formats.
+	start._change("pack", 1)
+	_check(start.format_called("modern").is_empty() and start.wish.format == start._formats[0].id and start.wish.deck in start._ready_made, "no Modern without real cards")
+	# A room decides about both.
+	start.play_in("modern", true, 0)
+	_check(start.wish.pack == 0 and start.wish.format == "modern" and start.get_node("%Pack").disabled, "the cards of the server")
+	start.play_in("", true)
+	_check(start.wish.format == "modern" and not start.get_node("%Pack").disabled, "the player's own choice again")
 	for pack in start._packs.size():
 		start._change("pack", pack)
 		choose.call("sixty_card")

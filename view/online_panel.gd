@@ -49,7 +49,7 @@ func _fill() -> void:
 	for old in _shows.get_children():
 		old.queue_free()
 	var seated := client.status == OnlineClient.Status.SEATED and not client.room.is_empty()
-	start.play_in(_format_of_room() if seated else "", not seated or client.room.host == client.seat)
+	start.play_in(_format_of_room() if seated else "", not seated or client.room.host == client.seat, CardPack3D.of_server(client.welcome) if seated else -1)
 	_write.visible = client.status == OnlineClient.Status.SEATED
 	match client.status:
 		OnlineClient.Status.SEATED:
