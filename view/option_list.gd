@@ -200,6 +200,9 @@ func _audio() -> void:
 	var box := _box("background", "Play audio while you use another window")
 	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add_child(box)
+	var microphone := _box("microphone", "Microphone on from the start when I play with others", "Without it, the microphone is off in every game until you switch it on there. " + MicrophoneButton.ABOUT)
+	microphone.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add_child(microphone)
 
 
 # ---- What the pages are made of ----

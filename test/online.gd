@@ -1,0 +1,335 @@
+extends SceneTree
+## Plays over a server with the whole table, without a picture. Another player takes part from a program of their own:
+## godot --headless --path . --script res://test/online.gd -- PATH_TO_THE_SERVER
+
+const PORT := 7871
+## Everything that the table writes goes here.
+const FOLDER := "user://test-online"
+## Cards whose triggers ask again and again.
+const DECK := "24 Plains\n12 Soul's Attendant\n12 Mentor of the Meek\n12 Soul Warden"
+
+var _checks := 0
+var _failed := false
+var _server := 0
+var _main: Node
+var _other := OnlineClient.new()
+var _others: OnlineGame
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func _check(good: bool, what: String) -> bool:
+	_checks += 1
+	if not good:
+		_failed = true
+		printerr("FAILED: ", what)
+	return good
+
+
+func _until(what: Callable, name: String, seconds := 20.0) -> bool:
+	var end := Time.get_ticks_msec() + int(seconds * 1000)
+	while not what.call():
+		if Time.get_ticks_msec() > end:
+			return _check(false, "waited too long for: " + name)
+		await process_frame
+	return true
+
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	_server = OS.create_process(args[0], ["--listen", "127.0.0.1:%d" % PORT, "--no-data", "--requests", "5000"]) if args else -1
+	if _check(_server > 0, "the path to the server is missing"):
+		_clean(FOLDER)
+		DirAccess.make_dir_recursive_absolute(FOLDER)
+		OnlineSeat.file = FOLDER.path_join("seat.json")
+		Saves.folder = FOLDER.path_join("records")
+		JournalPage.folder = FOLDER.path_join("journals")
+		await _test()
+		OS.kill(_server)
+		_clean(FOLDER)
+	print("failed" if _failed else "ok: %d checks" % _checks)
+	quit(1 if _failed else 0)
+
+
+static func _clean(folder: String) -> void:
+	for file in _files(folder):
+		DirAccess.remove_absolute(file)
+
+
+static func _files(folder: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for file in DirAccess.get_files_at(folder):
+		out.append(folder.path_join(file))
+	for inner in DirAccess.get_directories_at(folder):
+		out.append_array(_files(folder.path_join(inner)))
+	return out
+
+
+func _test() -> void:
+	root.size = Vector2i(1600, 900)
+	_main = load("res://main.tscn").instantiate()
+	_main.remember = false
+	_main.settings_file = FOLDER.path_join("settings.cfg")
+	root.add_child(_main)
+	root.add_child(_other)
+	if not await _until(func() -> bool: return _main.start != null, "the start screen", 60):
+		return
+	_main._settings.delay = 0.0
+	if not await _sit_down() or not await _begin(5):
+		return
+	await _play(func() -> bool: return _main.game.table_turn > 1)
+	await _answer_triggers()
+	await _speak()
+	_look_around()
+	await _go_and_come_back()
+	await _end()
+	_check(not _main._settings.microphone, "a new player has the microphone off")
+	_main._settings.microphone = true
+	_main.openings = _main.ALWAYS
+	if not await _begin(6):
+		return
+	_check(_main.game.number == 2, "another game in the same room")
+	await _play(func() -> bool: return _main.game.table_turn > 1)
+	_look_around()
+	await _find_the_seat_taken_away()
+	await _play_alone()
+
+
+## Presses the first button with these words, of which there should be this many.
+func _press(words: String, many := 1) -> void:
+	var found := _main.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text.begins_with(words) and b.is_visible_in_tree() and not b.is_queued_for_deletion())
+	if _check(found.size() == many, "buttons that say %s: %d" % [words, found.size()]) and found:
+		found[0].pressed.emit()
+
+
+## Everything in here is on the screen.
+func _check_places(what: Control) -> void:
+	var screen := what.get_viewport_rect()
+	for one: Control in [what] + what.find_children("*", "Control", true, false):
+		if one.is_visible_in_tree():
+			_check(screen.encloses(one.get_global_rect()), "%s is on the screen: %s of %s" % [one, one.get_global_rect(), screen])
+
+
+func _sit_down() -> bool:
+	var start: StartScreen = _main.start
+	start.wish.merge({"name": "Ann [b]", "who": 1, "format": "open", "pack": 0, "deck": StartScreen.OWN, "list": DECK, "theirs": StartScreen.SURPRISE, "server": "ws://127.0.0.1:%d" % PORT}, true)
+	start._fill()
+	_press("With others")
+	await create_timer(0.5).timeout
+	_press("Make a new room")
+	if not await _until(func() -> bool: return not _main.online.room.is_empty(), "a room"):
+		return false
+	_check((await _other.open(start.wish.server)).type == "welcome", "the other one is there")
+	var answer: Dictionary = await _other.join(_main.online.room.room, "Player 1", _main.look.characters()[1].id)
+	_check(answer.type != "error", "the other one sits down: %s" % answer)
+	await _other.ask({"type": "deck", "list": DECK})
+	for i in 4:
+		await _other.ask({"type": "say", "text": ("%d [b] a long line " % i).repeat(16)})
+	await create_timer(0.1).timeout
+	_check_places(_main.start.get_node("%Side"))
+	for free: int in [4, 3]:
+		_press("Add a bot", free)
+		await _until(func() -> bool: return _free_seats() == free - 1, "a bot")
+		await process_frame
+	# The bots do not wait for anybody to read along.
+	await _main.online.ask({"type": "options", "options": {"pace_ms": 0}})
+	_check(_main.online.room.options.format == "open", "the other options stay")
+	_check(not FileAccess.file_exists(OnlineSeat.file), "before a game, nothing is kept of the seat")
+	return true
+
+
+func _free_seats() -> int:
+	return _main.online.room.seats.filter(func(s: Dictionary) -> bool: return s.kind == "free").size()
+
+
+## One more bot, and then a game for so many.
+func _begin(players: int) -> bool:
+	await process_frame
+	_press("Add a bot", 7 - players)
+	await _until(func() -> bool: return 6 - _free_seats() == players, "the last bot")
+	_other.tell({"type": "ready", "ready": true})
+	await process_frame
+	_press("I am ready")
+	if not await _until(func() -> bool: return _main.online.room.seats[0].ready and _main.online.room.seats[1].ready, "both are ready"):
+		printerr(_main.start.find_children("*", "OnlinePanel", true, false)[0]._problem.text)
+		return false
+	await process_frame
+	var game: int = _main.online.room.game + 1
+	_press("Begin")
+	if not await _until(func() -> bool: return _main.start == null and _main.game is OnlineGame and _other.update.get("game") == game, "the game"):
+		return false
+	_take_part()
+	if _main.openings == _main.ALWAYS:
+		# The game goes on meanwhile, and is shown afterwards.
+		await create_timer(1.5).timeout
+		_check(not _main.game._begun and not _main.hud.visible, "the opening comes first")
+		_main.find_children("*", "Opening", true, false)[0].finish()
+	_check(_main.view.people.size() == players and _main.hud._plates.size() == players, "%d sit at the table" % players)
+	var sitting: Array = _main._played.sitting
+	_check(sitting[0] == 1 and sitting[1] == 1 + Look.AGAIN and range(players).all(func(i: int) -> bool: return sitting.find(sitting[i]) == i),
+		"both have the character they chose, one in other colours: %s" % [sitting])
+	var microphone: Microphone = _main._microphone
+	if _main._settings.microphone:
+		_check(microphone.is_on or microphone.problem != "", "the player wants the microphone in every game")
+	else:
+		_check(not microphone.is_on and microphone.problem == "", "nothing turns the microphone on by itself")
+	return true
+
+
+## The other one does something with every question.
+func _take_part() -> void:
+	await OnlineGame.prepare(_other)
+	_others = OnlineGame.new(_other)
+	_others.settings = {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "delay": 0.0}
+	var mine := _others
+	mine.run()
+	while not mine.closed and not mine.is_over():
+		if mine.my_turn_to_choose():
+			await _choose(mine)
+		else:
+			await process_frame
+
+
+func _choose(game: TableGame) -> void:
+	var options: Array = game.state.decision.options
+	var good: Array = []
+	for some: Array in [["play_land", "keep"], ["cast", "attack", "block", "auto_pay", "yes"], ["done", "pass"]]:
+		if not good:
+			good = options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) in some)
+	await game.choose(good[0] if good else options[0])
+
+
+func _play(until_when: Callable) -> void:
+	var game: TableGame = _main.game
+	var end := Time.get_ticks_msec() + 40000
+	while not until_when.call() and not game.is_over() and not game.closed:
+		if not _check(Time.get_ticks_msec() < end and game.problem == "", "the game goes on: " + game.problem):
+			return
+		if game.my_turn_to_choose():
+			await _choose(game)
+		else:
+			await process_frame
+
+
+## The button that gives an answer for the rest of the game.
+func _answer_triggers() -> void:
+	var game: TableGame = _main.game
+	await _play(func() -> bool: return not game.asks_again().is_empty())
+	var again := game.asks_again()
+	if not _check(not again.is_empty(), "a trigger asks"):
+		return
+	_check("may " in again.text.to_lower() or again.ways == ["pass"], "and it is known what it does: %s" % again)
+	await process_frame
+	_press(Answers.WORDS[again.ways[0]])
+	_check(game.answers.of(again.key) == again.ways[0], "it has its answer")
+	await _until(func() -> bool: return game.my_turn_to_choose() or game.is_over(), "the next question")
+	await _play(func() -> bool:
+		_check(game.answers.of(game.asks_again().get("key", "")) == "", "it asks no more")
+		return game.table_turn > 2)
+
+
+func _look_around() -> void:
+	var game: TableGame = _main.game
+	for c: Dictionary in game.state.view.battlefield + game.state.view.hand:
+		_check(c.now.name == "" or _main._faces.definition.call(c.card).name != "", "the table knows the card %s" % c.now.name)
+	_main.hud.open_journal()
+	var page: JournalPage = _main.hud._menu
+	var words := page._text.get_parsed_text()
+	_check("Ann [b]" in words and not "a face-down card" in words, "the journal knows the cards, and a name is only a name")
+	_check(game.journal.lines.any(func(line: Dictionary) -> bool: return line.at > 0), "and the time")
+	page.save()
+	_main.hud.close_menu()
+	# The server saves the game.
+	_main.remember = true
+	_main._save_by_itself(true)
+	_main.save_record()
+	_main._write_settings()
+	_main.remember = false
+	_check(not DirAccess.dir_exists_absolute(Saves.folder), "the table saves nothing")
+	var token: String = OnlineSeat.kept().get("token", "")
+	_check(token != "" and OnlineSeat.kept().get("answers") == game.answers.all, "only the way back: %s" % [OnlineSeat.kept().keys()])
+	for file in _files("user://"):
+		_check(file == OnlineSeat.file or not token.to_utf8_buffer().hex_encode() in FileAccess.get_file_as_bytes(file).hex_encode(), "%s does not hold the token" % file)
+	_check(_main.find_children("*", "OnlineBar", true, false).size() == 1, "there is a line to write")
+
+
+## The mouth of a character moves, and their name is there.
+func _speak() -> void:
+	var person: TableCharacter = _main.view.people[1]
+	for i in 6:
+		_other.tell({"type": "voice", "level": 0.9})
+		await create_timer(0.1).timeout
+	_check(person.spoken.length() > 0.2 and _main.hud._plates[1].speaking, "the other one speaks: %s" % person.spoken)
+	_check(_main.view.people[0].spoken == Vector3.ZERO, "and nobody else")
+	_other.tell({"type": "voice", "level": 0})
+	_other.tell({"type": "say", "text": "Hello [i]"})
+	await create_timer(0.8).timeout
+	_check(person.spoken.length() < 0.05 and not _main.hud._plates[1].speaking, "and is silent: %s" % person.spoken)
+	_check_places(_main.hud.get_node("Root/Corner"))
+	var bar: OnlineBar = _main.find_children("*", "OnlineBar", true, false)[0]
+	_check(bar._chat.visible and bar._chat.text.ends_with("Player 1: Hello [i]"), "what was written: " + bar._chat.text)
+
+
+func _go_and_come_back() -> void:
+	var log: Array[String] = _main.game.log.duplicate()
+	var answers: Dictionary = _main.game.answers.all.duplicate(true)
+	_main.leave()
+	_check(_main.start != null and not _main.online.is_open(), "back at the start")
+	await create_timer(0.5).timeout
+	_press("With others")
+	await process_frame
+	await process_frame
+	_press("Back to room")
+	if await _until(func() -> bool: return _main.game is OnlineGame and not _main.game.closed and _main.start == null, "the way back"):
+		_check(_main.game.log.slice(0, log.size()) == log, "the log is there again")
+		_check(answers and _main.game.answers.all == answers, "and the answers to triggers")
+		_check(_main.game.journal.lines[0].at > 0, "and the journal knows when that was")
+
+
+## Both give up, and the bots play to the end.
+func _end() -> void:
+	await _main.game.concede()
+	_check(_main.game.state.view.players[0].lost, "Ann gave up")
+	await _others.concede()
+	await _until(func() -> bool: return _main.game.is_over() and _main.online.room.phase == "over", "the end", 60)
+	_check(not FileAccess.file_exists(OnlineSeat.file), "the seat is not kept any longer than the game")
+	_check(not _main.online.seat_to_keep().is_empty(), "but the client still knows it")
+	_others.close()
+	_main.play_again()
+	await create_timer(0.3).timeout
+	_check(_main.start != null and not _main._microphone.is_on, "back in the room")
+
+
+## The server does not know this token.
+func _find_the_seat_taken_away() -> void:
+	_main.openings = _main.NEVER
+	_main.leave()
+	_others.close()
+	_check(not _main._microphone.is_on, "without a game the microphone is off")
+	var kept := OnlineSeat.kept()
+	_check(not kept.is_empty(), "the game goes on, and the seat is kept")
+	FileAccess.open(OnlineSeat.file, FileAccess.WRITE).store_string(JSON.stringify(kept.merged({"token": "nonsense"}, true)))
+	await create_timer(0.5).timeout
+	_press("With others")
+	await process_frame
+	await process_frame
+	_press("Back to room")
+	await _until(func() -> bool: return not FileAccess.file_exists(OnlineSeat.file), "a token that fits nothing is thrown away")
+	await process_frame
+	await process_frame
+	var said: String = _main.start.find_children("*", "OnlinePanel", true, false)[0]._problem.text
+	_check(said != "" and not "nonsense" in said, "the player is told: " + said)
+	_press("Back to room", 0)
+	_main.online.close()
+
+
+func _play_alone() -> void:
+	_main.start.wish.merge({"opponents": 1, "pack": 1, "deck": "", "format": "sixty_card"}, true)
+	_main.start._fill()
+	_main.start._begin()
+	_check(_main.game != null and _main.game is not OnlineGame, "a game on this computer: " + (_main.start._problem.text if _main.start else ""))
+	_check(_main._faces.definition == _main._book.definition, "with the cards of the engine here")
+	await _play(func() -> bool: return _main.game.table_turn > 3)
+	_check(_main.game.table_turn > 3 or _main.game.is_over(), "it goes on")

@@ -228,7 +228,13 @@ theme_override_constants/separation = 7
 [node name="SavedGames" type="Button" parent="Root/Panel/All/Others"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Saved games"
+text = "Saved"
+size_flags_horizontal = 3
+
+[node name="Online" type="Button" parent="Root/Panel/All/Others"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "With others"
 size_flags_horizontal = 3
 
 [node name="Options" type="Button" parent="Root/Panel/All/Others"]

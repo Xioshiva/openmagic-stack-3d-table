@@ -27,6 +27,8 @@ var busy := false
 var alone := true
 ## What it does while it has nothing to do.
 var idle := Idle.new()
+## What the voice of a real player does to the mouth: how much it shows of aa, oh and ee, from 0 to 1.
+var spoken := Vector3.ZERO
 ## From 0 to 1, how far one of the held cards is pulled up, for a better look at it. See `consider`.
 var lifted := 0.0
 ## Which one that is.
@@ -131,7 +133,8 @@ func animate(delta: float) -> void:
 	var time: float = _time * temper.pace
 	var there := _head.get_parent_node_3d().to_local(looking_at) - _head.position
 	gaze.follow(Vector2(atan2(there.x, there.z), atan2(there.y, Vector2(there.x, there.z).length())), atan2(wide / 2, there.length()), temper, delta)
-	_head.rotation = Vector3(-gaze.head.y + idle.nod + (0.35 * strength if feeling == "sad" else 0.0), gaze.head.x + idle.shake * 2, gaze.tilt + idle.tilt)
+	# It has no mouth, so it nods a little with every syllable.
+	_head.rotation = Vector3(-gaze.head.y + idle.nod + 0.12 * (spoken.x + spoken.y + spoken.z) + (0.35 * strength if feeling == "sad" else 0.0), gaze.head.x + idle.shake * 2, gaze.tilt + idle.tilt)
 	for pupil in _pupils:
 		pupil.rotation = Vector3(-gaze.eyes.y, gaze.eyes.x, 0) * 1.7
 		pupil.scale.y = lerpf(1.0, 0.08, maxf(gaze.closed, idle.lids))

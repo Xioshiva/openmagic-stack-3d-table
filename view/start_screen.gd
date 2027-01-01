@@ -21,6 +21,8 @@ const DECK_PICTURE := Vector2(92, 128)
 const BOTS := {"rules": "play well", "random": "play anything they can"}
 
 var engine: RefCounted
+## For playing with others over a server.
+var online: OnlineClient
 var looks: Array[Look] = []
 var look: Look
 ## Round pictures of the look's characters, or nothing, see Portraits.
@@ -90,6 +92,7 @@ func _ready() -> void:
 	(%Watch as CheckBox).toggled.connect(func(on: bool) -> void: wish.watch = on)
 	_start.pressed.connect(_begin)
 	(%SavedGames as Button).pressed.connect(_show_saved)
+	(%Online as Button).pressed.connect(show_online)
 	(%Options as Button).pressed.connect(_show_options)
 	(%Quit as Button).pressed.connect(quit_wanted.emit)
 	(%SideClose as Button).pressed.connect(_close_side)
@@ -278,6 +281,27 @@ func _show_saved() -> void:
 		list.add_child(row)
 	scroll.add_child(list)
 	_open_side("Saved games", scroll, %SavedGames)
+
+
+func show_online() -> void:
+	_open_side("Play with others", OnlinePanel.new(self, online), %Online)
+
+
+## What the other players get to know: the name and the character, and the decks as texts.
+func player_name() -> String:
+	return wish.name.strip_edges() if wish.name.strip_edges() else look.about(wish.who).name
+
+
+func figure() -> String:
+	return String(look.characters()[wish.who].id).left(40)
+
+
+func own_deck() -> String:
+	return wish.list if wish.deck == OWN else _packs[wish.pack].decks[wish.deck]
+
+
+func deck_of_others() -> String:
+	return wish.list if wish.theirs == OWN else _packs[wish.pack].decks[_decks.pick_random() if wish.theirs == SURPRISE else wish.theirs]
 
 
 func _change(key: String, value: Variant) -> void:
