@@ -23,8 +23,13 @@ var game: TableGame
 var view: TableView
 var hud: Hud
 var start: StartScreen
+## The seat in a room on a server, if there is one.
+var online := OnlineClient.new()
+var _microphone := Microphone.new()
+## A game on the server begins as soon as its cards are known.
+var _joining := false
 
-var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "full": false}
+var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "full": false, "microphone": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
@@ -76,6 +81,12 @@ func _ready() -> void:
 			get_tree().quit(1)
 		return
 	engine = ClassDB.instantiate("RulesEngine")
+	online.program = "3D table"
+	online.updated.connect(_on_online_update)
+	OnlineSeat.follow(online)
+	add_child(online)
+	_microphone.client = online
+	add_child(_microphone)
 	var wanted := looks.map(func(l: Look) -> String: return l.name).find(_wish.get("look", ""))
 	await build_room(looks[maxi(wanted, 0)])
 	show_start()
@@ -195,6 +206,7 @@ func show_start() -> void:
 	rig.active = false
 	start = start_scene.instantiate()
 	start.engine = engine
+	start.online = online
 	start.looks = looks
 	start.look = look
 	start.portraits = _portraits
@@ -248,11 +260,15 @@ func _show_choice() -> void:
 	_idle = Attention.new(everybody, rig)
 	_idle.moving = [_dice.held_at]
 	start.add_child(_idle)
+	if online.is_open():
+		start.show_online()
+		_join_game()
 
 
 ## The faces for the cards of this pack, which the engine now uses.
 func faces_of(pack: CardPack3D) -> CardFaces:
 	if _pack != null and _pack.name == pack.name and _faces:
+		_faces.definition = _book.definition
 		return _faces
 	if _faces:
 		_faces.queue_free()
@@ -302,6 +318,75 @@ func resume(saved: Dictionary) -> void:
 	play(saved, true)
 
 
+# ---- A game on a server ----
+
+func _on_online_update(update: Dictionary) -> void:
+	_join_game()
+	if hud and game is OnlineGame and update.went_back:
+		hud.say("The server stopped and lost the last moments. The game goes on from before them.")
+
+
+## Shows the game in the room, when it begins or when the player comes back to it.
+func _join_game() -> void:
+	if not start or _joining or online.status != OnlineClient.Status.SEATED or online.room.get("phase") != "playing" or not online.update:
+		return
+	if online.update.names.size() > TableShape.MOST:
+		start.show_problem("This table has room for %d, but %d play in this room." % [TableShape.MOST, online.update.names.size()])
+		online.close()
+		return
+	_joining = true
+	await OnlineGame.prepare(online)
+	_joining = false
+	if not start or online.status != OnlineClient.Status.SEATED:
+		return
+	var packs := CardPack3D.all()
+	# What the server does not know of a game that we come back to.
+	var kept := OnlineSeat.kept()
+	if kept.get("game") != online.update.game:
+		kept = {}
+	_keep_picture()
+	_close_start()
+	play({"online": true, "pack": packs[0 if online.welcome.get("card_set") == "all" else 1], "sitting": _sitting_online(),
+		"times": kept.get("times"), "answers": kept.get("answers")})
+
+
+## Which character sits where, the same at everybody's table: the one that each player chose, if this look has it, and
+## whoever is free for the others. `play` gives those who are there twice other colours.
+func _sitting_online() -> Array[int]:
+	var known := look.characters().map(func(one: Dictionary) -> String: return one.id)
+	var out: Array[int] = []
+	for seat: int in online.update.names.size():
+		out.append(known.find(online.room.seats[seat].get("figure", "")) if seat < online.room.seats.size() else -1)
+	for seat in out.size():
+		if out[seat] < 0:
+			var others := range(known.size()).filter(func(i: int) -> bool: return i not in out)
+			out[seat] = others[0] if others else seat % known.size()
+	return out
+
+
+## What else a game with other people has: voices that move mouths, and a line to write to each other.
+func _add_others(people: Array[TableCharacter]) -> void:
+	var shared := game as OnlineGame
+	var voices := Voices.new()
+	voices.people = people
+	voices.follow(online, _microphone)
+	voices.speaking_changed.connect(hud.show_speaking)
+	view.add_child(voices)
+	hud.note_about = shared.note_about
+	hud.get_node("Root/Corner").add_child(OnlineBar.new(shared, _microphone))
+	if _settings.microphone:
+		_microphone.turn_on()
+
+
+## The server has the game. Here is only the way back to it, and what the server does not know.
+func _keep_seat(now: bool) -> void:
+	if game.is_over():
+		OnlineSeat.forget(online)
+	elif online.room.get("phase") == "playing" and (now or game.state.view.turn != _saved_turn):
+		_saved_turn = game.state.view.turn
+		OnlineSeat.keep(online, {"game": (game as OnlineGame).number, "times": game.journal.times, "answers": game.answers.all})
+
+
 func _close_start() -> void:
 	_wish.merge(start.wish, true)
 	_wish.look = look.name
@@ -338,7 +423,12 @@ func play(wish: Dictionary, short := false) -> void:
 	faces_of(wish.pack)
 	_played = wish
 	_saved_turn = -1
-	game = TableGame.new(engine, wish.setup, wish.get("times"))
+	if wish.has("online"):
+		# The server may count its cards in another way than the engine here.
+		_faces.definition = online.cards.definition
+		game = OnlineGame.new(online, wish.get("times"))
+	else:
+		game = TableGame.new(engine, wish.setup, wish.get("times"))
 	game.settings = _settings
 	game.answers.read(wish.get("answers"))
 	game.changed.connect(func(_events: Array) -> void: _save_by_itself())
@@ -370,6 +460,8 @@ func play(wish: Dictionary, short := false) -> void:
 	_shortcuts.changed.connect(_use_settings)
 	view.add_child(_shortcuts)
 	view.add_child(FloatingMana.new(view))
+	if game is OnlineGame:
+		_add_others(people)
 	if _board:
 		_board.around.show_cards(false)
 	view.attention.moving = [_dice.held_at]
@@ -403,12 +495,18 @@ func _about_game() -> String:
 
 
 func save_record() -> void:
+	if game is OnlineGame:
+		hud.say("The server keeps this game. You can leave and come back to it.")
+		return
 	var name := Time.get_datetime_string_from_system().replace(":", "-")
 	hud.say("Saved. The start screen opens it again." if Saves.write(name, _played, engine.record(), _about_game(), game.journal.times, game.answers.all) else "The game could not be saved.")
 
 
 ## Keeps the last game on the disk, once a turn, for when the program or the computer stops.
 func _save_by_itself(now := false) -> void:
+	if game is OnlineGame:
+		_keep_seat(now)
+		return
 	if not remember or not game or game.state.view.turn == 0:
 		return
 	if game.is_over():
@@ -430,6 +528,10 @@ func _notification(what: int) -> void:
 
 ## The same players and decks, with other luck.
 func play_again() -> void:
+	if game is OnlineGame:
+		# In the same room, once everybody is ready again.
+		leave()
+		return
 	_keep_picture()
 	_put_away()
 	_played.setup.seed = randi()
@@ -443,6 +545,9 @@ func play_again() -> void:
 
 func leave() -> void:
 	_save_by_itself(true)
+	if game is OnlineGame and not game.is_over():
+		# The seat stays ours, and the start screen has the way back.
+		online.close()
 	_keep_picture()
 	_put_away()
 	show_start()
@@ -451,6 +556,8 @@ func leave() -> void:
 
 func _put_away() -> void:
 	game.close()
+	# Whoever wants it in the next game says so there.
+	_microphone.turn_off()
 	for old: Node in [view, hud]:
 		old.queue_free()
 	view = null

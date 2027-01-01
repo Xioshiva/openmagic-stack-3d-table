@@ -1,0 +1,179 @@
+class_name OnlinePanel
+extends VBoxContainer
+## Playing with others, beside the start screen: the way into a room on a server, and who is in it until the game begins.
+## What the player chose at the left counts here as well: their name, their character and their deck.
+
+var client: OnlineClient
+var start: StartScreen
+
+var _shows := VBoxContainer.new()
+var _write: ChatLine
+var _problem := Label.new()
+var _busy := false
+## What was typed, for as long as this is open.
+var _key := ""
+var _code := ""
+## The address and the key of the server that the client reached last.
+var _reached := []
+
+
+func _init(for_start: StartScreen, with_client: OnlineClient) -> void:
+	start = for_start
+	client = with_client
+	custom_minimum_size.x = 440
+	add_child(_shows)
+	_write = ChatLine.new(client)
+	add_child(_write)
+	_problem.theme_type_variation = &"Warning"
+	_problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_problem.hide()
+	add_child(_problem)
+
+
+func _ready() -> void:
+	client.room_changed.connect(func(_room: Dictionary) -> void: _fill())
+	client.status_changed.connect(func(_now: OnlineClient.Status) -> void: _fill())
+	client.said.connect(func(_seat: int, _who: String, _text: String) -> void: _fill())
+	client.ended.connect(func(_why: String, message: String) -> void: _complain(message))
+	start.changed.connect(_send_figure)
+	_fill()
+
+
+func _complain(text: String) -> void:
+	_problem.text = text
+	_problem.visible = text != ""
+
+
+func _fill() -> void:
+	for old in _shows.get_children():
+		old.queue_free()
+	_write.visible = client.status == OnlineClient.Status.SEATED
+	match client.status:
+		OnlineClient.Status.SEATED:
+			if client.room:
+				_show_room()
+		OnlineClient.Status.RETURNING:
+			_add_line([Style.label("The connection was lost. Trying to get it back…")])
+		OnlineClient.Status.CONNECTING:
+			_add_line([Style.label("Connecting…")])
+		_:
+			_show_ways_in()
+	Style.let_focus(_shows)
+
+
+func _add_line(parts: Array) -> void:
+	var row := HBoxContainer.new()
+	for one: Control in parts:
+		row.add_child(one)
+	(parts[0] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if parts[0] is Label:
+		# Others write as much as they like.
+		(parts[0] as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_shows.add_child(row)
+
+
+# ---- The way in ----
+
+func _show_ways_in() -> void:
+	var server := _field("Address of the server", start.wish.get("server", ""), func(text: String) -> void: start.wish.server = text)
+	_add_line([server])
+	var key := _field("Key of the server, if it needs one", _key, func(text: String) -> void: _key = text)
+	key.secret = true
+	_add_line([key])
+	var code := _field("Code of the room", _code, func(text: String) -> void: _code = text)
+	code.max_length = 12
+	_add_line([code, Style.button("Sit down there", func() -> void:
+		_go(func() -> Dictionary: return await client.join(_code, start.player_name(), start.figure())))])
+	_add_line([Style.button("Make a new room", func() -> void:
+		_go(func() -> Dictionary: return await client.create(start.player_name(), {"format": start.wish.format, "seats": TableShape.MOST}, start.figure())))])
+	var kept := OnlineSeat.kept()
+	if kept:
+		_add_line([Style.button("Back to room %s" % kept.room.left(12), func() -> void:
+			_busy_with(func() -> Dictionary: return await client.come_back(kept)))])
+
+
+func _field(what: String, text: String, changed: Callable) -> LineEdit:
+	var out := LineEdit.new()
+	out.placeholder_text = what
+	out.text = text
+	out.text_changed.connect(changed)
+	return out
+
+
+## Connects, and then goes this way into a room.
+func _go(way: Callable) -> void:
+	_busy_with(func() -> Dictionary:
+		var server := [start.wish.get("server", ""), _key]
+		if client.status != OnlineClient.Status.READY or _reached != server:
+			var answer := await client.open(server[0], server[1])
+			if answer.type == "error":
+				return answer
+			_reached = server
+		return await way.call())
+
+
+## One thing after the other, and every error in words.
+func _busy_with(what: Callable) -> void:
+	if _busy:
+		return
+	_busy = true
+	_complain("")
+	var answer: Dictionary = await what.call()
+	_busy = false
+	if answer.get("type") == "error":
+		_complain(answer.message)
+		_fill()
+
+
+func _ask(request: Dictionary) -> void:
+	_busy_with(func() -> Dictionary: return await client.ask(request))
+
+
+# ---- In a room ----
+
+func _show_room() -> void:
+	var room := client.room
+	var host: bool = room.host == client.seat
+	var bots := OnlineMessage.list(client.welcome, "bots")
+	var me: Dictionary = room.seats[client.seat]
+	_add_line([Style.label("Room %s" % room.room, 24, Style.GOLD, true), Style.button("Copy the code", func() -> void: DisplayServer.clipboard_set(room.room))])
+	for i: int in room.seats.size():
+		var one: Dictionary = room.seats[i]
+		var parts: Array = [Style.label(_words_for(one, i), 17, Style.CREAM if one.get("connected", true) else Color(Style.CREAM, 0.5))]
+		if host and i != client.seat:
+			if one.kind == "free" and bots:
+				parts.append(Style.button("Add a bot", func() -> void:
+					_ask({"type": "bot", "seat": i, "bot": bots[0], "list": start.deck_of_others(), "name": "Bot"})))
+			elif one.kind != "free":
+				parts.append(Style.button("Free the seat", func() -> void: _ask({"type": "free", "seat": i})))
+		_add_line(parts)
+	var is_ready: bool = me.get("ready", false)
+	var ready := Style.button("Not ready after all" if is_ready else "I am ready", func() -> void: _be_ready(not is_ready), not host)
+	_add_line([ready] + ([Style.button("Begin", func() -> void: _ask({"type": "start"}), true)] if host else []))
+	_add_line([Style.button("Leave the room", client.leave)])
+	for line in client.chat.slice(-3):
+		_add_line([Style.label("%s: %s" % [line.who, line.text], 14)])
+
+
+func _words_for(one: Dictionary, at: int) -> String:
+	if one.kind == "free":
+		return "Free"
+	var words: String = one.name + (" (host)" if at == client.room.host else "")
+	if one.kind == "bot":
+		return words + ", a bot"
+	return words + (", ready" if one.ready else "") + ("" if one.connected else ", not connected")
+
+
+func _be_ready(now: bool) -> void:
+	_busy_with(func() -> Dictionary:
+		if now:
+			var answer := await client.ask({"type": "deck", "list": start.own_deck(), "name": start.wish.deck})
+			if answer.type == "error":
+				return answer
+		return await client.ask({"type": "ready", "ready": now}))
+
+
+## The player chose another character at the left.
+func _send_figure() -> void:
+	if client.status == OnlineClient.Status.SEATED and client.room and client.room.seats[client.seat].figure != start.figure():
+		client.tell({"type": "figure", "figure": start.figure()})

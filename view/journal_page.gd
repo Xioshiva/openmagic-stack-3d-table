@@ -129,6 +129,10 @@ func read_again() -> void:
 ## What came since the last time. Whoever reads further up stays there.
 func follow() -> void:
 	var lines := game.journal.lines
+	if _read > lines.size():
+		# A server told everything once more.
+		read_again()
+		return
 	var words := (%Search as LineEdit).text.strip_edges().to_lower()
 	var all := PackedStringArray()
 	for i in range(_read, lines.size()):
