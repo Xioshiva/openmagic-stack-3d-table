@@ -1586,6 +1586,7 @@ func _test_order_view() -> void:
 	root.add_child(hud)
 	var game := _scry("to_bottom", [1, 2, 3])
 	game.state.view.players = [{"lost": false}, {"lost": false}]
+	hud._fight = game
 	hud._show_order(game, {1: {}, 2: {}, 3: {}})
 	await process_frame
 	var order := hud._order
