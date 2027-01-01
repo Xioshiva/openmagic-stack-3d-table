@@ -29,7 +29,7 @@ var _microphone := Microphone.new()
 ## A game on the server begins as soon as its cards are known.
 var _joining := false
 
-var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "full": false, "microphone": false}
+var _settings := {"stops": "useful", "stop_at": Stops.none(), "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "full": false, "microphone": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
@@ -81,6 +81,7 @@ func _ready() -> void:
 			get_tree().quit(1)
 		return
 	engine = ClassDB.instantiate("RulesEngine")
+	Keywords.learn(engine)
 	online.program = "3D table"
 	online.updated.connect(_on_online_update)
 	OnlineSeat.follow(online)
@@ -432,6 +433,8 @@ func play(wish: Dictionary, short := false) -> void:
 	hud = hud_scene.instantiate()
 	hud.faces = _faces
 	hud.game_settings = _settings
+	if wish.get("guide"):
+		hud.guide = Guide.new()
 	for at in sitting:
 		hud.colors.append(look.about(at).color)
 		hud.portraits.append(_portraits[at] if at < _portraits.size() else look.portrait(at))
@@ -531,6 +534,8 @@ func play_again() -> void:
 		leave()
 		return
 	_keep_picture()
+	# Not again for whoever wanted no more hints.
+	_played.guide = hud.guide != null
 	_put_away()
 	_played.setup.seed = randi()
 	_played.erase("times")

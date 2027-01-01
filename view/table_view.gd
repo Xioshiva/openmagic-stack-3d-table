@@ -142,6 +142,15 @@ func dragged() -> Card3D:
 	return _input.dragged if is_instance_valid(_input.dragged) else null
 
 
+## The player whose cards, character, name or life total are under the mouse, or -1. One's own hand is always there, so it says
+## nothing.
+func seat_pointed_at() -> int:
+	var card := _input.hovered if is_instance_valid(_input.hovered) else null
+	if card and card.data and card.lies():
+		return TableLayout.side_of(card.data) if card.data.has("now") else -1
+	return _input.seat_pointed_at()
+
+
 ## The number of the card on the table under the mouse, or 0.
 func pointed_at() -> int:
 	var card := _input.hovered if is_instance_valid(_input.hovered) else null
