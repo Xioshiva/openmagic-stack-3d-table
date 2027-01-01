@@ -81,6 +81,9 @@ inside, which `tools/licences.py` collects.
   the question says it in words. What cannot be told, because somebody may still pay for it, is left open. In a fight
   they are smaller and above the table, because attackers stand in the middle.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
+- For scry and surveil, the cards lie side by side: drag them into the order you want, the left one is drawn first, or
+  over to the bottom of the library or the graveyard. A click sends a card there, or back. Nothing counts before you press
+  **Confirm** or Space. Other cards that go back in any order work the same way.
 - When a spell shows you cards, such as somebody's hand, the game waits until you press **Done**.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, X and C also turn it, and use
   the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 7 the other seats.
@@ -150,7 +153,7 @@ you chose at the left. Everybody says when they are ready, and the host begins.
 ## Make it yours
 
 The screens are scenes that you can open in the Godot editor: `main.tscn` and, in `view/`, `hud.tscn` (everything flat
-while playing), `start_screen.tscn`, `name_plate.tscn`, `summary.tscn`, `card_list.tscn`, `game_menu.tscn`,
+while playing), `start_screen.tscn`, `name_plate.tscn`, `summary.tscn`, `card_list.tscn`, `order_view.tscn`, `game_menu.tscn`,
 `journal_page.tscn` and `life_token.tscn`. Their colours, fonts and buttons are in `view/theme.tres`. The frames, buttons and signs in it
 are drawings in `view/ui` (SVG), which stay sharp at every size: open them in any drawing program. `view/polish.gd` adds what
 moves: stars and a glint on the panels, gold on the titles, and buttons that rise. Parts with a `%` in front of their name are

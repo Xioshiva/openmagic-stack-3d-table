@@ -208,7 +208,7 @@ func refresh(events: Array) -> void:
 	_draw_arrows()
 	_show_turn()
 	_story.tell(events)
-	hud.show_game(game, _plain, _by_player, _loose_cards(), _piles())
+	hud.show_game(game, _plain, _by_player, _loose_cards(), _piles(), _ordered())
 
 
 ## The places on the cloth, and whose turn it is.
@@ -661,7 +661,8 @@ func _sort_options() -> void:
 	_mana.clear()
 	_by_player.clear()
 	_plain = []
-	if not game.my_turn_to_choose():
+	# Cards are put into order beside each other, and not by clicking them where they lie.
+	if not game.my_turn_to_choose() or game.order.is_on():
 		return
 	var kind := TableGame.kind_of(game.state.decision)
 	for option: Dictionary in game.state.decision.options:
@@ -698,6 +699,8 @@ func seat_of_library(card: Card3D) -> int:
 ## Cards that can be chosen but do not lie on the table, for example while searching a library.
 func _loose_cards() -> Array:
 	var view: Dictionary = game.state.view
+	if game.order.is_on():
+		return []
 	var out: Array = view.looking_at.filter(func(c: Dictionary) -> bool: return c not in TableGame.hand_of(view, c.owner))
 	if game.my_turn_to_choose() and TableGame.kind_of(game.state.decision) != "priority":
 		# From outside the game, such as a companion before it begins.
@@ -708,6 +711,15 @@ func _loose_cards() -> Array:
 			for c: Dictionary in p.graveyard + view.exile.filter(func(c: Dictionary) -> bool: return c.owner == p.id):
 				if _by_object.has(c.id):
 					out.append(c)
+	return out
+
+
+## The cards that the player puts into order, by their numbers.
+func _ordered() -> Dictionary:
+	var out := {}
+	for id: int in game.order.top + game.order.away:
+		var card: Variant = find(id)
+		out[id] = card if card != null else {}
 	return out
 
 
