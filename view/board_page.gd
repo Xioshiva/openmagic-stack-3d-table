@@ -257,7 +257,7 @@ func _button(one: Array) -> Button:
 		notes.append("×%d" % one[1])
 	if card.get("tapped") and not pile:
 		notes.append("Tapped")
-		face.modulate = Color(0.62, 0.62, 0.7)
+		face.modulate = Color(0.75, 0.75, 0.82)
 	notes.append_array(one[2])
 	if not which and not pile:
 		notes.append_array(Wording.notes(card))
@@ -281,13 +281,16 @@ func _write_on(b: Button, notes: PackedStringArray, strength: String) -> void:
 	b.add_child(middle)
 	for note in notes:
 		middle.add_child(_plate(note, 16))
-	middle.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	# They grow from a point to the size of their words, which is another one before they are in the window.
+	middle.set_anchors_preset(Control.PRESET_CENTER)
 	middle.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	middle.grow_vertical = Control.GROW_DIRECTION_BOTH
 	if strength:
 		var corner := _plate(strength, 24)
 		b.add_child(corner)
-		corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 6)
+		corner.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			corner.set_offset(side, -6)
 		corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
