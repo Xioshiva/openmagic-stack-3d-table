@@ -4,9 +4,12 @@ extends RefCounted
 ## the cards. This one needs no files. FolderLook reads a look from a folder; see looks/README.md.
 
 const TABLE_HEIGHT := 0.5
-## From the middle of the table to the edge of the cloth.
+## In the space of each seat, from its origin to the edge of the cloth. See TableShape.
 const HALF := 1.0
 const FRAME := 0.075
+## If more sit at a table than there are characters, some are there again, in other colours: this is added to their
+## position in `characters` once for the first color of `again`, twice for the second, and so on.
+const AGAIN := 100
 
 var name := "Simple"
 var credit := ""
@@ -22,14 +25,30 @@ func characters() -> Array[Dictionary]:
 	]
 
 
+## The colours of those who are there again.
+func again() -> Array[Color]:
+	return [Color("ec4f86"), Color("e3c93f")]
+
+
+## The same as in `characters` for one of them, also for somebody who is there again.
+func about(index: int) -> Dictionary:
+	var all := characters()
+	var out := all[index % AGAIN % all.size()]
+	@warning_ignore("integer_division")
+	var times := index / AGAIN
+	if times:
+		out.color = again()[(times - 1) % again().size()]
+	return out
+
+
 ## Makes one of them, by its position in `characters`.
 func character(index: int) -> TableCharacter:
-	return TableCharacter.pawn(characters()[index].color)
+	return TableCharacter.pawn(about(index).color)
 
 
 ## A round picture of one of them, by its position in `characters`.
 func portrait(index: int) -> Texture2D:
-	return Portraits.framed(null, characters()[index].color)
+	return Portraits.framed(null, about(index).color)
 
 
 ## The world around the table, with its lights.
@@ -111,9 +130,9 @@ func environment() -> Environment:
 	return out
 
 
-## What the game is played on. The cloth is at TABLE_HEIGHT and reaches from -HALF to HALF.
-func table() -> Board:
-	var out := Board.new(cloth_material())
+## What the game is played on, for so many players. The cloth is at TABLE_HEIGHT, and TableShape says how far it reaches.
+func table(players := 4) -> Board:
+	var out := Board.new(cloth_material(), players)
 	out.around.show_back(card_back())
 	return out
 

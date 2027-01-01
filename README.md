@@ -1,7 +1,7 @@
 # OpenMagic Stack: 3D table
 
-A front end for the rules engine [OpenMagic Stack](https://github.com/Xioshiva/openmagic-stack) in [Godot 4](https://godotengine.org) (4.8 or newer): characters sit around a square
-table, in the spirit of Tabletop Simulator, and you play against them. It only draws
+A front end for the rules engine [OpenMagic Stack](https://github.com/Xioshiva/openmagic-stack) in [Godot 4](https://godotengine.org) (4.8 or newer): two to six
+characters sit around a table, in the spirit of Tabletop Simulator, and you play against them. It only draws
 the game and passes on what you choose. The rules come from the engine, through the messages in its
 [docs/SESSION.md](https://github.com/Xioshiva/openmagic-stack/blob/main/docs/SESSION.md).
 
@@ -77,10 +77,15 @@ inside, which `tools/licences.py` collects.
   they are smaller and above the table, because attackers stand in the middle.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, X and C also turn it, and use
-  the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 5 the other seats.
-- The table is an island in the air with a world at each corner: a volcano, a pond with a village, crystals and a piece
-  of night sky. Spells wake the world of their colour, and green ones make everything bloom. A dragon goes from corner
-  to corner, to the left of whoever's turn it is. None of this means anything to the game.
+  the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 7 the other seats.
+- Every number of players has a table of its own shape: an hourglass for two, a clover for three, a compass for four, a
+  flower for five and a crown for six, where you sit at its foot and three look at you from between its points. The start screen
+  already shows the one for the number that you choose.
+- The table is an island in the air with worlds between the players: a volcano, a pond with a village, crystals and a piece
+  of night sky. With five there is one more, an old tree on a hill. Spells wake the world of their colour, and green ones
+  also make everything bloom. A dragon goes from world to world, to the left of whoever's turn it is. None of this means
+  anything to the game.
+- If more play than the look has characters, some are there twice, the second time in other colours.
 - A game begins with the island rising from the floor, a look at every player and the dealing of cards. A click or any
   key skips it. A game from the disk and another game with the same players have a shorter one.
 - A star whale with its calf, an airship and a ring of stardust fly around the table. The ring takes the colour of what
@@ -132,9 +137,10 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | Part | What it does | To change it |
 |---|---|---|
 | `looks/` | The room, table, characters and card backs | Add a folder with a `look.json`, see [its README](looks/README.md), or extend `Look` |
-| `looks/board.gd` | The cloth with its band of runes, and the island around it | Change which world is at which corner, or return another scene from `table` in your `Look` |
+| `looks/table_shape.gd` | The shape of the table for each number of players: its outline, who sits where, and where cards, piles and worlds are | Change the corners and places of a shape, or add one; `test/parts.gd` tells what does not fit |
+| `looks/board.gd` | The cloth with its band of runes, and the island around it | Change which worlds there are, or return another scene from `table` in your `Look` |
 | `realms/island.gd` | The shape of the land and what it is made of | Change `reach` and `height`, or the shader |
-| `realms/realm.gd` | A world at a corner: `volcano.gd`, `lagoon.gd`, `crystals.gd` and `heavens.gd` | Extend `Realm` and name it in `board.gd` |
+| `realms/realm.gd` | A world between two players: `volcano.gd`, `lagoon.gd`, `crystals.gd`, `heavens.gd` and `grove.gd` | Extend `Realm` and name it in `board.gd` |
 | `realms/around.gd` | What flies around the island: a ring of cards and stardust, `whale.gd`, `airship.gd`, the small islands of `islet.gd`, northern lights, constellations and the circle on the floor | Change `way`, `CARDS` and `FIGURES`, or leave it out in `board.gd` |
 | `realms/dragon.gd`, `realms/garden.gd` | The dragon, and what grows on the island | Change its way and colours, or leave them out in `board.gd` |
 | `looks/cloth.gd` | Velvet with a woven pattern and a border of gold thread | Change the shapes in its shader |
@@ -145,13 +151,14 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/music.gd` | Makes up quiet music while it plays | Change the chords, or leave it out in `sounds.gd` |
 | `view/signs.gd` | Draws own signs for mana, as letters of a font | Change the shapes |
 | `view/portraits.gd` | Round pictures of the characters, from a picture of each face | Take them with `looks/take_portraits.gd`, see [the README of looks](looks/README.md) |
-| `view/table_layout.gd` | Where cards lie, and how big they are | Change the zones |
+| `view/table_layout.gd` | Where cards lie, and how big they are | Change how rows are laid; the zones are in `looks/table_shape.gd` |
 | `view/table_story.gd` | Sounds, blows, sparks, faces and words for what happens | Change what an event does |
 | `view/attention.gd` | What every character looks at, each with a mind of their own | Change how likely each thing is, or call `notice` when something happens |
 | `view/opening.gd` | How a game begins: the island rises, everybody is shown and the cards are dealt | Change its times, or set `openings` in `main.gd` to `NEVER` |
 | `view/curtain.gd` | The night sky that hides what is not ready yet, and burns away | Change its shader |
 | `looks/arm.gd` | Bends an arm of a skeleton to a point, never further than a wrist goes, and closes its fingers around cards | Reuse it with any skeleton that has the bones in [the README of looks](looks/README.md) |
 | `looks/idle.gd` | What characters do who hold no cards or wait: how their hands lie, and habits such as stretching, scratching or nodding off | Add to `POSES` and `HABITS`, or set `rest` in your look |
+| `looks/dye.gd` | Gives a character other colours when it sits at the table a second time | Change its shader, or the colours under `again` in your look |
 | `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |

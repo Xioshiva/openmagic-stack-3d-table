@@ -30,6 +30,8 @@ var id := -1
 var data := {}
 ## Where it belongs, in the world. The scale is its size.
 var goal := Transform3D.IDENTITY
+## The table that it lies on.
+var shape: TableShape
 ## Glides quicker, for cards in the hand that follow the camera.
 var quick := false
 ## Held a little over the table, for the card under the mouse.
@@ -501,8 +503,8 @@ func _thud() -> void:
 ## The higher the card, the wider and weaker its shadow.
 func _cast_shade() -> void:
 	var up := global_position.y - Look.TABLE_HEIGHT
-	var over := Vector2(global_position.x, global_position.z).abs()
-	_shade.visible = visible and up < 0.35 and up > 0 and maxf(over.x, over.y) < Look.HALF - 0.04 and absf(global_basis.y.normalized().y) > 0.6
+	var over := Vector2(global_position.x, global_position.z)
+	_shade.visible = visible and up < 0.35 and up > 0 and over.length() < (shape.edge(over.angle()) if shape else Look.HALF) - 0.05 and absf(global_basis.y.normalized().y) > 0.6
 	if not _shade.visible:
 		return
 	var size := global_basis.x.length()

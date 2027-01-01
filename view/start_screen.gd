@@ -62,9 +62,9 @@ func _ready() -> void:
 			if who.size() <= 4:
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		%Who.add_child(b)
-	for i in range(1, mini(4, maxi(who.size(), 2))):
+	for i in range(1, TableShape.MOST):
 		var b := _one_of(str(i), "opponents", i)
-		b.custom_minimum_size.x = 54
+		b.custom_minimum_size.x = 48
 		%Count.add_child(b)
 	_offer(%Pack, _packs.map(func(p: CardPack3D) -> String: return p.name))
 	_offer(%Bots, _bots.map(func(b: String) -> String: return BOTS.get(b, b)))
@@ -302,17 +302,17 @@ func _begin() -> void:
 	pack.load_into(engine)
 	var problems := PackedStringArray()
 	var mine := _deck(pack, wish.deck, "Your deck", problems)
-	var who := look.characters()
 	var sitting := sitting_now()
-	var me := {"name": wish.name.strip_edges() if wish.name.strip_edges() else who[wish.who].name, "deck": mine}
+	var me := {"name": wish.name.strip_edges() if wish.name.strip_edges() else look.about(wish.who).name, "deck": mine}
 	if wish.watch:
 		me.bot = wish.bot
 	var seats: Array = [me]
 	var pile: Array = pack.decks.keys().filter(func(n: String) -> bool: return n != wish.deck)
 	pile.shuffle()
 	for i: int in wish.opponents:
-		var at := sitting[i + 1]
-		var named: String = who[at].name if who[at].name != me.name else who[at].name + " II"
+		var named: String = look.about(sitting[i + 1]).name
+		if seats.any(func(one: Dictionary) -> bool: return one.name == named):
+			named += " II"
 		var deck: String = pile[i % pile.size()] if wish.theirs == SURPRISE else wish.theirs
 		seats.append({"name": named, "deck": _deck(pack, deck, "%s's deck" % named, problems), "bot": wish.bot})
 	if problems:
@@ -321,13 +321,14 @@ func _begin() -> void:
 	begun.emit({"setup": {"format": wish.format, "seed": randi(), "seats": seats}, "pack": pack, "sitting": sitting})
 
 
-## Who plays, as positions in the look's characters: the player first.
+## Who plays, as positions in the look's characters: the player first. If there are not enough of them, some are there
+## again in other colours, beginning with the player's own, whom one does not see during a game. See Look.AGAIN.
 func sitting_now() -> Array[int]:
 	var count := look.characters().size()
-	var others: Array = range(count).filter(func(i: int) -> bool: return i != wish.who)
+	var all: Array = range(count).filter(func(i: int) -> bool: return i != wish.who) + [wish.who]
 	var out: Array[int] = [wish.who]
 	for i: int in wish.opponents:
-		out.append(others[i % others.size()] if others else wish.who)
+		out.append(all[i % count] + Look.AGAIN * maxi(i - count + 2, 0))
 	return out
 
 

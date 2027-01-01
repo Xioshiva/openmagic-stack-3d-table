@@ -1,8 +1,8 @@
 class_name Realm
 extends Area3D
-## A world at one corner of the island. It lives by itself, answers when it is clicked, and wakes when somebody
-## plays a spell of its colour. It means nothing to the game. The origin is over the middle of the corner at the
-## height of the cloth, and +Z leads away from the table. For your own, extend this class, override `_build`,
+## A world on the island, between two players. It lives by itself, answers when it is clicked, and wakes when somebody
+## plays a spell of its colour. It means nothing to the game. The origin is over its middle at the height
+## of the cloth, and +Z leads away from the table. For your own, extend this class, override `_build`,
 ## `poke` and `_stir`, and name it in Board.
 
 signal sounded(name: String, louder: float, pitch: float)
@@ -10,8 +10,9 @@ signal sounded(name: String, louder: float, pitch: float)
 const LAYER := 16
 const REACH := 0.3
 
-## Which corner this is, see Island.
+## Which one this is, see Island.
 var world := 0
+var land: Island
 ## From 1, just woken, down to 0.
 var awake := 0.0
 var _time := randf() * 20
@@ -19,9 +20,10 @@ var _sparks := Effects.new()
 static var _noise: NoiseTexture2D
 
 
-func _init(which := 0) -> void:
+func _init(which: int, on: Island) -> void:
 	world = which
-	var at := Island.corner(world)
+	land = on
+	var at := land.corner(world)
 	transform = Transform3D(Basis(Vector3.UP, PI / 2 - at.angle()), Vector3(at.x, Look.TABLE_HEIGHT, at.y))
 	collision_layer = LAYER
 	collision_mask = 0
@@ -59,15 +61,17 @@ func _stir(_power: float) -> void:
 ## The point on the land here, for a place in this world.
 func _on_land(x: float, z: float, deep := 0.0) -> Vector3:
 	var turned := transform.basis * Vector3(x, 0, z)
-	return Vector3(x, Island.height(Vector2(position.x + turned.x, position.z + turned.z)) - deep, z)
+	return Vector3(x, land.height(Vector2(position.x + turned.x, position.z + turned.z)) - deep, z)
 
 
-## The same for a place beside the cloth: `along` from the middle of that side of the island, and `out` from the
-## cloth. A world has two such sides: 1 and -1. The dragon comes and goes there, up to 0.1 from the cloth.
+## The same for a place beside the cloth. A world has two sides: 1 and -1. `along` is 1 where the world is, and less
+## towards the player at that side: by metres, and nothing may stand below 0.5. `out` is how far it is from the cloth.
+## The dragon comes and goes there, up to 0.1 from the cloth.
 func _beside(side: int, along: float, out: float, deep := 0.0) -> Vector3:
-	var to := Island.corner(world).sign()
-	var at := Vector2(along, 1 + out) if side > 0 else Vector2(1 + out, along)
-	var here := transform.basis.inverse() * (Vector3(at.x * to.x, 0, at.y * to.y) - Vector3(position.x, 0, position.z))
+	var angle := land.corner(world).angle()
+	angle += (1 - along) / land.rim(angle) * side * (1 if world % 2 == 0 else -1)
+	var at := Vector2.from_angle(angle) * (land.rim(angle) + out)
+	var here := transform.basis.inverse() * (Vector3(at.x, 0, at.y) - Vector3(position.x, 0, position.z))
 	return _on_land(here.x, here.z, deep)
 
 
@@ -103,12 +107,15 @@ func _stream(angle: float, near: float, wide: float, deep: float, lift := 0.004)
 	var side := Vector3(cos(angle), 0, -sin(angle))
 	var points := PackedVector3Array()
 	var fallen := PackedFloat32Array()
-	var far := near
-	while far < 1.0:
+	var ends := func(far: float) -> bool:
 		var turned := transform.basis * (way * far)
 		var flat := Vector2(position.x + turned.x, position.z + turned.z)
-		if flat.length() > Island.reach(flat.angle()) - 0.004:
-			break
+		return flat.length() > land.reach(flat.angle()) - 0.004
+	# Where the land is narrow, it falls sooner.
+	var far := near
+	while ends.call(far) and far > 0.05:
+		far -= 0.012
+	while points.is_empty() or far < 1.0 and not ends.call(far):
 		points.append(_on_land(way.x * far, way.z * far, -lift))
 		fallen.append(0.0)
 		far += 0.012

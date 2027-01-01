@@ -5,9 +5,6 @@ extends Node3D
 @export var hud_scene: PackedScene = preload("res://view/hud.tscn")
 @export var start_scene: PackedScene = preload("res://view/start_screen.tscn")
 
-## How far two who share a side of the table on the start screen sit from its middle.
-const BESIDE := 0.46
-
 ## Where settings are kept. Tests change it.
 var settings_file := "user://settings.cfg"
 ## Off for tests, which must not touch the player's settings.
@@ -33,7 +30,9 @@ var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
 ## Round pictures of them, in the same order.
 var _portraits: Array[Texture2D] = []
-var _board: Board  # null if the look has a table of its own kind
+var _table: Node3D
+var _board: Board  # the same, or null if the look has a table of its own kind
+var _shape: TableShape
 var _curtain := Curtain.new()
 var _dice: Dice
 var _shortcuts: Shortcuts
@@ -111,6 +110,8 @@ func build_room(with_look: Look) -> void:
 	await get_tree().process_frame
 	if _world:
 		_world.queue_free()
+	_table = null
+	_shape = null
 	_cast.clear()
 	_portraits.clear()
 	_chosen = -1
@@ -127,17 +128,13 @@ func build_room(with_look: Look) -> void:
 	_world.add_child(look.room())
 	_curtain.show_done(0.25)
 	await get_tree().process_frame
-	var board := look.table()
-	board.sounded.connect(_sounds.play)
-	board.poked.connect(_all_look.bind(1.3))
-	_world.add_child(board)
-	_board = board as Board
+	set_table(_wish.get("opponents", 1) + 1)
 	var many := mini(4, look.characters().size())
 	for i in many:
 		_curtain.show_done(lerpf(0.4, 1.0, float(i) / many))
 		await get_tree().process_frame
 		var one := person(i)
-		one.global_transform = TableLayout.side(TableLayout.TURNS[4][i])
+		one.global_transform = TableShape.of(4).chair(i)
 		_portraits.append(look.portrait(i))
 	_curtain.show_done(1)
 	_dice = Dice.new()
@@ -148,7 +145,24 @@ func build_room(with_look: Look) -> void:
 	_world.add_child(_dice)
 
 
-## One of the look's characters. Models are big, so each is loaded once.
+## Every number of players has a table of its own.
+func set_table(players: int) -> void:
+	rig.shape = TableShape.of(players)
+	if _table and _shape == rig.shape:
+		return
+	_shape = rig.shape
+	if _table:
+		_table.queue_free()
+	_table = look.table(players)
+	_table.sounded.connect(_sounds.play)
+	_table.poked.connect(_all_look.bind(1.3))
+	_world.add_child(_table)
+	# After the room, and before everything else. Whoever comes last hears of the mouse first.
+	_world.move_child(_table, 1)
+	_board = _table as Board
+
+
+## One of the look's characters, see Look.about. Models are big, so each is loaded once.
 func person(at: int) -> TableCharacter:
 	if not _cast.has(at):
 		var one := look.character(at)
@@ -160,21 +174,12 @@ func person(at: int) -> TableCharacter:
 	return _cast[at]
 
 
-## Puts these characters at these sides of the table, and the rest on what is free if `all`.
-func seat_people(sitting: Array[int], turns: Array, all: bool) -> void:
-	var free_sides: Array[float] = []
-	for turn: float in TableLayout.TURNS[4]:
-		if not turns.any(func(taken: float) -> bool: return is_equal_approx(taken, turn)):
-			free_sides.append(turn)
+## Puts these characters on these chairs. Nobody else is there.
+func seat_people(sitting: Array[int], chairs: Array[Transform3D]) -> void:
+	for at in sitting:
+		person(at).global_transform = chairs[sitting.find(at)]
 	for at: int in _cast:
-		var one: TableCharacter = _cast[at]
-		one.visible = true
-		if at in sitting:
-			one.global_transform = TableLayout.side(turns[sitting.find(at)])
-		elif free_sides and all:
-			one.global_transform = TableLayout.side(free_sides.pop_front())
-		else:
-			one.visible = false
+		_cast[at].visible = at in sitting
 
 
 ## Something happens at this point.
@@ -188,8 +193,6 @@ func _all_look(at: Vector3, seconds: float) -> void:
 
 func show_start() -> void:
 	rig.active = false
-	if _board:
-		_board.around.show_cards(true)
 	start = start_scene.instantiate()
 	start.engine = engine
 	start.looks = looks
@@ -212,26 +215,39 @@ func show_start() -> void:
 		_curtain.open())
 	add_child(start)
 	_show_choice()
+
+
+## The table for so many players, and everybody at it. The chair at the camera stays empty, as it would hide the table.
+## So whoever the player is sits beside the one across from it.
+func _show_choice() -> void:
+	var sitting := start.sitting_now()
+	var shape := TableShape.of(sitting.size())
+	if shape != _shape and not _curtain.visible:
+		_curtain.hold()
+		_curtain.open(0.8)
+	set_table(sitting.size())
+	_dice.put_away(shape)
+	if _board:
+		_board.around.show_cards(true)
+	var chairs: Array[Transform3D] = []
+	var across := 1
+	for place in sitting.size():
+		chairs.append(shape.chair(place))
+		if cos(shape.turns[place]) < cos(shape.turns[across]) + 0.001:
+			across = place
+	chairs[0] = chairs[across].translated_local(Vector3(shape.beside_you, 0, 0))
+	chairs[across] = chairs[across].translated_local(Vector3(-shape.beside_you, 0, 0))
+	seat_people(sitting, chairs)
+	if _chosen != sitting[0]:
+		person(sitting[0]).feel("happy", 1.4)
+	_chosen = sitting[0]
+	if is_instance_valid(_idle):
+		_idle.queue_free()
 	var everybody: Array[TableCharacter] = []
-	everybody.assign(_cast.values())
+	everybody.assign(sitting.map(person))
 	_idle = Attention.new(everybody, rig)
 	_idle.moving = [_dice.held_at]
 	start.add_child(_idle)
-
-
-## Whoever the player is sits where the camera looks, with those who will play at the sides.
-## The side of the camera stays empty: a chair there would hide the table. So with four players, two sit next
-## to each other.
-func _show_choice() -> void:
-	var sitting := start.sitting_now()
-	seat_people(sitting, [PI, -PI / 2, PI / 2, PI], false)
-	if sitting.size() == 4 and sitting[0] != sitting[3]:
-		person(sitting[0]).translate_object_local(Vector3(BESIDE, 0, 0))
-		person(sitting[3]).translate_object_local(Vector3(-BESIDE, 0, 0))
-	var me: TableCharacter = _cast.get(sitting[0])
-	if me and _chosen != sitting[0]:
-		me.feel("happy", 1.4)
-	_chosen = sitting[0]
 
 
 ## The faces for the cards of this pack, which the engine now uses.
@@ -308,14 +324,16 @@ func play(wish: Dictionary, short := false) -> void:
 	var people: Array[TableCharacter] = []
 	for i in sitting.size():
 		# A saved game may come from a look with more characters.
-		sitting[i] = sitting[i] % look.characters().size()
+		sitting[i] -= sitting[i] % Look.AGAIN - sitting[i] % Look.AGAIN % look.characters().size()
+		while sitting.find(sitting[i]) < i:
+			sitting[i] += Look.AGAIN
 		people.append(person(sitting[i]))
-	seat_people(sitting, TableLayout.TURNS[sitting.size()], true)
-	var watchers: Array[TableCharacter] = []
-	for one: TableCharacter in _cast.values():
-		one.feel("", 0)
-		if one.visible and one not in people:
-			watchers.append(one)
+		people[i].feel("", 0)
+	var shape := TableShape.of(people.size())
+	set_table(people.size())
+	var chairs: Array[Transform3D] = []
+	chairs.assign(range(people.size()).map(shape.chair))
+	seat_people(sitting, chairs)
 
 	faces_of(wish.pack)
 	_played = wish
@@ -327,12 +345,11 @@ func play(wish: Dictionary, short := false) -> void:
 	hud.faces = _faces
 	hud.game_settings = _settings
 	for at in sitting:
-		hud.colors.append(look.characters()[at].color)
-		hud.portraits.append(_portraits[at] if at < _portraits.size() else null)
+		hud.colors.append(look.about(at).color)
+		hud.portraits.append(_portraits[at] if at < _portraits.size() else look.portrait(at))
 	add_child(hud)
 	hud.offer_stops(game)
 	view = TableView.new(game, look, rig, hud, _faces, _sounds, people)
-	view.watchers = watchers
 	hud.player_picked.connect(view.pick_player)
 	hud.target_picked.connect(view.fight_against)
 	hud.rest_picked.connect(func() -> void: view.plan_anew(game.fight.pick_rest))
@@ -354,7 +371,7 @@ func play(wish: Dictionary, short := false) -> void:
 	if _board:
 		_board.around.show_cards(false)
 	view.attention.moving = [_dice.held_at]
-	_dice.put_away(people.size())
+	_dice.put_away(shape)
 	# Whoever comes last hears of the mouse first, and dice lie on top.
 	_world.move_child(_dice, -1)
 	move_child(_world, -1)
@@ -446,8 +463,9 @@ func _process(delta: float) -> void:
 		# A slow look around while choosing. The panel covers the left side. A window that is not very wide shows less
 		# at the sides, so the camera sees a wider angle and turns less, and nobody at the table is cut off.
 		var narrow := 1 - smoothstep(CameraRig.WIDE, 2.3, get_viewport().get_visible_rect().size.aspect())
+		var wide := rig.shape.distance - TableShape.of(2).distance
 		var turn := sin(_time * 0.12) * lerpf(0.3, 0.15, narrow)
-		rig.go(Vector3(-0.55, 0.72, 0).rotated(Vector3.UP, turn), turn, 0.33, 3.3, false, CameraRig.FOV + 5.5 * narrow)
+		rig.go(Vector3(-0.55, 0.72, 0).rotated(Vector3.UP, turn), turn, 0.33, 3.3, false, CameraRig.FOV + 5.5 * narrow + 7 * wide)
 
 
 # ---- Settings ----

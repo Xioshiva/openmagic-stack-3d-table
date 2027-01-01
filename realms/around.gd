@@ -149,6 +149,7 @@ const FIGURES: Array = [
 ]
 
 var ring: ShaderMaterial
+var _land: Island
 var _whale := Whale.new()
 var _ship := Airship.new()
 var _islets: Array[Islet] = [Islet.lighthouse(), Islet.castle()]
@@ -160,7 +161,8 @@ var _time := 0.0
 var _size := 1.0
 
 
-func _init() -> void:
+func _init(land: Island) -> void:
+	_land = land
 	var sheet := PlaneMesh.new()
 	sheet.size = Vector2.ONE * 4.3
 	ring = Look._shader(RING)
@@ -272,12 +274,19 @@ func stir(color: Color, power: float) -> void:
 	_flare = color.srgb_to_linear() * power
 
 
-## A place on the way of the whale and the airship, `a` from our side. They come close over the corners of the
-## island, where nobody sits, and pass low behind the player across from us, or they would leave the picture.
-static func way(a: float) -> Vector3:
-	var corner := pow(sin(2 * a), 2)
+## A place on the way of the whale and the airship, `a` from our side. They come close where nobody sits, keep away
+## from those who sit far out, and pass low behind the player across from us, or they would leave the picture.
+func way(a: float) -> Vector3:
+	var corner := 0.0
+	for i in range(-3, 4):
+		corner += _land.wild(Vector2.from_angle(PI / 2 - a + i * 0.11)) / 7
 	var along := pow(cos(a), 2)
 	var far := 1.93 - 0.25 * corner + (0.17 * along if cos(a) < 0 else 0.1 * along)
+	for place in _land.shape.seats.size():
+		var chair := _land.shape.chair(place).origin
+		far += maxf(chair.length() - 1.5, 0) * smoothstep(0.7, 0.15, absf(angle_difference(a, atan2(chair.x, chair.z))))
+	# Not over the points of the cloth
+	far = maxf(far, _land.rim(PI / 2 - a) + 0.28)
 	return Vector3(sin(a) * far, 0.97 + 0.13 * corner - (0.27 if cos(a) < 0 else 0.37) * along, cos(a) * far)
 
 

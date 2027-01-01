@@ -54,7 +54,7 @@ var _bloom := 0.0
 var _paints: Array[ShaderMaterial] = []
 
 
-func _init() -> void:
+func _init(land: Island) -> void:
 	var chance := RandomNumberGenerator.new()
 	chance.seed = 3
 	var blades: Array[Transform3D] = []
@@ -66,20 +66,20 @@ func _init() -> void:
 	for i in 9000:
 		var angle := chance.randf() * TAU
 		var way := Vector2.from_angle(angle)
-		var inside := (Look.HALF + 0.052) / maxf(absf(way.x), absf(way.y))
-		var end := Island.reach(angle) - 0.012
+		var inside := land.rim(angle) + 0.052
+		var end := land.reach(angle) - 0.012
 		var at := way * lerpf(inside, end, sqrt(chance.randf()))
-		var by := Island.shares(at)
-		var free := Island.wild(at)
+		var by := land.shares(at)
+		var free := land.wild(at)
 		var world := 0
-		for k in 4:
+		for k in by.size():
 			if by[k] > by[world]:
 				world = k
-		var from := at.distance_to(Island.corner(world))
+		var from := at.distance_to(land.corner(world))
 		# Not in the water, on the fire, between crystals or under clouds
-		if free > 0.2 and from < {Island.FIRE: 0.33, Island.WATER: 0.275, Island.CRYSTAL: 0.3, Island.SKY: 0.36}[world]:
+		if free > 0.2 and from < {Island.FIRE: 0.33, Island.WATER: 0.275, Island.CRYSTAL: 0.3, Island.SKY: 0.36, Island.GROVE: 0.12}[world]:
 			continue
-		var place := Island.ground(at)
+		var place := land.ground(at)
 		var turned := Basis(Vector3.UP, chance.randf() * TAU)
 		var small := lerpf(0.62, 1.0, free)
 		var pick := chance.randf()
@@ -87,17 +87,17 @@ func _init() -> void:
 		if world == Island.FIRE and pick > 0.45:
 			continue
 		if pick < 0.82:
-			var color: Color = {Island.FIRE: Color("b8431a"), Island.WATER: Color("5f9a2c"), Island.CRYSTAL: Color("3c5fb0"), Island.SKY: Color("6f86c9")}[world]
+			var color: Color = {Island.FIRE: Color("b8431a"), Island.WATER: Color("5f9a2c"), Island.CRYSTAL: Color("3c5fb0"), Island.SKY: Color("6f86c9"), Island.GROVE: Color("2c6b34")}[world]
 			color = color.lerp(Color("74a838"), (1 - free) * 0.75)
 			blades.append(Transform3D(turned.scaled(Vector3(0.02, chance.randf_range(0.013, 0.028), 0.02) * small), place - Vector3(0, 0.001, 0)))
 			greens.append(color.lerp(Color("d9d060"), some * 0.3).darkened(chance.randf() * 0.25))
 		elif pick < (0.93 if world == Island.WATER else 0.865) or world == Island.WATER:
-			var kinds: Array = {Island.FIRE: ["ff7a2a", "ffc04a"], Island.WATER: ["ff8fc0", "ffe27a", "ffffff"], Island.CRYSTAL: ["8f9bff", "e08cff"], Island.SKY: ["dfe8ff", "9fc4ff"]}[world]
+			var kinds: Array = {Island.FIRE: ["ff7a2a", "ffc04a"], Island.WATER: ["ff8fc0", "ffe27a", "ffffff"], Island.CRYSTAL: ["8f9bff", "e08cff"], Island.SKY: ["dfe8ff", "9fc4ff"], Island.GROVE: ["fff3b0", "d9a8ff", "ff9fd0"]}[world]
 			flowers.append(Transform3D((turned * Basis(Vector3.RIGHT, chance.randf_range(-0.4, 0.4))).scaled(Vector3.ONE * chance.randf_range(0.75, 1.35) * small), place + Vector3(0, 0.013 * small, 0)))
 			petals.append(Color(kinds[chance.randi() % kinds.size()]))
 		else:
 			caps.append(Transform3D((turned * Basis(Vector3.RIGHT, chance.randf_range(-0.2, 0.2))).scaled(Vector3.ONE * chance.randf_range(0.6, 1.5) * small), place - Vector3(0, 0.001, 0)))
-			lights.append(Color({Island.FIRE: "ff6a2a", Island.WATER: "ffb04a", Island.CRYSTAL: "4fe3ff", Island.SKY: "a8b8ff"}[world]))
+			lights.append(Color({Island.FIRE: "ff6a2a", Island.WATER: "ffb04a", Island.CRYSTAL: "4fe3ff", Island.SKY: "a8b8ff", Island.GROVE: "5fd8a0"}[world]))
 	_grow(_tuft(), Look._shader(BLADES), blades, greens)
 	_grow(Shapes.star(5, 0.0026, 0.0088, 0.0018), Look._shader(SHINING), flowers, petals)
 	_grow(Shapes.turned([Vector2(0.0002, 0.0135), Vector2(0.0075, 0.0125), Vector2(0.0085, 0.0145), Vector2(0.0062, 0.0195), Vector2(0.003, 0.0215), Vector2(0, 0.022)], 12), Look._shader(SHINING, {"opens": 0.35, "glow": 0.7}), caps, lights)

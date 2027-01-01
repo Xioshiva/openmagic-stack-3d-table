@@ -26,6 +26,7 @@ func _init() -> void:
 
 func _run() -> void:
 	_test_layout()
+	_test_shapes()
 	_test_island()
 	_test_tapped()
 	_test_attackers()
@@ -235,16 +236,30 @@ func _permanent(id: int, seat: int, type: String, tapped := false) -> Dictionary
 
 
 ## The corners of a card, seen from above.
-static func _area(place: Transform3D) -> Rect2:
-	var out := Rect2(Vector2(place.origin.x, place.origin.z), Vector2.ZERO)
-	for corner: Vector3 in [Vector3(-0.5, 0, -0.5), Vector3(0.5, 0, 0.5), Vector3(-0.5, 0, 0.5), Vector3(0.5, 0, -0.5)]:
+static func _corners(place: Transform3D) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for corner: Vector3 in [Vector3(-0.5, 0, -0.5), Vector3(0.5, 0, -0.5), Vector3(0.5, 0, 0.5), Vector3(-0.5, 0, 0.5)]:
 		var at := place * (corner * Vector3(Card3D.WIDTH, 1, Card3D.HEIGHT))
-		out = out.expand(Vector2(at.x, at.z))
+		out.append(Vector2(at.x, at.z))
 	return out
 
 
+## Whether two parts of the table have more in common than their edge.
+static func _meet(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+	return Geometry2D.intersect_polygons(a, b).any(func(both: PackedVector2Array) -> bool:
+		var size := Rect2(both[0], Vector2.ZERO)
+		for p in both:
+			size = size.expand(p)
+		return minf(size.size.x, size.size.y) > 0.005)
+
+
+## Whether all of these points lie on the cloth, at least so far from its edge.
+static func _is_on(shape: TableShape, points: PackedVector2Array, far := 0.0) -> bool:
+	return Array(points).all(func(p: Vector2) -> bool: return shape.beside(p) < -far)
+
+
 func _test_layout() -> void:
-	for players in [2, 3, 4]:
+	for players in range(2, TableShape.MOST + 1):
 		for facing: bool in [true, false]:
 			for each: int in [1, 4, 9, 25]:
 				var layout := TableLayout.new(players, 0)
@@ -257,20 +272,24 @@ func _test_layout() -> void:
 				var places := layout.battlefield(view)
 				var about := "%d players, %d cards each, facing %s" % [players, each * 2, facing]
 				_check(places.size() == view.battlefield.size(), "a card has no place: " + about)
-				var areas := {}
+				var areas: Array[PackedVector2Array] = []
 				for seat: int in players:
+					var all := PackedVector2Array()
 					for c: Dictionary in view.battlefield:
 						if c.now.controller == seat:
-							var area := _area(places[c.id].place)
-							areas[seat] = areas[seat].merge(area) if areas.has(seat) else area
-					_check(Rect2(-Look.HALF, -Look.HALF, Look.HALF * 2, Look.HALF * 2).encloses(areas[seat]), "cards of seat %d hang over the edge: %s" % [seat, about])
+							all.append_array(_corners(places[c.id].place))
+					_check(_is_on(layout.shape, all), "cards of seat %d hang over the edge: %s" % [seat, about])
+					areas.append(Geometry2D.convex_hull(all))
 				for seat: int in players:
 					for other: int in seat:
-						_check(not areas[seat].grow(-0.004).intersects(areas[other]), "seats %d and %d share a place: %s" % [other, seat, about])
-					for which: String in ["library", "graveyard", "exile"]:
-						_check(not areas[0].grow(-0.004).intersects(_area(layout.pile(seat, which))), "our cards lie on the %s of seat %d: %s" % [which, seat, about])
+						_check(not _meet(areas[seat], areas[other]), "seats %d and %d share a place: %s" % [other, seat, about])
+					for which: String in ["library", "graveyard", "exile", "command"]:
+						var pile := _corners(layout.pile(seat, which))
+						_check(_is_on(layout.shape, pile, 0.0), "the %s of seat %d hangs over the edge with %d players" % [which, seat, players])
+						for other: int in players:
+							_check(not _meet(areas[other], pile), "cards of seat %d lie on the %s of seat %d: %s" % [other, which, seat, about])
 				if each <= 4:
-					_check(places[0].place.basis.get_scale().x >= TableLayout.LEAST[mini(players, 3)], "cards are too small: " + about)
+					_check(places[0].place.basis.get_scale().x >= layout.shape.least * 0.999, "cards are too small: " + about)
 	_test_battles()
 	# Equal cards lie on one pile, and only the top one says how many there are.
 	var same: Array = range(5).map(func(i: int) -> Dictionary:
@@ -282,33 +301,85 @@ func _test_layout() -> void:
 	_check(counts == [0, 0, 0, 0, 5], "a pile of equal cards is counted wrong: %s" % [counts])
 
 
-## A battle lies in front of whoever protects it, turned so that we can read it.
+## Every number of players has a table of its own, and everything has its place on it.
+func _test_shapes() -> void:
+	var names := {}
+	for players in range(2, TableShape.MOST + 1):
+		var shape := TableShape.of(players)
+		names[shape.name] = true
+		var about := "on the table for %d" % players
+		_check(shape.seats.size() == players and shape.turns[0] == 0 and absf(shape.chair(0).origin.x) < 0.12, "we do not sit at the front " + about)
+		_check(shape.starts().size() == maxi(players, 2) + 1, "the edge is not divided among the players " + about)
+		for out: float in [-0.08, 0.0, 0.05]:
+			var ring := shape.ring(out)
+			_check(ring.size() == shape.ring(0).size() and ring[0].is_equal_approx(ring[-1]), "a ring is not closed " + about)
+			for i in ring.size() - 1:
+				_check(ring[i].cross(ring[i + 1]) > -0.00001, "the outline goes back at %s %s" % [ring[i], about])
+				_check(absf(shape.beside(ring[i]) - out) < 0.012, "a ring is not as far out as it should be %s: %s instead of %s at %s" % [about, shape.beside(ring[i]), out, ring[i]])
+		for place in players:
+			var chair := shape.chair(place)
+			_check(shape.beside(Vector2(chair.origin.x, chair.origin.z)) > 0.15, "somebody sits on the table " + about)
+			_check(place == 0 or absf(shape.turns[place]) > 0.5, "somebody sits beside us " + about)
+			for other in place:
+				_check(chair.origin.distance_to(shape.chair(other).origin) > 0.85, "%d and %d sit on each other %s" % [other, place, about])
+			_check(_is_on(shape, _rect(shape.seats[place], shape.fields[place])), "a field hangs over the edge " + about)
+			if players > 2:
+				_check(_is_on(shape, _rect(shape.seats[place], shape.alone[place])) and shape.alone[place].grow(0.001).encloses(shape.middles[place]), "the place for attackers is wrong " + about)
+		_check(shape.worlds.size() == (5 if players == 5 else 4) and shape.order.size() == shape.worlds.size(), "a world is missing " + about)
+		for spot in shape.free:
+			_check(shape.beside(spot) < -0.03, "the dice fall off " + about)
+			for place in players:
+				_check(not Geometry2D.is_point_in_polygon(spot, _rect(shape.seats[place], shape.fields[place])) and not Geometry2D.is_point_in_polygon(spot, _rect(shape.seats[place], shape.middles[place])), "a die at %s lies where cards belong %s" % [spot, about])
+	_check(names.size() == 5, "two tables have the same shape")
+
+
+static func _rect(seat: Transform3D, part: Rect2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	# Also some points between the corners, for the notches of the edge.
+	for corner: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2(1, 0.25), Vector2(1, 0.5), Vector2(1, 0.75), Vector2.ONE, Vector2(0, 1), Vector2(0, 0.75), Vector2(0, 0.5), Vector2(0, 0.25)]:
+		var at := part.position + part.size * corner
+		var there := seat * Vector3(at.x, 0, at.y)
+		out.append(Vector2(there.x, there.z))
+	return out
+
+
 ## The island leaves the cloth to the cards and the sides to the players.
 func _test_island() -> void:
-	for side in 4:
-		var turned := Basis(Vector3.UP, side * PI / 2)
-		for i in range(-10, 11):
-			var edge := turned * Vector3(i * 0.04, 0, 1.0)
-			_check(Island.reach(Vector2(edge.x, edge.z).angle()) < 1.12 / cos(atan(i * 0.04)), "the island pushes a player away")
-			_check(Island.height(Vector2(edge.x, edge.z)) < 0.02, "the island is higher than the cloth's edge")
-		for at in Dragon.WAY:
-			var free := maxf(absf(at.x), absf(at.z)) > Look.HALF + Dragon.THICK or at.y < -Dragon.THICK
-			_check(free, "the dragon flies over the cloth")
-	for world in 4:
-		var middle := Island.corner(world)
-		_check(Island.reach(middle.angle()) > middle.length() + 0.3, "world %d is larger than the land" % world)
-		var by := Island.shares(middle)
-		_check(by[world] > 0.99, "world %d does not own its corner" % world)
-		var circle: Vector3 = Dragon.CIRCLES[world]
-		_check(middle.length() - circle.x * 1.08 > sqrt(2) * Look.HALF, "the dragon circles over the cloth in world %d" % world)
-	for i in 36:
-		var at := Around.way(TAU * i / 36)
-		_check(maxf(absf(at.x), absf(at.z)) > Look.HALF + 0.2, "the whale swims over the cloth")
-		_check(Vector2(at.x, at.z).length() < 2.2, "the whale swims through the wall")
+	for players in range(2, TableShape.MOST + 1):
+		var shape := TableShape.of(players)
+		var land := Island.new(shape)
+		var about := "on the table for %d" % players
+		for place in players:
+			for i in range(-9, 10):
+				var edge: Vector3 = shape.seats[place] * Vector3(i * 0.04, 0, 1.0)
+				var at := Vector2(edge.x, edge.z)
+				var chair := Vector2.from_angle(at.angle()) * land.reach(at.angle())
+				_check(shape.beside(chair) < 0.19, "the island pushes player %d away by %s %s" % [place, shape.beside(chair), about])
+				_check(land.height(Vector2.from_angle(at.angle()) * (shape.edge(at.angle()) + 0.03)) < 0.03, "the island is higher than the edge " + about)
+		for world in shape.worlds.size():
+			var middle := land.corner(world)
+			_check(land.reach(middle.angle()) > middle.length() + 0.27, "world %d is larger than the land %s" % [world, about])
+			_check(land.shares(middle)[world] > 0.99, "world %d does not own its place %s" % [world, about])
+			for i in 24:
+				_check(shape.beside(middle + Vector2.from_angle(TAU * i / 24) * Dragon.CIRCLES[world].x) > 0, "the dragon circles over the cloth in world %d %s" % [world, about])
+			for at in Dragon.new(land).way_from(world):
+				_check(shape.beside(Vector2(at.x, at.z)) > Dragon.THICK or at.y < -Dragon.THICK, "the dragon flies over the cloth " + about)
+		var sum := land.shares(Vector2(0.3, -1.2)).reduce(func(a: float, b: float) -> float: return a + b) as float
+		_check(is_equal_approx(sum, 1), "the worlds share the land wrongly " + about)
+		var around := Around.new(land)
+		for i in 72:
+			var at := around.way(TAU * i / 72)
+			_check(shape.beside(Vector2(at.x, at.z)) > 0.2, "the whale swims over the cloth " + about)
+			_check(Vector2(at.x, at.z).length() < 2.35, "the whale swims through the wall " + about)
+			for place in players:
+				var chair := shape.chair(place).origin
+				_check(Vector2(at.x, at.z).distance_to(Vector2(chair.x, chair.z)) > 0.35, "the whale swims through player %d %s: %s" % [place, about, at])
+		around.free()
 
 
+## A battle lies in front of whoever protects it, turned so that we can read it.
 func _test_battles() -> void:
-	for players in [2, 3, 4]:
+	for players in range(2, TableShape.MOST + 1):
 		var layout := TableLayout.new(players, 0)
 		layout.facing = true
 		var view := {"battlefield": [], "combat": []}
@@ -323,18 +394,19 @@ func _test_battles() -> void:
 		for c: Dictionary in view.battlefield:
 			var place: Transform3D = places[c.id].place
 			var own := layout.seat_space(TableLayout.side_of(c)).affine_inverse() * place.origin
-			_check(layout.area().has_point(Vector2(own.x, own.z)), "%s %d does not lie at its side of %d players" % [c.now.types[0], c.id, players])
+			_check(layout.area(TableLayout.side_of(c)).has_point(Vector2(own.x, own.z)), "%s %d does not lie at its side of %d players" % [c.now.types[0], c.id, players])
 			var up := -place.basis.z.normalized()
-			_check(up.is_equal_approx(Vector3.RIGHT if "battle" in c.now.types else Vector3.FORWARD), "%s %d is turned wrongly" % [c.now.types[0], c.id])
-			_check(Rect2(-Look.HALF, -Look.HALF, Look.HALF * 2, Look.HALF * 2).encloses(_area(place)), "%s %d hangs over the edge" % [c.now.types[0], c.id])
+			# As upright as the row that it lies in allows
+			_check(up.dot(Vector3.RIGHT if "battle" in c.now.types else Vector3.FORWARD) > cos(PI / 4) - 0.001, "%s %d is turned wrongly" % [c.now.types[0], c.id])
+			_check(_is_on(layout.shape, _corners(place)), "%s %d hangs over the edge" % [c.now.types[0], c.id])
 		for a in players:
 			for b in a:
-				_check(not _area(places[a * 10].place).grow(-0.004).intersects(_area(places[b * 10].place)), "two battles lie on each other")
+				_check(not _meet(_corners(places[a * 10].place), _corners(places[b * 10].place)), "two battles lie on each other")
 
 
 ## With more than two players, attackers stand in the middle in front of whoever they attack, and hide nobody.
 func _test_attackers() -> void:
-	for players in [3, 4]:
+	for players in range(3, TableShape.MOST + 1):
 		for facing: bool in [false, true]:
 			var layout := TableLayout.new(players, 0)
 			layout.facing = facing
@@ -355,39 +427,47 @@ func _test_attackers() -> void:
 					for id: int in whom:
 						var place: Vector3 = places[id].place.origin
 						var there: Vector3 = layout.seat_space(whom[id]).affine_inverse() * place
-						_check(there.z > 0.05 and there.z < 0.33 and absf(there.x) < 0.33, "attacker %d of %s does not stand before seat %d but at %s" % [id, fight, whom[id], there])
+						_check(layout.shape.alone[whom[id]].has_point(Vector2(there.x, there.z)), "attacker %d of %s does not stand before seat %d but at %s" % [id, fight, whom[id], there])
 						for other: int in places:
 							if other < 1000:
-								_check(not _area(places[id].place).grow(-0.004).intersects(_area(places[other].place)), "an attacker hides somebody: %s with %d players" % [fight, players])
+								_check(not _meet(_corners(places[id].place), _corners(places[other].place)), "an attacker hides somebody: %s with %d players" % [fight, players])
 							elif other != id:
 								_check(place.distance_to(places[other].place.origin) > 0.05, "attackers hide each other: %s with %d players" % [fight, players])
-	var four := TableLayout.new(4, 0)
-	for seat in 4:
-		for at: Vector3 in [Vector3(0, 0, 0.2), Vector3(0.7, 0, 0.5), Vector3(-0.3, 0, 0.6)]:
-			_check(four.seat_on(four.seat_space(seat) * at) == seat, "%s does not belong to seat %d" % [at, seat])
-	_check(four.seat_on(Vector3.ZERO) == -1 and four.seat_on(Vector3(0, 0, 1.4)) == -1, "the middle belongs to somebody")
+	for players in range(3, TableShape.MOST + 1):
+		var layout := TableLayout.new(players, 1)
+		for seat in players:
+			var place := layout.place_of(seat)
+			for part: Rect2 in [layout.shape.fields[place], layout.shape.middles[place]]:
+				for at: Vector2 in [part.get_center(), part.position + part.size * 0.2, part.position + part.size * 0.8]:
+					_check(layout.seat_on(layout.seat_space(seat) * Vector3(at.x, 0, at.y)) == seat, "%s does not belong to seat %d of %d" % [at, seat, players])
+			for pile: Vector2 in layout.shape.piles[place].values():
+				_check(layout.seat_on(layout.seat_space(seat) * Vector3(pile.x, 0, pile.y)) == seat, "a pile does not belong to seat %d of %d" % [seat, players])
+		_check(layout.seat_on(Vector3.ZERO) == -1 and layout.seat_on(Vector3(0, 0, 1.4)) == -1, "the middle belongs to somebody, with %d" % players)
 	_check(TableLayout.new(2, 0).seat_on(Vector3(0.3, 0, -0.5)) == 1 and TableLayout.new(2, 0).seat_on(Vector3(0, 0, 0)) == -1, "the wrong part of the table for two")
 
 
 ## A tapped card lies on its side, and before nobody it stands on its head.
 func _test_tapped() -> void:
 	for facing: bool in [true, false]:
-		var layout := TableLayout.new(4, 0)
-		layout.facing = facing
-		var view := {"battlefield": [], "combat": []}
-		for seat in 4:
-			view.battlefield.append(_permanent(seat * 2, seat, "land"))
-			view.battlefield.append(_permanent(seat * 2 + 1, seat, "land", true))
-		var places := layout.battlefield(view)
-		for seat in 4:
-			var up: Vector3 = -places[seat * 2].place.basis.z.normalized()
-			var tapped: Vector3 = -places[seat * 2 + 1].place.basis.z.normalized()
-			var away := -layout.seat_space(seat).basis.z
-			_check(absf(up.dot(tapped)) < 0.01, "a tapped card of seat %d does not lie on its side" % seat)
-			_check(up.is_equal_approx(Vector3.FORWARD if facing else away), "a card of seat %d is turned wrongly" % seat)
-			if facing:
-				_check(tapped.dot(away) > -0.01, "a tapped card stands on its head before seat %d" % seat)
-			_check(not _area(places[seat * 2].place).grow(-0.004).intersects(_area(places[seat * 2 + 1].place)), "cards of seat %d lie on each other" % seat)
+		for players in range(2, TableShape.MOST + 1):
+			var layout := TableLayout.new(players, 0)
+			layout.facing = facing
+			var view := {"battlefield": [], "combat": []}
+			for seat in players:
+				view.battlefield.append(_permanent(seat * 2, seat, "land"))
+				view.battlefield.append(_permanent(seat * 2 + 1, seat, "land", true))
+			var places := layout.battlefield(view)
+			for seat in players:
+				var up: Vector3 = -places[seat * 2].place.basis.z.normalized()
+				var tapped: Vector3 = -places[seat * 2 + 1].place.basis.z.normalized()
+				var away := -layout.seat_space(seat).basis.z
+				var who := "seat %d of %d" % [seat, players]
+				_check(absf(up.dot(tapped)) < 0.01, "a tapped card of %s does not lie on its side" % who)
+				_check(up.dot(Vector3.FORWARD) > cos(PI / 4) - 0.001 if facing else up.is_equal_approx(away), "a card of %s is turned wrongly" % who)
+				_check(absf(up.dot(away)) < 0.001 or absf(up.dot(away)) > 0.999, "a card of %s lies crooked in its row" % who)
+				if facing and players != 5:
+					_check(tapped.dot(away) > -0.01, "a tapped card stands on its head before %s" % who)
+				_check(not _meet(_corners(places[seat * 2].place), _corners(places[seat * 2 + 1].place)), "cards of %s lie on each other" % who)
 
 
 ## Names that would cover each other go to the nearest free place.
@@ -941,7 +1021,7 @@ func _test_stack() -> void:
 	root.add_child(camera)
 	camera.fov = 42
 	camera.look_at_from_position(Vector3(0, 2.4, 2), Vector3(0, Look.TABLE_HEIGHT, 0))
-	for which: Array in [[2, false], [3, false], [4, false], [4, true]]:
+	for which: Array in [[2, false], [3, false], [4, false], [5, false], [6, false], [2, true], [4, true], [6, true]]:
 		for count: int in [1, 2, 5, 8, 14]:
 			var players: int = which[0]
 			var layout := TableLayout.new(players, 0)
@@ -1302,7 +1382,7 @@ func _test_seats() -> void:
 		await process_frame
 	var cast: int = main.look.characters().size()
 	for who in cast:
-		for opponents in range(1, mini(4, cast)):
+		for opponents in range(1, TableShape.MOST):
 			main.start.wish.merge({"who": who, "opponents": opponents}, true)
 			main._show_choice()
 			var here: Array = main._cast.values().filter(func(one: TableCharacter) -> bool: return one.visible)
@@ -1310,7 +1390,12 @@ func _test_seats() -> void:
 			for one: TableCharacter in here:
 				_check(one.position.length() > Look.HALF, "everybody sits at the table before the game")
 				for other: TableCharacter in here:
-					_check(one == other or one.position.distance_to(other.position) > 0.8, "nobody sits in somebody else")
+					_check(one == other or one.position.distance_to(other.position) > 0.59, "nobody sits in somebody else")
+			var colors := {}
+			for at: int in main.start.sitting_now():
+				colors[main.look.about(at).color] = true
+			_check(colors.size() == opponents + 1, "two players have the same color, %d opponents" % opponents)
+			_check(main._board.shape.players == opponents + 1 and main.rig.shape == main._board.shape, "the table on the start screen is for %d" % (opponents + 1))
 	main.start.wish.opponents = 1
 	main._settings.delay = 0.0
 	main.start._begin()

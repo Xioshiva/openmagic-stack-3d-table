@@ -130,10 +130,8 @@ var _drawn := []
 ## Draws them for this layout. `piles` are the names of the piles that this game has.
 func show_for(layout: TableLayout, colors: Array[Color], piles: Array[String], active: int) -> void:
 	var now := [layout.players, layout.facing, colors, piles]
-	var by_turn := {}
-	for seat in layout.players:
-		by_turn[layout.turn_of(seat)] = colors[seat]
-	get_tree().call_group("board", "show_players", by_turn, layout.turn_of(active))
+	var around := range(layout.players).map(func(place: int) -> Color: return colors[(layout.me + place) % layout.players])
+	get_tree().call_group("board", "show_players", around, layout.place_of(active) if active >= 0 else -1)
 	if now != _drawn:
 		_drawn = now
 		_lay(layout, colors, piles)
@@ -150,7 +148,7 @@ func _lay(layout: TableLayout, colors: Array[Color], piles: Array[String]) -> vo
 		old.queue_free()
 	_fields.clear()
 	for seat in layout.players:
-		var area := layout.area()
+		var area := layout.area(seat)
 		var middle := layout.seat_space(seat) * Transform3D(Basis.IDENTITY, Vector3(area.get_center().x, Look.TABLE_HEIGHT, area.get_center().y))
 		var field := _sheet(middle, area.size, colors[seat], 0.0)
 		field.set_meta("lit", 0.0)

@@ -20,7 +20,7 @@ const KEYS: Array = [
 	[["table_back"], "Close, or open the options"],
 	[["Arrows", "table_use"], "Choose a card or a button, and use it"],
 	[["view_home", "view_above"], "Your seat, and the view from above"],
-	[["view_seat_1", "view_seat_2", "view_seat_3"], "The seats of the others"],
+	[["view_seat_1", "view_seat_2", "view_seat_3", "view_seat_4", "view_seat_5"], "The seats of the others"],
 	[["W", "A", "S", "D"], "Move the view"],
 	[["X", "C", "Right button"], "Turn the view"],
 	[["show_phases"], "Show phases"],

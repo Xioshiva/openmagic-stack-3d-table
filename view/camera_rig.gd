@@ -4,13 +4,15 @@ extends Node3D
 ## the middle one to move, the wheel to go closer. W A S D also move, X and C turn.
 
 const FOV := 42.0
-## The table fits into a window of this shape. A narrower one shows more above and below it instead.
+## The usual shape of a window.
 const WIDE := 16.0 / 9
 ## How far the view moves aside so that the question in the corner does not lie on our own cards.
 const ASIDE := 0.16
 
 ## The mouse is free for the camera only while this is on.
 var active := true
+## What it looks at. Large tables need more distance.
+var shape := TableShape.of(4)
 
 var _target := Vector3(0, Look.TABLE_HEIGHT, 0)
 var _turn := 0.0
@@ -49,7 +51,7 @@ func go_home(at_once := false) -> void:
 
 
 func home() -> Dictionary:
-	return {"target": Vector3(_aside(), Look.TABLE_HEIGHT + 0.1, 0.07), "turn": 0.0, "height": 0.65, "distance": 2.55, "fov": FOV}
+	return {"target": Vector3(_aside(), Look.TABLE_HEIGHT + 0.1, shape.ahead), "turn": 0.0, "height": 0.65, "distance": shape.distance, "fov": FOV}
 
 
 func _shape() -> float:
@@ -63,12 +65,12 @@ func _aside() -> float:
 
 ## Straight from above.
 func go_above() -> void:
-	go(Vector3(0, Look.TABLE_HEIGHT, 0.13), 0, 1.52, 2.35, false, 53)
+	go(Vector3(0, Look.TABLE_HEIGHT, shape.ahead + 0.06), 0, 1.52, 2.35, false, shape.above)
 
 
-## Closer to one side of the table; `turn` is where that seat is.
-func go_to_seat(turn: float) -> void:
-	go(Vector3(sin(turn), 0, cos(turn)) * 0.75 + Vector3(0, 0.78, 0), turn + PI, 0.24, 1.75)
+## Closer to whoever sits on this chair.
+func go_to_seat(chair: Transform3D) -> void:
+	go(chair.origin + chair.basis.z * 0.525 + Vector3(0, 0.78, 0), chair.basis.get_euler().y, 0.24, 1.75)
 
 
 ## Shakes the view for a moment, from 0 to 1.
@@ -89,7 +91,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_to.distance = maxf(_to.distance * 0.9, 0.5)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_to.distance = minf(_to.distance * 1.1, 4.2)
+			_to.distance = minf(_to.distance * 1.1, 4.6)
 
 
 func _move(by: Vector2) -> void:
@@ -128,7 +130,7 @@ static func _held(key: Key) -> float:
 
 
 func _place() -> void:
-	camera.fov = rad_to_deg(2 * atan(tan(deg_to_rad(_fov) / 2) * maxf(1, WIDE / _shape())))
+	camera.fov = rad_to_deg(2 * atan(tan(deg_to_rad(_fov) / 2) * maxf(1, shape.wide / _shape())))
 	var around := Basis(Vector3.UP, _turn) * Basis(Vector3.RIGHT, -_height)
 	var by := _shaken * _shaken
 	var turned := around * Basis.from_euler(Vector3(sin(_time * 41), sin(_time * 53), sin(_time * 37)) * Vector3(0.006, 0.005, 0.01) * by)

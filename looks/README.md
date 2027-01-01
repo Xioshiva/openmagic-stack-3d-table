@@ -32,7 +32,8 @@ called `.gdignore` into it, so that the Godot editor does not import the same fi
 ```
 
 Everything but `name` can be left out. `room` is one file or a list. Sizes are in metres. The middle of the table is at 0, 0, the top of the
-cloth is 0.5 high and 2 × 2 wide, and the player sits at +Z.
+cloth is 0.5 high, and the player sits at +Z. The table has another shape for every number of players, see
+`looks/table_shape.gd`.
 
 **Lights** shine everywhere, or with `spot` straight down in a cone of so many degrees, like a lamp over the table.
 A light with `flicker` is a fire: it also crackles and gives off embers, so put it where the flames are.
@@ -45,10 +46,14 @@ In `environment`, `white` says how bright something must be to look white: a low
 (`KHR_materials_sheen`, `KHR_materials_clearcoat`) as far as Godot can, and cuts out hair cleanly.
 
 The **table** is built by the program. `velvet` is the colour of its cloth, and `thread` that of what is sewn on it. A
-`cloth` is a picture of the whole cloth instead: then nothing is sewn on it. Everybody's place is velvet in the `color` of
+`cloth` is a picture of the whole cloth instead, square, of which each table cuts out its shape: then nothing is sewn on it. Everybody's place is velvet in the `color` of
 their character, and so are the runes and the stone at the edge before them. The island around the cloth is made by the
-scripts in `realms`. It reaches 1.09 from the middle in front of the players and up to 2.2 at the corners, and hangs down
-to a height of about 0.1, so leave that room free. Feet and chairs belong further out than 1.1.
+scripts in `realms`. It reaches up to 2.35 from the middle and hangs down to a height of about 0.1, so leave that room free.
+A character's own place begins 0.2 behind the edge of the island: feet and chairs belong there.
+
+If five or six play, some **characters** are there twice, the second time in other colours. `"again": ["#ec4f86", "#b066e6"]`
+says which. Take two that none of your characters has. Everything about them turns around the color wheel until their own
+`color` has become that one.
 
 **Sounds**: a file (`.ogg`, `.mp3` or `.wav`) can take the place of every sound in [the list](../sounds/README.md), such as
 `place`, `tap`, `shuffle`, `hit` or `turn`. `fire` plays over and over. `cast_w`, `cast_u`, `cast_b`, `cast_r` and `cast_g`
