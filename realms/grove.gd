@@ -74,7 +74,7 @@ func _build() -> void:
 		var high := 0.075 if i % 3 == 0 else 0.022
 		var at := func(t: float) -> Vector3: return _on_land(way.x * far * t, way.z * far * t) - foot
 		Look._shape(root, Shapes.horn([way * 0.028 + Vector3(0, 0.07, 0), at.call(0.35) + Vector3(0, high, 0), at.call(0.68) + Vector3(0, high * 0.5, 0), at.call(1.0) - Vector3(0, 0.014, 0)], 0.019, 9), bark)
-	_leaves = Look._shader(LEAVES)
+	_leaves = Calm.shader(LEAVES)
 	root.add_child(_canopy())
 	_grow_lanterns(root, bark)
 	_raise_stones()
@@ -108,7 +108,7 @@ func _canopy() -> MultiMeshInstance3D:
 
 ## Fruits that shine, on threads below the branches.
 func _grow_lanterns(root: Node3D, thread: Material) -> void:
-	var paint := Look._shader(LANTERN)
+	var paint := Calm.shader(LANTERN)
 	var fruit := Shapes.turned([Vector2(0, -0.026), Vector2(0.009, -0.022), Vector2(0.0158, -0.009), Vector2(0.0147, 0.0045), Vector2(0.0075, 0.0143), Vector2(0.0027, 0.0188), Vector2(0, 0.0195)], 14)
 	var line := Shapes.turned([Vector2(0.0006, 0), Vector2(0.0006, 1)], 5)
 	for i in NOTES.size():
@@ -157,6 +157,7 @@ func _fireflies() -> GPUParticles3D:
 	var out := Effects._particles(how, Effects._paint(Color("d4ff6a"), 1.5, true), 46, 4.0, 0.013)
 	out.position.y = 0.24
 	out.preprocess = 4
+	out.add_to_group(Calm.AIR)
 	return out
 
 
@@ -183,10 +184,10 @@ func _ring(i: int, loud: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	_time += delta * Calm.pace
 	awake = move_toward(awake, 0, delta * 0.35)
 	_lit = move_toward(_lit, 0, delta * 0.8)
-	_light.light_energy = 0.38 + 0.05 * sin(_time * 1.2) + 0.8 * _lit * _lit
+	_light.light_energy = (0.38 + 0.05 * sin(_time * 1.2) + 0.8 * _lit * _lit) * Calm.light
 	_leaves.set_shader_parameter("awake", awake)
 	for i in _lanterns.size():
 		_lanterns[i].rotation = Vector3(0.09 * sin(_time * 1.1 + i * 1.7), 0, 0.09 * sin(_time * 0.9 + i * 2.3))

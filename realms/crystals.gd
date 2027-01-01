@@ -88,7 +88,7 @@ var _next := 0
 func _build() -> void:
 	var paints: Array[ShaderMaterial] = []
 	for two: Array in PAINTS:
-		paints.append(Look._shader(CODE, {"color": Color(two[0]), "deep": Color(two[1]), "noise": smoke()}))
+		paints.append(Calm.shader(CODE, {"color": Color(two[0]), "deep": Color(two[1]), "noise": smoke()}))
 	for i in COUNT:
 		# Big ones in the middle, small ones around them, as seeds lie in a sunflower
 		var far := 0.049 * sqrt(i)
@@ -110,7 +110,7 @@ func _build() -> void:
 			Quality.only(one, "scenery")
 	_mushrooms()
 	_light = _lamp(Color("a78bff"), Vector3(0, 0.22, 0), 0.85, 0.7)
-	_beam = Look._shader(BEAM, {"noise": smoke()})
+	_beam = Calm.shader(BEAM, {"noise": smoke()})
 	var sheet := QuadMesh.new()
 	sheet.size = Vector2(0.62, 0.85)
 	sheet.center_offset.y = 0.425
@@ -131,7 +131,7 @@ func _mushrooms() -> void:
 		var lean := Vector3(sin(high * 90), 0, cos(high * 70)) * high * 0.12
 		_part(Shapes.horn([at, at + Vector3(0, high * 0.5, 0) - lean * 0.5, at + Vector3(0, high * 1.12, 0) + lean], high * 0.13, 10), stem)
 		var wide := high * 0.52
-		var cap := _part(Shapes.turned([Vector2(0.0, 0.02), Vector2(0.55, -0.02), Vector2(0.97, -0.16), Vector2(1.0, -0.10), Vector2(0.93, 0.10), Vector2(0.72, 0.36), Vector2(0.40, 0.54), Vector2(0, 0.6)].map(func(p: Vector2) -> Vector2: return p * wide), 28), Look._shader(CAP, {"color": Color(["35d6ff", "b36bff", "ff6fd0"][one[4]]), "wide": wide}), at + Vector3(0, high * 0.93, 0) + lean * 0.8)
+		var cap := _part(Shapes.turned([Vector2(0.0, 0.02), Vector2(0.55, -0.02), Vector2(0.97, -0.16), Vector2(1.0, -0.10), Vector2(0.93, 0.10), Vector2(0.72, 0.36), Vector2(0.40, 0.54), Vector2(0, 0.6)].map(func(p: Vector2) -> Vector2: return p * wide), 28), Calm.shader(CAP, {"color": Color(["35d6ff", "b36bff", "ff6fd0"][one[4]]), "wide": wide}), at + Vector3(0, high * 0.93, 0) + lean * 0.8)
 		cap.rotation = Vector3(lean.z, 0, -lean.x) * 2
 
 
@@ -175,10 +175,10 @@ func _stir(power: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	_time += delta * Calm.pace
 	awake = move_toward(awake, 0, delta * 0.35)
 	_lit = move_toward(_lit, 0, delta * 0.9)
-	_light.light_energy = 0.7 + 0.12 * sin(_time * 1.1) + _lit * _lit * 1.1
+	_light.light_energy = (0.7 + 0.12 * sin(_time * 1.1) + _lit * _lit * 1.1) * Calm.light
 	_beam.set_shader_parameter("strong", 1.0 + 2.2 * awake + _lit * 0.4)
 	if _playing > 0:
 		var before := ceilf(_playing / 0.075)

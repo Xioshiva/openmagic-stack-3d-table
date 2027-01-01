@@ -167,6 +167,7 @@ func _graphics() -> void:
 			_own(steps))
 	add_child(_box("full", "Full screen (F11)"))
 	add_child(_box("effects", "Blows, sparks and a shaking view"))
+	add_child(_box("calm", "Calm surroundings while I decide or fight", "Everything around the table then moves slower and shines less, so that the cards stand out"))
 	changed.connect(_show_graphics)
 	_show_graphics()
 

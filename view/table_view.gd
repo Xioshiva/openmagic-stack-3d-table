@@ -159,9 +159,11 @@ func pointed_at() -> int:
 
 ## After the player changed something in the options.
 func use_settings() -> void:
+	var had_letters := Zzz.are_shown
 	_choose_effects()
-	if _layout.facing != game.settings.get("face_me", false):
-		_layout.facing = not _layout.facing
+	var facing: bool = game.settings.get("face_me", false)
+	if _layout.facing != facing or had_letters != Zzz.are_shown:
+		_layout.facing = facing
 		refresh([])
 
 
@@ -608,7 +610,17 @@ func _may_answer() -> bool:
 	return stack and stack[-1].controller != game.whose() and game.my_turn_to_choose()
 
 
+## Whether the player has to look at the cards now.
+func _must_look() -> bool:
+	return game.settings.get("calm", true) and not game.is_over() and not _undealt and (_layout.in_fight or game.my_turn_to_choose())
+
+
+func _exit_tree() -> void:
+	Calm.want(false)
+
+
 func _process(delta: float) -> void:
+	Calm.want(_must_look())
 	var camera := rig.camera
 	var hovered := _input.hovered if is_instance_valid(_input.hovered) else null
 	var away := _input.at.y < get_viewport().get_visible_rect().size.y * 0.72 and not (hovered and hovered.has_meta("hand"))
@@ -626,6 +638,7 @@ func _process(delta: float) -> void:
 			var at: Array = card.get_meta("stack")
 			card.goal = _layout.stack(camera, at[0], at[1], TableLayout.is_wide(card.data))
 		card.raised = 0.012 if card == hovered and card.lies() and not card.has_meta("pile") else 0.0
+		card.pointed_at = card == hovered
 	var state: Dictionary = game.state.view
 	var thinks: int = state.waiting_for if state.waiting_for != null else state.active
 	for seat in _hands.size():
@@ -647,8 +660,8 @@ func _process(delta: float) -> void:
 	hud.fade_showcase(_may_answer(), delta)
 
 
-## Whoever looks from another side of the table can read the words on the cards too. They only turn when somebody else
-## sits across, so that they lie still while the view moves a little.
+## Whoever looks from another side of the table, or from far away, can read the words on the cards too. They only turn when
+## somebody else sits across, so that they lie still while the view moves a little.
 func _face_words(camera: Camera3D, delta: float) -> void:
 	var looks := atan2(-camera.global_basis.x.z, camera.global_basis.x.x)
 	var goal := 0.0
@@ -656,8 +669,15 @@ func _face_words(camera: Camera3D, delta: float) -> void:
 		var turn := one.global_rotation.y
 		if absf(angle_difference(looks, turn)) < absf(angle_difference(looks, goal)) - 0.01:
 			goal = turn
-	if is_zero_approx(angle_difference(Card3D.facing, goal)):
+	var eye := camera.global_position
+	var pixels := get_viewport().get_visible_rect().size.y * get_viewport().get_screen_transform().get_scale().y / (2 * tan(deg_to_rad(camera.fov) / 2))
+	# Not for every small step of the camera.
+	var moved := eye.distance_to(Card3D.eye) > 0.05 or not is_equal_approx(pixels, Card3D.pixels)
+	if is_zero_approx(angle_difference(Card3D.facing, goal)) and not moved:
 		return
+	if moved:
+		Card3D.eye = eye
+		Card3D.pixels = pixels
 	Card3D.facing = goal if absf(angle_difference(Card3D.facing, goal)) < 0.01 else lerp_angle(Card3D.facing, goal, 1 - exp(-9 * delta))
 	for card: Card3D in cards.values():
 		card.turn_words()

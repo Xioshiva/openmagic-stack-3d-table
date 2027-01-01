@@ -316,6 +316,9 @@ func show_summary(game: TableGame) -> void:
 	_summary.again_wanted.connect(again_wanted.emit)
 	_summary.journal_wanted.connect(open_journal)
 	_root.add_child(_summary)
+	# It has the same buttons.
+	_prompt.hide()
+	_summary.tree_exited.connect(func() -> void: _prompt.visible = not is_instance_valid(_summary) or _summary.is_queued_for_deletion())
 	_summary.show_game(game, colors, portraits)
 	if reads:
 		_root.move_child(_menu, -1)

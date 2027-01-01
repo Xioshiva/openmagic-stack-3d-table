@@ -28,7 +28,7 @@ func _init() -> void:
 	var balloon := Node3D.new()
 	balloon.position.y = 0.085
 	add_child(balloon)
-	_add(Shapes.loft([[-0.155, 0, 0.002, 0.002], [-0.14, 0, 0.020, 0.020], [-0.10, 0, 0.044, 0.044], [-0.04, 0, 0.060, 0.060], [0.03, 0, 0.062, 0.062], [0.09, 0, 0.050, 0.050], [0.13, 0, 0.028, 0.028], [0.15, 0, 0.002, 0.002]], 36), Look._shader(CLOTH), balloon)
+	_add(Shapes.loft([[-0.155, 0, 0.002, 0.002], [-0.14, 0, 0.020, 0.020], [-0.10, 0, 0.044, 0.044], [-0.04, 0, 0.060, 0.060], [0.03, 0, 0.062, 0.062], [0.09, 0, 0.050, 0.050], [0.13, 0, 0.028, 0.028], [0.15, 0, 0.002, 0.002]], 36), Calm.shader(CLOTH), balloon)
 	for i in 3:
 		var fin := _box(Vector3(0.0025, 0.046, 0.045), Realm._matte(Color("a51c22")), balloon)
 		var turned := Basis(Vector3.BACK, i * PI / 2 - PI / 2)
@@ -59,6 +59,7 @@ func _init() -> void:
 	light.light_energy = 0.35
 	light.position = Vector3(0, 0.04, 0.02)
 	Quality.only(light, "light")
+	Calm.lamp(light)
 	add_child(light)
 
 
@@ -75,4 +76,4 @@ func _box(size: Vector3, paint: Material, to: Node3D) -> MeshInstance3D:
 
 
 func _process(delta: float) -> void:
-	_screw.rotate_z(delta * 9)
+	_screw.rotate_z(delta * 9 * Calm.pace)

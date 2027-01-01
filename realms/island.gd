@@ -311,7 +311,7 @@ void fragment() {
 
 
 static func paint() -> ShaderMaterial:
-	return Look._shader(CODE, {"noise": Realm.smoke(), "cracks": cracks()})
+	return Calm.shader(CODE, {"noise": Realm.smoke(), "cracks": cracks()})
 
 
 static var _cracks: NoiseTexture2D

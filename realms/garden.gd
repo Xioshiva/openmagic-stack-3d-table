@@ -98,13 +98,13 @@ func _init(land: Island) -> void:
 		else:
 			caps.append(Transform3D((turned * Basis(Vector3.RIGHT, chance.randf_range(-0.2, 0.2))).scaled(Vector3.ONE * chance.randf_range(0.6, 1.5) * small), place - Vector3(0, 0.001, 0)))
 			lights.append(Color({Island.FIRE: "ff6a2a", Island.WATER: "ffb04a", Island.CRYSTAL: "4fe3ff", Island.SKY: "a8b8ff", Island.GROVE: "5fd8a0"}[world]))
-	_grow(_tuft(), Look._shader(BLADES), blades, greens)
-	_grow(Shapes.star(5, 0.0026, 0.0088, 0.0018), Look._shader(SHINING), flowers, petals)
-	_grow(Shapes.turned([Vector2(0.0002, 0.0135), Vector2(0.0075, 0.0125), Vector2(0.0085, 0.0145), Vector2(0.0062, 0.0195), Vector2(0.003, 0.0215), Vector2(0, 0.022)], 12), Look._shader(SHINING, {"opens": 0.35, "glow": 0.7}), caps, lights)
+	_grow(_tuft(), Calm.shader(BLADES), blades, greens)
+	_grow(Shapes.star(5, 0.0026, 0.0088, 0.0018), Calm.shader(SHINING), flowers, petals)
+	_grow(Shapes.turned([Vector2(0.0002, 0.0135), Vector2(0.0075, 0.0125), Vector2(0.0085, 0.0145), Vector2(0.0062, 0.0195), Vector2(0.003, 0.0215), Vector2(0, 0.022)], 12), Calm.shader(SHINING, {"opens": 0.35, "glow": 0.7}), caps, lights)
 	var pale: Array[Color] = []
 	for color in lights:
 		pale.append(Color("d8cdb8").lerp(color, 0.25))
-	_grow(Shapes.turned([Vector2(0.0032, 0), Vector2(0.0021, 0.006), Vector2(0.0019, 0.014)], 8), Look._shader(SHINING, {"opens": 0.35, "glow": 0.06}), caps, pale)
+	_grow(Shapes.turned([Vector2(0.0032, 0), Vector2(0.0021, 0.006), Vector2(0.0019, 0.014)], 8), Calm.shader(SHINING, {"opens": 0.35, "glow": 0.06}), caps, pale)
 
 
 func _grow(mesh: Mesh, paint: ShaderMaterial, places: Array[Transform3D], colors: Array[Color]) -> void:

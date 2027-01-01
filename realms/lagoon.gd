@@ -78,9 +78,9 @@ var _boat := Node3D.new()
 func _build() -> void:
 	for i in 8:
 		_drops.append(Vector3(0, 0, 99))
-	_water = Look._shader(WATER, {"noise": _ripples(), "wide": WIDE})
+	_water = Calm.shader(WATER, {"noise": _ripples(), "wide": WIDE})
 	_glow(Shapes.turned([Vector2(WIDE, 0.0075), Vector2(0, 0.0075)], 64), _water)
-	var falls := Look._shader(FALLS, {"noise": smoke()})
+	var falls := Calm.shader(FALLS, {"noise": smoke()})
 	for one: Array in [[0.0, 0.13], [0.95, 0.075], [-0.95, 0.075]]:
 		_glow(_stream(one[0], WIDE - 0.05, one[1], 0.62, 0.0085), falls)
 		var mist := _mist()
@@ -90,7 +90,7 @@ func _build() -> void:
 	var bow := QuadMesh.new()
 	bow.size = Vector2(0.62, 0.31)
 	bow.center_offset.y = 0.155
-	Quality.only(_glow(bow, Look._shader(RAINBOW), Vector3(0, -0.03, 0.27)), "scenery")
+	Quality.only(_glow(bow, Calm.shader(RAINBOW), Vector3(0, -0.03, 0.27)), "scenery")
 	for i in 26:
 		var angle := i * TAU / 26 + 0.1 * sin(i * 3.0)
 		# Open where the water leaves
@@ -142,6 +142,7 @@ func _mist() -> GPUParticles3D:
 	how.emission_box_extents = Vector3(0.09, 0.02, 0.09)
 	var out := Effects._particles(how, Effects._paint(Color(0.75, 0.92, 1.0, 0.11), 1.0, false), 16, 3.0, 0.26)
 	out.preprocess = 3
+	out.add_to_group(Calm.AIR)
 	return out
 
 
@@ -226,6 +227,7 @@ func _tree() -> void:
 	var falling := Effects._particles(how, Effects._paint(Color(1.0, 0.62, 0.8, 0.95), 0.9, false), 22, 5.0, 0.0095)
 	falling.position.y = 0.17
 	falling.preprocess = 5
+	falling.add_to_group(Calm.AIR)
 	Quality.only(falling, "scenery")
 	root.add_child(falling)
 
@@ -312,8 +314,9 @@ func _splash(at: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
 	awake = move_toward(awake, 0, delta * 0.35)
+	delta *= Calm.pace
+	_time += delta
 	for i in _drops.size():
 		_drops[i].z += delta
 	_water.set_shader_parameter("drops", _drops)

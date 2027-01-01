@@ -49,7 +49,7 @@ var _time := randf() * 9
 
 
 func _init(with_calf := true) -> void:
-	var paint := Look._shader(BODY, {"noise": Realm.smoke()})
+	var paint := Calm.shader(BODY, {"noise": Realm.smoke()})
 	# From the tail to the chin: [z, y, half its width, half its height]
 	_add(Shapes.loft([[-0.42, 0.006, 0.006, 0.006], [-0.38, 0.005, 0.014, 0.017], [-0.28, 0.003, 0.028, 0.034], [-0.15, 0.002, 0.058, 0.062], [0.0, 0.0, 0.084, 0.084], [0.13, -0.002, 0.090, 0.088], [0.25, -0.006, 0.078, 0.076], [0.33, -0.012, 0.055, 0.053], [0.375, -0.016, 0.026, 0.026], [0.385, -0.017, 0.004, 0.004]], 32), paint, self)
 	# The flukes, a small fin on the back and two long ones at the sides
@@ -113,7 +113,7 @@ static func _blade(points: Array, wide: float, thick: float, upright := false) -
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	_time += delta * Calm.pace
 	for i in _fins.size():
 		_fins[i].rotation.z = (1 - 2 * i) * (0.18 + 0.3 * sin(_time * 1.1))
 	if _calf.get_parent():

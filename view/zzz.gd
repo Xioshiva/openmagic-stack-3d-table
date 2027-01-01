@@ -37,6 +37,8 @@ const LETTERS := 3
 ## Half of the largest letter, on a card of size 1.
 const HALF := 0.017
 
+## Whether they can be seen. Without them, words on the card say the same.
+static var are_shown := true
 static var _sheets: ArrayMesh
 static var _paint: ShaderMaterial
 
@@ -53,8 +55,8 @@ func _init() -> void:
 	set_instance_shader_parameter("own", randf())
 
 
-## For all of them at once: whether they can be seen.
 static func show_all(on: bool) -> void:
+	are_shown = on
 	_material().set_shader_parameter("shown", 1.0 if on else 0.0)
 
 
