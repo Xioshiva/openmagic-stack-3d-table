@@ -125,6 +125,9 @@ inside, which `tools/licences.py` collects.
 - The dice are for your hands only: grab one and throw it. The worlds and the dragon are for that too: click them.
 - Everybody's life is a fire in a bowl, in their colour. It burns lower the less life they have, flares up when that
   changes, and is out when they are.
+- While you have to decide, and during a fight, everything around the table moves slower and shines less, so that the cards
+  stand out. **Options** can switch that off.
+- Letters rise from a creature that came this turn and cannot attack yet. Point at it to read why.
 - The place, the fire and the runes at the edge of whoever's turn it is light up. The signs on the cloth show where the library, graveyard, exile and command zone go.
 - Without a mouse: the left and right arrows go from card to card and on to the buttons, Enter uses one, and
   Escape opens the options or closes what is open. In menus all arrows work. F11 is for the full screen. A gamepad
@@ -134,7 +137,7 @@ inside, which `tools/licences.py` collects.
   and library. Otherwise nothing is written about them, except for what the table does not show: poison, counters,
   damage from commanders, and their life while something hides its fire. Whoever chooses with the keyboard
   sees names and numbers for everybody.
-- Cards face their owner, as on a real table, and numbers on them face you. **Options** can turn all cards to you.
+- Cards face their owner, as on a real table, and numbers on them face you, larger the farther away they are. **Options** can turn all cards to you.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
   drag over the table.
 - **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
@@ -193,6 +196,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `realms/island.gd` | The shape of the land and what it is made of | Change `reach` and `height`, or the shader |
 | `realms/realm.gd` | A world between two players: `volcano.gd`, `lagoon.gd`, `crystals.gd`, `heavens.gd` and `grove.gd` | Extend `Realm` and name it in `board.gd` |
 | `realms/around.gd` | What flies around the island: a ring of cards and stardust, `whale.gd`, `airship.gd`, the small islands of `islet.gd`, northern lights, constellations and the circle on the floor | Change `way`, `CARDS` and `FIGURES`, or leave it out in `board.gd` |
+| `realms/calm.gd` | Makes all of this slower and darker while the player has to look at the cards | Change `PACE` and `LIGHT`. Make the shaders of your own world with `Calm.shader` |
 | `realms/dragon.gd`, `realms/garden.gd` | The dragon, and what grows on the island | Change its way and colours, or leave them out in `board.gd` |
 | `looks/cloth.gd` | Velvet with a woven pattern and a border of gold thread | Change the shapes in its shader |
 | `packs/` | Cards and ready decks | Extend `CardPack3D` and add it to `all` |
