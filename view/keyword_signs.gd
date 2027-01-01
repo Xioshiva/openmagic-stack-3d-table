@@ -323,7 +323,7 @@ vec4 around(float time) {
 	if ((powers & WARD) != 0) {
 		// A line, and letters that wander around the card very slowly
 		float turn = atan(at.y / 0.07, at.x / 0.05) / 6.2831853;
-		float along = (turn + time * (0.0022 + 0.012 * stir)) * 26.0;
+		float along = (turn + time * 0.003) * 26.0;
 		vec2 p = vec2(fract(along), (0.0195 - far) / 0.0085);
 		float ink = smoothstep(0.17, 0.07, letter(p, floor(mod(along, 26.0)) + floor(own * 50.0))) * step(0.0, p.y) * step(p.y, 1.0);
 		float ring = exp(-pow((far - 0.0085) / 0.0008, 2.0));
