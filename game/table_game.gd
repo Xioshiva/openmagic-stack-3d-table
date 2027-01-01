@@ -47,6 +47,11 @@ var fight: FightPlan:
 	get:
 		_fight.follow(state.decision if my_turn_to_choose() else null, state.get("revision", -1))
 		return _fight
+## In what order the player wants to put cards back, while they are asked for that.
+var order: OrderPlan:
+	get:
+		_order.follow(state.decision if my_turn_to_choose() else null, state.get("view", {}), state.get("revision", -1))
+		return _order
 ## Whoever shows the game can ask for a longer pause after an event, so that there is time to
 ## read it. Counts in pauses of the usual length.
 var hold := 0.0
@@ -58,6 +63,7 @@ var tally: Array[Dictionary] = []
 var table_turn := 0
 
 var _fight := FightPlan.new()
+var _order := OrderPlan.new()
 ## Who began a turn since the whole table began one, in this order.
 var _had_turn: Array[int] = []
 ## The same two of the games around this one, while a game within the game is played.
@@ -388,6 +394,46 @@ func _blocked_alone() -> int:
 ## Whether this player still has to say who attacks or blocks.
 func _still_asks(kind: String, me: int) -> bool:
 	return state.decision != null and kind_of(state.decision) == kind and whose() == me
+
+
+## Tells the engine where the cards go and in what order, as planned. It asks for one after the other: first for those
+## that do not stay on top, and then for the rest, from the lowest to the highest. If it asks something else in between,
+## the player goes on from there.
+func confirm_order() -> void:
+	var plan := order
+	if not plan.is_on():
+		return
+	var kind := plan.kind
+	var me := whose()
+	var top := plan.top.duplicate()
+	var away := plan.away.duplicate()
+	plan.remember()
+	var well := true
+	if plan.has_two_sides():
+		for id: int in away:
+			well = well and await _put_next(id, kind, me)
+		# After the last card there is nothing to end.
+		well = well and (top.is_empty() or await _put_next(-1, kind, me))
+	if well and top.size() > 1 and _still_asks("order_top", me) and OrderPlan.same(OrderPlan.cards_in(state.decision), top):
+		# The last one that is left goes by itself.
+		for i in range(top.size() - 1, 0, -1):
+			if not await _put_next(top[i], "order_top", me):
+				break
+	await run()
+
+
+## Chooses this card, or with -1 to be done. Returns whether that went well.
+func _put_next(id: int, kind: String, me: int) -> bool:
+	var ways: Array = state.decision.options.filter(func(o: Dictionary) -> bool: return object_of(o) == id) if _still_asks(kind, me) else []
+	return not ways.is_empty() and await _take(ways[0])
+
+
+## Chooses this and shows what comes of it, but does not go on from there. Returns whether that went well.
+func _take(option: Dictionary) -> bool:
+	running = true
+	ask({"type": "choose", "revision": state.revision, "option": option.index})
+	running = false
+	return not problem
 
 
 func take_back() -> void:
