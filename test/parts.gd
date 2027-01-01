@@ -490,6 +490,12 @@ func _test_names() -> void:
 	_check(Hud.top_below(names, 1327, 410, 740) == 198, "a large picture covers a name")
 	_check(Hud.top_below(names, 1327, 610, 740) == 64, "a large picture covers the question")
 	_check(Hud.top_below([], 1327, 410, 740) == 64, "a large picture leaves its place without a reason")
+	# The corner is longer when there is a chat.
+	var none: Array[Rect2] = []
+	var large := Vector2(257, 410)
+	_check(Hud.beside_corner(Rect2(1420, 6, 180, 52), none, 1584, large, 740) == Vector2(1327, 64), "a large picture leaves its place without a chat")
+	_check(Hud.beside_corner(Rect2(1420, 6, 180, 160), none, 1584, large, 740) == Vector2(1327, 168), "a large picture covers the chat")
+	_check(Hud.beside_corner(Rect2(1420, 6, 180, 400), none, 1584, large, 740) == Vector2(1163, 64), "a large picture covers a long chat")
 
 
 func _test_hand() -> void:

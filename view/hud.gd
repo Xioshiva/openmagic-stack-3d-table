@@ -358,7 +358,20 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 		plate.position = free_place(Rect2(at, plate.size), taken, free)
 		taken.append(Rect2(plate.position, plate.size).grow(4))
 	for one: Control in [_showcase, _preview_box] if _preview_right else [_showcase]:
-		one.position.y = top_below(taken.slice(2), one.position.x, one.size.y, _prompt.position.y - 8)
+		one.position = beside_corner(corner, taken.slice(2), screen.x - 16, one.size, _prompt.position.y - 8)
+
+
+## Where a large picture at the right goes, which ends at `right` if it can. What stands in the corner may be long in a
+## game with others. The picture goes below it, or to its left if there is no room for that.
+static func beside_corner(corner: Rect2, names: Array[Rect2], right: float, size: Vector2, end: float) -> Vector2:
+	var all: Array[Rect2] = names.duplicate()
+	all.append(corner)
+	var at := Vector2(right - size.x, 0)
+	at.y = top_below(all, at.x, size.y, end)
+	if corner.intersects(Rect2(at, size)):
+		at.x = corner.position.x - size.x
+		at.y = top_below(names, at.x, size.y, end)
+	return at
 
 
 ## Where a large picture at the right starts, so that it leaves the names above it free. `left` is where it
