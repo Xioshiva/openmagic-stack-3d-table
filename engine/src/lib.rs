@@ -98,6 +98,13 @@ impl RulesEngine {
         self.note(deck.map_err(|e| e.to_string())).unwrap_or_default()
     }
 
+    /// Reads a deck list from another program or website, with the cards in use:
+    /// `{"deck", "list", "name", "unknown", "notes"}`, see the engine's `docs/FORMATS.md`.
+    #[func]
+    fn import_deck(&self, text: GString) -> VarDictionary {
+        dictionary(&rules_formats::import(&text.to_string(), &self.db))
+    }
+
     /// Everything wrong with a deck: `[{"card", "message"}]`.
     #[func]
     fn check_deck(&mut self, format_id: GString, deck: VarDictionary) -> VarArray {

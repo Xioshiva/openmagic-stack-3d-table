@@ -66,6 +66,7 @@ func _run() -> void:
 	await _test_opening()
 	await _test_picking()
 	await _test_pictures()
+	await _test_deck_import()
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
 
@@ -75,6 +76,67 @@ func _check(good: bool, what: String) -> void:
 	if not good:
 		_failed = true
 		printerr("FAILED: ", what)
+
+
+# ---- Decks from elsewhere ----
+
+## Answers like a website, without asking one.
+class FromMemory extends DeckImport:
+	var asked := ""
+	var answer: PackedByteArray = []
+	func _get_file(address: String) -> PackedByteArray:
+		asked = address
+		await get_tree().process_frame
+		return answer
+
+
+func _test_deck_import() -> void:
+	for one: Array in [["https://www.mtgtop8.com/event?e=11068&d=263013&f=EDH", "MTGTop8", "https://mtgtop8.com/mtgo?d=263013"],
+		["mtgtop8.com/event?e=11068&f=EDH", "MTGTop8", ""], ["https://www.mtggoldfish.com/deck/12345", "MTGGoldfish", ""],
+		["https://example.com/deck?d=12", "", ""], ["https://notmtgtop8.com/event?d=12", "", ""]]:
+		var site := DeckSites.of(one[0])
+		_check(site.name == one[1] and site.file == one[2] and site.copy, "knows what to do with %s: %s" % [one[0], site])
+	for text: String in ["", "4 Shock", "4 Shock\n20 Mountain", "Mountain", "Mr. Foxglove"]:
+		_check(DeckSites.of(text).is_empty(), "%s is no link" % text)
+	_check(DeckSites.list_from("1 J\u00f6tun Grunt".to_utf8_buffer()) == "1 J\u00f6tun Grunt" and DeckSites.list_from(PackedByteArray([0x4a, 0xf6, 0x74])) == "J\u00f6t", "reads accents in both ways")
+
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var box := VBoxContainer.new()
+	root.add_child(box)
+	var list := TextEdit.new()
+	var field := FromMemory.new(list, engine)
+	box.add_child(field)
+	box.add_child(list)
+	field.answer = "1 [A] Lim-D\u00fbl's Vault\r\n98 [A] Island\r\nSideboard\r\n1 [KTK] Oona, Queen of the Fae\r\n".to_utf8_buffer()
+	# A link in the field for the list is as good.
+	list.text = "https://mtgtop8.com/event?e=1&d=7&f=EDH"
+	list.text_changed.emit()
+	for i in 4:
+		await process_frame
+	_check(field.asked == "https://mtgtop8.com/mtgo?d=7" and list.text == "Commander\n1 Oona, Queen of the Fae\n\nDeck\n1 Lim-D\u00fbl's Vault\n98 Island\n", "gets a deck by its link: %s" % list.text)
+	_check(field._told.text.begins_with("100 cards, led by Oona, Queen of the Fae."), "says what it got: %s" % field._told.text)
+	field.answer = []
+	field.read_link()
+	for i in 4:
+		await process_frame
+	_check("did not give this deck" in field._told.text and list.text.begins_with("Commander") and not field._load.disabled, "says that it got nothing, and keeps the list")
+	list.text = "4 Shock (M21) 159 *F*\n1 No Such Card"
+	list.text_changed.emit()
+	_check(field._told.text == "5 cards.\nNot known here: No Such Card.", "says what is in a list: %s" % field._told.text)
+	box.free()
+
+	# The start screen gives the engine and the server the names and headings that they know.
+	var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
+	start.engine = engine
+	start.look = Look.new()
+	start.looks = [start.look]
+	start.options = OPTIONS.duplicate()
+	start.wish.merge({"deck": StartScreen.OWN, "list": "4x Shock (M21) 159 *F*\n56 mountain [Land]"}, true)
+	root.add_child(start)
+	_check(start.own_deck() == "4 Shock\n56 Mountain\n", "hands on a clean list: %s" % start.own_deck())
+	_check(start._imports[0].visible and not start._imports[1].visible, "offers links only for a list of one's own")
+	start.free()
 
 
 # ---- What is heard ----
