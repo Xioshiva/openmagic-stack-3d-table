@@ -1,8 +1,10 @@
 class_name KeywordSigns
 extends MeshInstance3D
-## What a card on the battlefield shows of its keywords all the time: a small round sign for each at its left edge, wings
-## if it flies, and light, mist or cracks around it. Everything is one mesh that the graphics card moves and draws by
-## itself, without a picture and without a script that runs, like Zzz. So a full board of them costs the processor nothing.
+## What a card on the battlefield shows of its keywords all the time: small wings if it flies, a round sign at its left edge
+## for each other one, and a little light, mist or cracks around it. All of this is nearly still and dark, so that nobody
+## has to look at it, and only comes to life for a moment when it matters, with `stir` and `open_wings`.
+## Everything is one mesh that the graphics card moves and draws by itself, without a picture and without a script that runs,
+## like Zzz. So a full board of them costs the processor nothing.
 ##
 ## For a new keyword, add a bit to Keywords, and here a colour, a shape in `icon` and, if it has any, what it does in
 ## `around`, all at the place of its bit.
@@ -40,7 +42,12 @@ varying vec2 at;
 varying float fade;
 
 float chance(float n) { return fract(sin(n * 91.17) * 43758.5453); }
-float chance2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float chance2(vec2 p) {
+	// Without a sine, which is not the same at both sides of a border on every graphics card.
+	vec3 q = fract(p.xyx * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
 float cloud(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
@@ -62,7 +69,7 @@ void vertex() {
 	bool there = false;
 	if (part == AROUND) {
 		at = VERTEX.xz;
-		there = level > 1 && (powers & (FLYING | TRAMPLE | DEATHTOUCH | LIFELINK)) != 0;
+		there = level > 1 && ((powers & (TRAMPLE | DEATHTOUCH | LIFELINK)) != 0 || max(stir, spread) > 0.01);
 	} else if (part == SIGN) {
 		which = (signs >> (which * 5)) & 31;
 		there = which > 0 && level > 0;
@@ -72,17 +79,23 @@ void vertex() {
 		beside = (right * corner.x + down * corner.y) * 0.0092 * card * (1.0 + 0.45 * stir);
 	} else if (part == WING) {
 		there = (powers & FLYING) != 0 && level > 0;
-		// Folded and nearly still, or wide open and beating.
-		float beat = mix(0.09 * sin(time * 1.5 + own * 6.28), 0.7 * sin(time * 12.5 + own), spread);
+		// Folded and nearly still, or wide open and beating. They are at the left and the right for whoever looks, also
+		// if the card is tapped: this is our right, seen from the card.
+		vec3 right = vec3(cos(facing), 0.0, -sin(facing));
+		vec2 r = normalize(vec2(dot(MODEL_MATRIX[0].xyz, right), dot(MODEL_MATRIX[2].xyz, right)) + vec2(0.0001, 0.0));
+		vec2 reach = vec2(abs(r.x) * 0.05 + abs(r.y) * 0.07, abs(r.x) * 0.07 + abs(r.y) * 0.05) - 0.004;
+		float beat = mix(0.05 * sin(time * 1.2 + own * 6.28), 0.7 * sin(time * 12.5 + own), spread);
 		float along = UV.x;
 		float turn = mix(0.95, 0.42, spread) + beat * (0.35 + 0.65 * along) - 0.5 * along;
-		float span = mix(0.034, 0.135, spread) * along;
+		float span = mix(0.027, 0.112, spread) * along;
 		float side = which == 0 ? -1.0 : 1.0;
 		float back = mix(0.012, 0.05, spread) * along * along;
-		place = vec3(side * (0.046 + cos(turn) * span), 0.0025 + sin(turn) * span, -0.058 + back + UV.y * mix(0.05, 0.1, spread));
+		vec2 there_ = vec2(side * (reach.x + cos(turn) * span), back + UV.y * mix(0.04, 0.085, spread) - reach.y);
+		place = vec3(r.x * there_.x - r.y * there_.y, 0.0025 + sin(turn) * span, r.y * there_.x + r.x * there_.y);
 	} else {
+		// Only while it matters, so that the table is calm while somebody thinks.
 		bool poison = which < 4;
-		there = level > 1 && (powers & (poison ? DEATHTOUCH : LIFELINK)) != 0;
+		there = level > 1 && stir > 0.01 && (powers & (poison ? DEATHTOUCH : LIFELINK)) != 0;
 		// Each rises from another place at the edge every time.
 		float t = time * (poison ? 0.23 : 0.31) + chance(float(which) + own * 13.0);
 		float turn = chance(floor(t) + float(which) * 3.7 + own * 11.0) * 6.2831853;
@@ -91,8 +104,8 @@ void vertex() {
 		way /= max(abs(way.x) / 0.05, abs(way.y) / 0.07);
 		float sway = 0.005 * sin(t * 9.0 + turn * 5.0);
 		place = vec3(way.x + sway, 0.002 + (poison ? 0.034 : 0.056) * t, way.y);
-		beside = vec3(corner.x, -corner.y, 0.0) * card * (poison ? mix(0.006, 0.015, t) : 0.0062 * sin(min(t * 1.6, 1.0) * 1.57)) * (1.0 + 0.6 * stir);
-		fade = smoothstep(0.0, 0.18, t) * smoothstep(1.0, 0.55, t);
+		beside = vec3(corner.x, -corner.y, 0.0) * card * (poison ? mix(0.006, 0.015, t) : 0.0062 * sin(min(t * 1.6, 1.0) * 1.57)) * (0.8 + 0.8 * stir);
+		fade = smoothstep(0.0, 0.18, t) * smoothstep(1.0, 0.55, t) * min(stir * 1.5, 1.0);
 	}
 	VERTEX = (VIEW_MATRIX * (MODEL_MATRIX * vec4(place, 1.0) + vec4(part == SIGN ? beside : vec3(0.0), 0.0))).xyz;
 	if (part == MOTE) {
@@ -104,7 +117,6 @@ void vertex() {
 
 vec3 color_of(int number) {
 	switch (number) {
-		case 1: return vec3(0.52, 0.80, 1.0);
 		case 2: return vec3(1.0, 0.52, 0.14);
 		case 3: return vec3(0.42, 0.90, 0.16);
 		default: return vec3(1.0, 0.36, 0.42);
@@ -127,15 +139,6 @@ float heart(vec2 p) {
 float icon(int number, vec2 p) {
 	float d = 9.0;
 	switch (number) {
-		case 1: // A wing with four long feathers, and its tip at the left
-			float u = clamp((0.64 - p.x) / 1.28, 0.0, 1.0);
-			float down = (0.5 - p.y) / 1.05 + 0.34 * (u - 0.5);
-			float front = 0.34 * pow(1.0 - u, 2.0) + 0.06 * pow(u, 4.0) - 0.1 * sin(u * 3.14159);
-			float beside = abs(fract(u * 4.0) - 0.5) * 2.0;
-			float back = mix(0.72, 1.05, sin(min(u * 1.35, 1.0) * 2.2)) - 0.26 * beside * beside;
-			back = mix(back, front + 0.12, smoothstep(0.7, 1.0, u));
-			d = max(max(front - down, down - back) * 0.8, abs(p.x) - 0.64);
-			return max(d, 0.045 - (1.0 - beside) * 0.16 - max(front + 0.34 - down, 0.0));
 		case 2: // The head of a bull
 			p.x = abs(p.x);
 			d = max(p.x - mix(0.25, 0.14, clamp((0.12 - p.y) / 0.72, 0.0, 1.0)), max(p.y - 0.14, -0.62 - p.y)) * 0.9;
@@ -175,37 +178,37 @@ vec4 around(float time) {
 		float cell = floor(along);
 		float bend = (cloud(vec2(far * 330.0, cell * 7.3)) - 0.5) * 0.62 * smoothstep(0.0, 0.005, far);
 		float off = abs(fract(along) - 0.5 - 0.3 * (chance(cell + own) - 0.5) - bend);
-		float reach = (0.009 + 0.013 * chance(cell * 3.1 + own * 5.0)) * (1.0 + 0.3 * stir);
+		float reach = (0.006 + 0.011 * chance(cell * 3.1 + own * 5.0)) * (1.0 + 0.6 * stir);
 		float left = clamp(1.0 - far / reach, 0.0, 1.0) * smoothstep(0.012, -0.03, at.y);
-		float heat = 0.75 + 0.25 * sin(time * 1.3 + cell * 2.0) + stir;
+		float heat = 0.42 + 0.08 * sin(time * 0.8 + cell * 2.0) + stir;
 		out_ = over(out_, vec3(0.045, 0.016, 0.01), smoothstep(0.34, 0.16, off / max(left, 0.001)) * step(0.02, left) * 0.85);
 		out_ = over(out_, vec3(1.5, 0.62, 0.16) * heat, smoothstep(0.15, 0.04, off / max(left, 0.001)) * step(0.02, left));
 	}
 	if ((powers & DEATHTOUCH) != 0) {
 		// Poisonous mist creeps out from under it.
 		float n = smoke(at * 70.0 + vec2(own * 31.0, own * 17.0) + vec2(sin(time * 0.21), cos(time * 0.17)) * 3.0);
-		float reach = 0.003 + 0.022 * n * (1.0 + 0.25 * stir);
+		float reach = 0.002 + 0.0135 * n * (1.0 + 0.9 * stir);
 		float deep = far / reach;
-		vec3 color = mix(vec3(0.03, 0.10, 0.025), vec3(0.42, 0.95, 0.14) * (1.0 + stir), smoothstep(0.35, 0.95, deep) * (0.45 + 0.55 * n));
-		out_ = over(out_, color, smoothstep(1.0, 0.72, deep) * 0.82);
+		vec3 color = mix(vec3(0.012, 0.035, 0.012), mix(vec3(0.07, 0.20, 0.03), vec3(0.45, 1.1, 0.15), stir), smoothstep(0.3, 0.95, deep) * (0.4 + 0.6 * n));
+		out_ = over(out_, color, smoothstep(1.0, 0.55, deep) * 0.8);
 	}
 	if ((powers & LIFELINK) != 0) {
 		// Two beats and a rest, like a heart.
 		float t = fract(time * 0.6 + own);
-		float beat = exp(-pow((t - 0.12) * 13.0, 2.0)) + 0.7 * exp(-pow((t - 0.34) * 11.0, 2.0)) + stir;
-		float wave = exp(-pow((far - 0.002 - 0.02 * t) / 0.0022, 2.0)) * (1.0 - t);
-		float light = pow(clamp(1.0 - far / 0.016, 0.0, 1.0), 2.0) * (0.35 + 0.5 * beat);
+		float beat = exp(-pow((t - 0.12) * 13.0, 2.0)) + 0.7 * exp(-pow((t - 0.34) * 11.0, 2.0));
+		float wave = exp(-pow((far - 0.002 - 0.02 * t) / 0.0022, 2.0)) * (1.0 - t) * stir;
+		float light = pow(clamp(1.0 - far / 0.012, 0.0, 1.0), 2.0) * (0.5 + 0.08 * beat + stir);
 		// Not red, which means an attack, and not gold, which means that it can be used.
-		out_ = over(out_, vec3(1.1, 0.72, 0.81), light * 0.5 + wave * 0.55);
+		out_ = over(out_, mix(vec3(0.62, 0.34, 0.42), vec3(1.1, 0.72, 0.81), stir), light * 0.7 + wave * 0.55);
 	}
 	if ((powers & FLYING) != 0) {
-		// Wind that runs around it, in the shadow below.
+		// Wind that runs around it, when it takes off.
 		float turn = atan(at.y / 0.07, at.x / 0.05) / 6.2831853;
 		for (int i = 0; i < 2; i++) {
 			float f = float(i);
 			float tail = fract(turn - time * (0.16 + 0.05 * f) + 0.5 * f + own);
 			float line = exp(-pow((far - 0.008 - 0.006 * f - 0.0025 * sin(turn * 25.0 + time + f * 2.0)) / 0.0011, 2.0));
-			out_ = over(out_, vec3(0.75, 0.9, 1.0) * 1.15, line * pow(tail, 2.5) * (0.5 + 0.4 * stir));
+			out_ = over(out_, vec3(0.75, 0.9, 1.0) * 1.15, line * pow(tail, 2.5) * 0.9 * max(stir, spread));
 		}
 	}
 	out_.a *= smoothstep(0.0255, 0.018, far);
@@ -238,8 +241,8 @@ vec4 wing() {
 	float gap = smoothstep(0.82, 1.0, from_middle) * smoothstep(0.35, 0.8, deep);
 	// Short feathers over the long ones
 	float upper = smoothstep(0.5, 0.42, deep + 0.10 * pow(abs(fract(feather * 1.6) - 0.5) * 2.0, 2.0));
-	vec3 color = mix(vec3(0.36, 0.62, 1.0), vec3(0.82, 0.94, 1.0), 0.35 + 0.65 * upper);
-	color = mix(color, vec3(1.0), smoothstep(0.16, 0.0, deep)) * (1.05 + 0.5 * stir);
+	vec3 color = mix(vec3(0.22, 0.38, 0.72) * (1.15 - 0.45 * from_middle), vec3(0.50, 0.66, 0.90), upper);
+	color = mix(color, vec3(0.92, 0.97, 1.0), smoothstep(0.22, 0.0, deep)) * (1.0 + 0.4 * stir);
 	float much = mix(0.62, 0.9, upper) * mix(0.8, 1.0, spread) * (1.0 - 0.75 * gap);
 	return vec4(color, shape * much);
 }
@@ -313,8 +316,9 @@ func show_for(powers: int) -> void:
 		return
 	_powers = powers
 	var signs := 0
-	var count := 0
-	for number in range(1, Keywords.BITS.size() + 1):
+	# The wings say that it flies, and the highest place is theirs.
+	var count := 1 if powers & Keywords.FLYING else 0
+	for number in range(2, Keywords.BITS.size() + 1):
 		if powers & (1 << (number - 1)) and count < MOST:
 			signs |= number << (count * 5)
 			count += 1

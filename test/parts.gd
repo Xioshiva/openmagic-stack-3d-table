@@ -117,6 +117,7 @@ func _run() -> void:
 	_test_interface()
 	_test_sickness()
 	_test_keywords()
+	await _test_bursts()
 	_test_card_words()
 	_test_turns()
 	_test_stack()
@@ -447,7 +448,7 @@ func _test_keyword_moments(view: TableView, me: int, heard: Array[String]) -> vo
 		heard.clear()
 		story.tell(fight)
 		_check(story._run_over == {ids[0]: ids[1]}, "who tramples over a blocker is known: %s" % story._run_over)
-		_check(view.moments.get_child_count() == (2 if strong else 0), "the ground tears and life streams only with effects: %d" % view.moments.get_child_count())
+		_check(view.moments.get_child_count() == (3 if strong else 0), "the ground tears on both parts of the way and life streams only with effects: %d" % view.moments.get_child_count())
 		_check(story._poisoned.has(ids[1]) == strong, "and only then is there poison")
 		_check(not strong or story._poisoned[ids[1]] > story._hits[ids[0]], "the poison comes after the blow")
 		if strong:
@@ -457,6 +458,11 @@ func _test_keyword_moments(view: TableView, me: int, heard: Array[String]) -> vo
 				break
 			await create_timer(0.05).timeout
 		_check(heard.count("heal") == 1, "and it is heard once: %s" % [heard])
+		for i in 60:
+			if view.moments.get_child_count() == 0:
+				break
+			await create_timer(0.05).timeout
+		_check(view.moments.get_child_count() == 0, "nothing of it stays")
 	view.game.settings.effects = true
 	view.use_settings()
 
@@ -1128,7 +1134,11 @@ func _test_keywords() -> void:
 	_check(card.signs == null, "nothing is made for a card without keywords")
 	card.write(about, true, "1/1")
 	_check(card.signs != null and card.signs.visible, "a card shows its keywords")
-	_check(card.signs.get_instance_shader_parameter("signs") == (1 | 2 << 5), "from the top on, without gaps")
+	_check(card.signs.get_instance_shader_parameter("signs") == 2 << 5, "the highest place is for the wings")
+	var nurse := _permanent(1, 0, "creature")
+	nurse.now.keywords = ["lifelink", "trample"]
+	card.write(nurse, true, "1/1")
+	_check(card.signs.get_instance_shader_parameter("signs") == (2 | 4 << 5), "without wings the signs begin there, without gaps")
 	card.write(about, true, "1/1", 0)
 	_check(not card.signs.visible, "but not below the top of a pile")
 	card.write(about, true, "1/1")
@@ -1143,6 +1153,21 @@ func _test_keywords() -> void:
 		var places := TableLayout.new(2, 0).battlefield(view)
 		var above: float = places[1].place.origin.y - places[0].place.origin.y
 		_check((above > 0.01) == (each == 1), "what flies hovers, unless the cards overlap: %.4f with %d" % [above, each * 2])
+
+
+## Only so many bursts of sparks fly at once, and each that is over makes room for another one.
+func _test_bursts() -> void:
+	var effects := Effects.new()
+	root.add_child(effects)
+	for i in Effects.MOST + 3:
+		effects.sparks(Vector3.ZERO, Color.WHITE, 4, 0.2)
+	_check(effects._bursts == Effects.MOST, "no more than so many at once: %d" % effects._bursts)
+	for i in 80:
+		if effects._bursts == 0:
+			break
+		await create_timer(0.05).timeout
+	_check(effects._bursts == 0, "bursts come to an end: %d are left" % effects._bursts)
+	effects.free()
 
 
 ## Every step of the game writes on all cards, so nothing may be built anew for the same words.

@@ -135,8 +135,8 @@ inside, which `tools/licences.py` collects.
   damage from commanders, and their life while something hides its fire. Whoever chooses with the keyboard
   sees names and numbers for everybody.
 - Cards face their owner, as on a real table, and numbers on them face you. **Options** can turn all cards to you.
-- Creatures show their keywords: a wing for flying, a bull for trample, a skull for deathtouch and a heart for lifelink, at
-  the left edge of the card. What flies hovers over the cloth on small wings. In a fight more happens: wings open, a
+- Creatures show their keywords: what flies hovers over the cloth on small wings, and at the left edge of the card are a
+  bull for trample, a skull for deathtouch and a heart for lifelink. In a fight more happens: wings open, a
   creature that tramples tears the ground as far as the player behind the blocker, poison runs over what was touched, and
   life flows to whoever gains it.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you

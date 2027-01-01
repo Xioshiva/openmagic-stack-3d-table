@@ -231,6 +231,8 @@ func _show_keywords(about: Dictionary, wait: float) -> void:
 		_gives = {"seat": by.data.now.controller, "from": target.global_position if target else view.life_point(about.to.player), "wait": wait}
 	if by.signs and view.effects.strong:
 		by.signs.stir(maxf(wait - 0.2, 0))
+		if by.powers & Keywords.FLYING:
+			by.signs.open_wings(maxf(wait - 0.25, 0), 0.2)
 
 
 ## Damage: a creature that fights strikes, everything else hits from where it is. Returns when it hits.
@@ -243,10 +245,11 @@ func _strike(about: Dictionary, before: int) -> float:
 	var wait := minf(before * 0.09, 0.6)
 	if by and about.combat and view.effects.strong and not by.is_queued_for_deletion():
 		if _run_over.has(about.source):
-			# One blow, at whoever stands in the way. From there the ground tears as far as the player.
+			# One blow, at whoever stands in the way. The ground tears on the way there, and from there as far as the player.
 			if not _hits.has(about.source):
-				var over := view.card_of(_run_over[about.source])
-				_hits[about.source] = by.strike(over.global_position, wait)
+				var over := view.card_of(_run_over[about.source]).global_position
+				_hits[about.source] = by.strike(over, wait)
+				view.moments.tear(by.goal.origin, over, maxf(_hits[about.source] - 0.14, 0), [], 0.14)
 			wait = _hits[about.source]
 			if not target:
 				var from := view.card_of(_run_over[about.source]).global_position
@@ -254,6 +257,9 @@ func _strike(about: Dictionary, before: int) -> float:
 				wait += KeywordMoments.TEARS
 		else:
 			wait = by.strike(at, wait)
+		if target:
+			# It is still there when it is hit, also if it dies of this.
+			target.hold(wait + 0.12)
 	_later(wait, _hit.bind(at, about.amount, target, about.to.has("player"), about.combat))
 	return wait
 

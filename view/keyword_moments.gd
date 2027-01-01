@@ -13,7 +13,11 @@ const ARRIVES := 0.75
 const TEARS := 0.3
 
 const NOISE := "
-float chance(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float chance(vec2 p) {
+	vec3 q = fract(p.xyx * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
 float cloud(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
@@ -75,7 +79,7 @@ void vertex() {
 	vec3 there = (VIEW_MATRIX * vec4(way(x + 0.03, n), 1.0)).xyz;
 	vec2 along = normalize(there.xy - here.xy + vec2(0.00001, 0.0));
 	vec2 across = vec2(-along.y, along.x);
-	float size = (0.009 + 0.008 * chance(n)) * smoothstep(0.0, 0.12, s) * smoothstep(1.0, 0.94, s);
+	float size = (0.015 + 0.011 * chance(n)) * smoothstep(0.0, 0.12, s) * smoothstep(1.0, 0.94, s);
 	size *= step(n, many - 0.5);
 	float tall = 1.0 + 2.6 * sin(s * 3.14159);
 	vec2 corner = UV * 2.0 - 1.0;
@@ -87,7 +91,7 @@ void fragment() {
 	float wide = mix(0.12, 0.75, smoothstep(-1.0, 0.7, p.y));
 	float light = clamp(1.0 - abs(p.x) / wide, 0.0, 1.0) * smoothstep(-1.0, 0.4, p.y) * smoothstep(1.0, 0.72, p.y);
 	vec3 color = mix(vec3(1.0, 0.10, 0.13), vec3(1.0, 0.70, 0.28), smoothstep(0.35, 0.95, s));
-	ALBEDO = mix(color * 1.9, vec3(2.4, 2.0, 1.7), pow(light, 3.0) * 0.8);
+	ALBEDO = mix(color * 1.9, vec3(2.2, 1.5, 1.2), pow(light, 4.0) * 0.6);
 	ALPHA = pow(light, 1.3);
 }"
 const DROPS := 32
@@ -107,7 +111,7 @@ void fragment() {
 	float y = (UV.y - 0.5) * size.y;
 	float gone = t * size.x - x;
 	float off = abs(y - bend(x));
-	float wide = 0.011 * smoothstep(0.0, 0.05, x) * smoothstep(0.0, 0.07, gone) * (0.65 + 0.35 * cloud(vec2(x * 60.0, 3.0)));
+	float wide = 0.014 * smoothstep(0.0, 0.05, x) * smoothstep(0.0, 0.07, gone) * (0.65 + 0.35 * cloud(vec2(x * 60.0, 3.0)));
 	float deep = off / max(wide, 0.0001);
 	// Side cracks, that leave it to the left and to the right
 	for (int i = 0; i < 3; i++) {
@@ -177,18 +181,18 @@ func give_life(from: Vector3, to: Vector3, amount: int, wait := 0.0) -> void:
 	var out := _mesh("life", LIFE, _drop_sheets(), self)
 	var far := from.distance_to(to)
 	out.set_instance_shader_parameter("from", from)
-	out.set_instance_shader_parameter("over", from.lerp(to, 0.4) + Vector3(0, 0.16 + far * 0.35, 0))
+	out.set_instance_shader_parameter("over", from.lerp(to, 0.5) + Vector3(0, 0.08 + far * 0.22, 0))
 	out.set_instance_shader_parameter("to", to)
 	out.set_instance_shader_parameter("many", float(clampi(8 + amount * 4, 12, DROPS)))
-	out.custom_aabb = AABB(from, Vector3.ZERO).expand(to).expand(from.lerp(to, 0.4) + Vector3(0, 0.3 + far * 0.35, 0)).grow(0.1)
+	out.custom_aabb = AABB(from, Vector3.ZERO).expand(to).expand(from.lerp(to, 0.5) + Vector3(0, 0.08 + far * 0.22, 0)).grow(0.1)
 	var move := out.create_tween()
 	# The last drops come a little later.
 	move.tween_method(_put(out, "t"), 0.0, 1.0, ARRIVES + 0.3).set_delay(wait)
 	move.tween_callback(out.queue_free)
 
 
-## The ground tears open from one place to another, and what lies beside it jumps. It is there TEARS seconds after `wait`.
-func tear(from: Vector3, to: Vector3, wait: float, cards: Array) -> void:
+## The ground tears open from one place to another, and what lies beside it jumps. It is there `seconds` after `wait`.
+func tear(from: Vector3, to: Vector3, wait: float, cards: Array, seconds := TEARS) -> void:
 	if not may():
 		return
 	var along := Vector3(to.x - from.x, 0, to.z - from.z)
@@ -198,15 +202,15 @@ func tear(from: Vector3, to: Vector3, wait: float, cards: Array) -> void:
 	var out := _mesh("crack", CRACK, _card_sheet(), self)
 	# Below the cards
 	out.position = Vector3(from.x, Look.TABLE_HEIGHT + 0.0011, from.z) + along / 2
-	out.basis = Basis(Vector3.UP, atan2(-along.z, along.x)).scaled_local(Vector3(far, 1, 0.16))
-	out.set_instance_shader_parameter("size", Vector2(far, 0.16))
+	out.basis = Basis(Vector3.UP, atan2(-along.z, along.x)).scaled_local(Vector3(far, 1, 0.2))
+	out.set_instance_shader_parameter("size", Vector2(far, 0.2))
 	var move := out.create_tween()
-	move.tween_method(_put(out, "t"), 0.0, 1.0, TEARS).set_delay(wait)
+	move.tween_method(_put(out, "t"), 0.0, 1.0, seconds).set_delay(wait)
 	move.tween_method(_put(out, "fade"), 1.0, 0.0, 1.1).set_delay(0.35)
 	move.tween_callback(out.queue_free)
-	for i in 3:
-		var at := out.position + along * (i / 3.0 - 0.3)
-		_later(self, wait + TEARS * (i + 0.5) / 3, func() -> void: effects.rubble(at))
+	for i in 2:
+		var at := out.position + along * (i * 0.5 - 0.3)
+		_later(self, wait + seconds * (0.2 + i * 0.5), func() -> void: effects.rubble(at))
 	for card: Card3D in cards:
 		if not card.lies():
 			continue
@@ -214,7 +218,7 @@ func tear(from: Vector3, to: Vector3, wait: float, cards: Array) -> void:
 		var part := clampf(there.dot(along) / (far * far), 0, 1)
 		var beside := there.distance_to(along * part)
 		if beside < 0.16:
-			_later(card, wait + TEARS * part, card.bump.bind(0.03 * (1 - beside / 0.2)))
+			_later(card, wait + seconds * part, card.bump.bind(0.03 * (1 - beside / 0.2)))
 
 
 ## Does it so many seconds later, if this node is still there.

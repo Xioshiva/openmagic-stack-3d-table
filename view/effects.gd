@@ -279,6 +279,8 @@ void fragment() {
 
 func _once(at: Vector3, how: ParticleProcessMaterial, paint: Material, count: int, seconds: float, size: float) -> GPUParticles3D:
 	var out := _particles(how, paint, count, seconds, size)
+	# They emit from the start, and then they would never say that they have finished.
+	out.emitting = false
 	out.one_shot = true
 	out.explosiveness = 0.95
 	out.position = at
