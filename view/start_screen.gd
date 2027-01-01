@@ -459,7 +459,10 @@ func _show_deck() -> void:
 			best.append({"worth": CardBook.worth(printed.cost) + special, "card": CardBook.as_card(printed, number)})
 	if kinds.values().max() == 0:
 		return
-	(%InDeck as Label).text = "%d creatures, %d other spells, %d lands" % [kinds.creature, kinds[""], kinds.land]
+	var counted := PackedStringArray()
+	for kind: Array in [["creature", "creature"], ["", "other spell"], ["land", "land"]]:
+		counted.append("%d %s%s" % [kinds[kind[0]], kind[1], "" if kinds[kind[0]] == 1 else "s"])
+	(%InDeck as Label).text = ", ".join(counted)
 	best.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.worth > b.worth)
 	for one in best.slice(0, 4):
 		var face := Style.card_picture(DECK_PICTURE)
