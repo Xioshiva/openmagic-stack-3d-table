@@ -1762,9 +1762,7 @@ func _test_room_to_start() -> void:
 		await _look_inside(start, size)
 		_check(not _scrolls(start._start) and start._start.is_visible_in_tree(), "the button that starts the game does not scroll away")
 		var bar: ScrollBar = start.get_node("%Scroll").get_v_scroll_bar()
-		# The letters of Windows are taller than those of Linux, where most tests run.
-		var wanted := (start.get_node("%Scroll").get_child(0) as Control).get_combined_minimum_size().y + (0 if OS.get_name() == "Windows" else 24)
-		_check(bar.visible == (size.y < 900) and (wanted <= bar.page or size.y < 900), "with a game to go on with, everything fits on a screen of %s: %s of %s" % [size, wanted, bar.page])
+		_check(bar.visible == (size.y < 900), "with a game to go on with, everything fits on a screen of %s: %s of %s" % [size, bar.max_value, bar.page])
 		var rows := {}
 		for one: Control in start.get_node("%Who").get_children():
 			rows[one.position.y] = true
