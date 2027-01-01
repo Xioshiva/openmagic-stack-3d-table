@@ -455,7 +455,7 @@ func _show_deck() -> void:
 		kinds["creature" if "creature" in types else "land" if "land" in types else ""] += int(line[1])
 		if not "land" in types:
 			var special := 20 if line[0] in deck.get("commanders", []) else 3 if "legendary" in printed.supertypes or "planeswalker" in types else 0
-			best.append({"worth": CardBook.worth(printed.cost) + special, "card": CardBook.as_card(printed, number)})
+			best.append({"worth": CardBook.worth(printed.get("cost")) + special, "card": CardBook.as_card(printed, number)})
 	if kinds.values().max() == 0:
 		return
 	var counted := PackedStringArray()

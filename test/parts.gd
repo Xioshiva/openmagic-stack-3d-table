@@ -1970,6 +1970,10 @@ func _test_saved_decks() -> void:
 	start.wish.list = "About\nName Goblin party\n\nDeck\n1 Krenko, Mob Boss\n99 Mountain"
 	start._fill()
 	_check(start.get_node("%DeckName").placeholder_text == "Name (Goblin party)", "takes the name from the list: %s" % start.get_node("%DeckName").placeholder_text)
+	# Some cards have no cost, and some are two.
+	start.wish.list = "4 Ancestral Vision\n1 Fire\n1 Krenko, Mob Boss\n1 Island"
+	start._fill()
+	_check(start.get_node("%InDeck").text == "1 creature, 5 other spells, 1 land" and start._shown.get_children().filter(func(one: Node) -> bool: return not one.is_queued_for_deletion()).size() == 3, "says what is in every deck: %s" % start.get_node("%InDeck").text)
 	start.wish.list = "1 Krenko, Mob Boss\n99 Mountain"
 	start._fill()
 	_check(start.get_node("%DeckName").placeholder_text == "Name (Krenko, Mob Boss)", "proposes a name: %s" % start.get_node("%DeckName").placeholder_text)
