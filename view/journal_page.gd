@@ -32,6 +32,8 @@ var _second := -1
 ## The heading of a turn of which nothing is shown yet, or nothing.
 var _heading := {}
 var _card := {}
+## For which width the lines are broken.
+var _wide := 0.0
 
 @onready var _text: RichTextLabel = %Text
 
@@ -48,6 +50,7 @@ func _ready() -> void:
 	for one: Array in [[%Back, "back"], [%Save, "save"], [%Copy, "log"]]:
 		Style.sign(one[0], one[1])
 	resized.connect(_fit)
+	_text.resized.connect(_wrap_again)
 	_fit()
 
 
@@ -65,6 +68,7 @@ func open(of: TableGame, with_faces: CardFaces, of_seats: Array[Color]) -> void:
 		faces.changed.connect(_refresh_card)
 	Style.let_focus(self)
 	_text.grab_focus(true)
+	_wide = _text.size.x
 	read_again()
 
 
@@ -93,6 +97,23 @@ func color_of(seat: int) -> Color:
 
 
 # ---- Text ----
+
+## Lines are broken for one width of the page.
+func _wrap_again() -> void:
+	if game and absf(_text.size.x - _wide) > 1:
+		_wide = _text.size.x
+		var bar := _text.get_v_scroll_bar()
+		var at := bar.value / maxf(bar.max_value - bar.page, 1)
+		read_again()
+		if at < 0.99:
+			_scroll_to.call_deferred(at)
+
+
+## From 0 for the beginning to 1 for the end.
+func _scroll_to(at: float) -> void:
+	var bar := _text.get_v_scroll_bar()
+	bar.value = at * (bar.max_value - bar.page)
+
 
 ## Everything from the beginning.
 func read_again() -> void:
@@ -172,14 +193,42 @@ func _dressed(line: Dictionary) -> String:
 		var mark := String.chr(MARK + instead.size())
 		instead[mark] = "[url=%d][color=#%s]%s[/color][/url]" % [line.cards[name], LINK.to_html(false), _safe(name)]
 		text = text.replace(name, mark)
+	var long := {}
+	for i in names.size():
+		long[String.chr(MARK + i)] = names[i]
 	for seat in range(game.state.names.size() - 1, -1, -1):
 		var mark := String.chr(MARK + instead.size())
+		long[mark] = game.state.names[seat]
 		instead[mark] = "[b][color=#%s]%s[/color][/b]" % [color_of(seat).to_html(false), _safe(game.state.names[seat])]
 		text = text.replace("Player %d" % (seat + 1), mark)
-	text = Signs.text(_safe(game.with_names(text)))
+	text = Signs.text(_safe(_broken(game.with_names(text), long)))
 	for mark: String in instead:
 		text = text.replace(mark, instead[mark])
 	return text
+
+
+## The same text with new lines that begin below the first one, and not below the time. `long` are the words that stand
+## for longer ones.
+func _broken(text: String, long: Dictionary) -> String:
+	var font := _text.get_theme_font("normal_font")
+	var high := _text.get_theme_font_size("normal_font_size")
+	# Room for the bar at the side, and for letters that are bold.
+	var room := (_text.size.x - WORDS_AT - 24) * 0.96
+	var out := ""
+	var used := 0.0
+	for word in text.split(" "):
+		var whole := word
+		for mark: String in long:
+			whole = whole.replace(mark, long[mark])
+		var wide := font.get_string_size(whole + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, high).x
+		if out and room > 100 and used + wide > room:
+			out += "\n\t\t"
+			used = 0
+		elif out:
+			out += " "
+		out += word
+		used += wide
+	return out
 
 
 static func _safe(text: String) -> String:

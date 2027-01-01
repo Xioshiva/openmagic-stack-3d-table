@@ -1040,6 +1040,11 @@ func _test_journal() -> void:
 	played.read([event.call("shuffled", {"player": 1})], 22, view, func(_e: Dictionary) -> int: return 2)
 	page.follow()
 	_check(text.call().begins_with(before.strip_edges(false)) and "Bo shuffles" in text.call(), "the page goes on")
+	var wide := (page.get_node("%Text") as RichTextLabel).size.x
+	(page.get_node("%Text") as RichTextLabel).size.x = JournalPage.WORDS_AT + 220
+	_check(page._broken("one two three four five six seven eight nine ten eleven twelve", {}).count("\n\t\t") in [1, 2, 3], "a long line goes on below its words")
+	_check(page._broken("a b", {"a": "a name that is long enough to fill all of a line alone"}) == "a\n\t\tb", "and knows how long names are")
+	(page.get_node("%Text") as RichTextLabel).size.x = wide
 	JournalPage.folder = "user://test-journals"
 	page.save()
 	var files := DirAccess.get_files_at(JournalPage.folder)
