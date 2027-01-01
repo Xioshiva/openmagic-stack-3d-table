@@ -601,10 +601,10 @@ func _animate_face(delta: float) -> void:
 		"aa": maxf(yawns, speaks * maxf(0, sin(_time * 5.3))), "oh": speaks * maxf(0, -sin(_time * 5.3)), "ee": speaks * 0.4 * maxf(0, sin(_time * 8.1)),
 	}
 	for what in FEELINGS:
-		values[what] = strength if what == feeling else idle.smile * (1 - strength) if what == "happy" else 0.0
+		values[what] = (lerpf(0.3, 1.0, laugh()) if what == "happy" else 1.0) * strength if what == feeling else idle.smile * (1 - strength) if what == "happy" else 0.0
 	# Lids go down with the eyes.
 	var low := 0.24 * clampf(-gaze.eyes.y / gaze.reach.y, 0, 1) * (1 - strength)
-	values.blink = 0.0 if feeling in ["happy", "relaxed"] and strength > 0.5 else maxf(maxf(gaze.closed, low), idle.lids * (1 - strength))
+	values.blink = 0.0 if feeling == "relaxed" and strength > 0.5 else maxf(maxf(gaze.closed, low), idle.lids * (1 - strength)) * (1 - values.happy)
 	for face in _faces:
 		var mesh: MeshInstance3D = face[0]
 		var shapes: Dictionary = face[1]
