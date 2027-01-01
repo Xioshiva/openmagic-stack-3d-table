@@ -278,18 +278,19 @@ func _place_cards() -> void:
 ## Everything on the stack, and what is being cast just now.
 func _place_stack(wanted: Dictionary) -> void:
 	var view: Dictionary = game.state.view
-	_layout.stack_high = 0.15 if _combat() else 0.21
+	_layout.in_fight = not _combat().is_empty()
 	var items: Array = view.stack.map(as_card)
 	var being_cast: Variant = view.announcing
 	if being_cast != null and being_cast.card != null and not wanted.has(being_cast.source):
 		items.append(as_card({"id": being_cast.source, "card": being_cast.card, "name": being_cast.name, "text": being_cast.text, "controller": being_cast.controller}))
-	var fate := Forecast.of(view)
+	# That all of them resolve goes without saying.
+	var fate := Forecast.of(view) if Forecast.matters(view) else {}
 	for i in items.size():
 		var c: Dictionary = items[i]
 		_put(wanted, c, _layout.stack(rig.camera, i, items.size(), TableLayout.is_wide(c)), false)
 		var card: Card3D = cards[c.id]
 		card.set_meta("stack", [i, items.size()])
-		card.tag(items.size() - i, game.state.names[c.now.controller], color_of(c.now.controller).lightened(0.45), fate.get(c.id, Forecast.OPEN), _layout.stack_seen(items.size()) if i < items.size() - 1 else 1.0)
+		card.tag(items.size() - i if items.size() > 1 else 0, game.state.names[c.now.controller], color_of(c.now.controller).lightened(0.45), fate.get(c.id, Forecast.OPEN), _layout.stack_seen(items.size()) if i < items.size() - 1 else 1.0)
 
 
 ## Whoever decides for somebody else sees their hand instead of the own one. It stays open until there is

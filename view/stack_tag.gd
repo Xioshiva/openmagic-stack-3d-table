@@ -61,12 +61,14 @@ func _label() -> Label3D:
 	out.outline_render_priority = 4
 	out.shaded = false
 	out.double_sided = false
+	# The lowest ones reach into the table.
+	out.no_depth_test = true
 	out.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	add_child(out)
 	return out
 
 
-## `order` is 1 for what resolves first. `seen` is how much of the card's width the next one leaves free.
+## `order` is 1 for what resolves first, and 0 if there is nothing else. `seen` is how much of the card's width the next one leaves free.
 func write(order: int, who: String, color: Color, fate: int, seen: float, wide: bool) -> void:
 	var half := Vector2(Card3D.WIDTH, Card3D.HEIGHT) / 2
 	rotation.y = PI / 2 * int(wide)
@@ -76,7 +78,7 @@ func write(order: int, who: String, color: Color, fate: int, seen: float, wide: 
 	_cover.visible = fate in [Forecast.COUNTERED, Forecast.NO_TARGET]
 	var middle := half.x * (seen - 1)
 	var above := Card3D.THICKNESS + 0.0016
-	_order.text = ordinal(order)
+	_order.text = ordinal(order) if order else ""
 	_order.modulate = Color("ffe9a8") if order == 1 else Color.WHITE
 	_order.position = Vector3(middle, above, half.y - 0.014)
 	_who.text = who

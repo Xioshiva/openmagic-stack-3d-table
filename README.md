@@ -70,6 +70,11 @@ inside, which `tools/licences.py` collects.
 - A companion lies in the corner of the command zone. Click it to put it into your hand.
 - To aim at a player, click their character, their life total or their button.
 - What the others cast appears large at the top right, and stays while you can answer it.
+- Spells and abilities that wait to resolve float over the middle of the table: the first one at the left, and the one that
+  resolves next, "1st", at the right. Below each stands who it belongs to. If one counters another, an arrow goes from
+  card to card, and below stands what will happen if nobody answers. What gets countered is dark and crossed out, and
+  the question says it in words. What cannot be told, because somebody may still pay for it, is left open. In a fight
+  they are smaller and above the table, because attackers stand in the middle.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, X and C also turn it, and use
   the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 5 the other seats.

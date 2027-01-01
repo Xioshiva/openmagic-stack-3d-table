@@ -28,8 +28,11 @@ const CORE := 0.1
 ## How wide the whole stack can be, with up to eight cards and with more, as a part of the picture's height.
 const STACK_WIDE := [0.72, 0.9]
 const STACK_GAP := 1.06
-## How high a card on the stack is, as a part of the picture's height. Smaller in a fight, which is also in the middle.
-var stack_high := 0.21
+## Whether the middle of the table is needed for a fight.
+var in_fight := false
+## How high a card on the stack is, as a part of the picture's height.
+var stack_high: float:
+	get: return 0.15 if in_fight else 0.21
 
 ## Where permanents lie, in a seat's own space: from left to right, and from the front to the back.
 var _zone: Dictionary
@@ -351,6 +354,7 @@ static func held(fan: Transform3D, index: int, count: int, lifted := 0.0) -> Tra
 
 ## What is on the stack floats over the middle of the table, as large as in a hand: the first thing at the left, and what
 ## resolves next at the right, before the others. Two players have cards in the middle, so there it begins at the right.
+## The middle belongs to attackers in a fight, and then it is smaller and above the table.
 func stack(camera: Camera3D, index: int, count: int, wide := false) -> Transform3D:
 	var eye := camera.global_transform
 	var middle := Vector3(0.56 if players == 2 else 0.0, Look.TABLE_HEIGHT, 0)
@@ -359,7 +363,10 @@ func stack(camera: Camera3D, index: int, count: int, wide := false) -> Transform
 	var high := 2 * tan(deg_to_rad(camera.fov) / 2) * (middle - eye.origin).dot(-eye.basis.z)
 	var step := high * stack_high * Card3D.WIDTH / Card3D.HEIGHT * STACK_GAP * stack_seen(count)
 	var from_middle := index - (count - 1) / 2.0
-	if players == 2:
+	if in_fight:
+		middle = eye * Vector3(0.34 * high, 0.3 * high, eye.basis.z.dot(middle - eye.origin))
+		from_middle = index - count + 1
+	elif players == 2:
 		from_middle = index - (count - 1) / 2.0 * (1 + signf(eye.basis.x.x))
 	var turned := eye.basis * Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN) * Basis(Vector3.UP, -PI / 2 * int(wide))
 	return Transform3D(turned.scaled_local(Vector3.ONE * high * stack_high / Card3D.HEIGHT), middle + eye.basis * Vector3(from_middle * step, 0, index * 0.006))

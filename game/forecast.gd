@@ -41,6 +41,11 @@ static func of(view: Dictionary) -> Dictionary:
 	return fate
 
 
+## Whether something will not resolve, or perhaps not.
+static func matters(view: Dictionary) -> bool:
+	return of(view).values().any(func(fate: int) -> bool: return fate != RESOLVES)
+
+
 ## Whether countering is forbidden by this, for itself or for others.
 static func _forbids(card: Dictionary) -> bool:
 	return "be countered" in card.get("text", "")

@@ -144,7 +144,7 @@ static func _question(game: TableGame, me: int) -> String:
 			if decision.options.all(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "pass"):
 				var step: String = Stops.NAMES.get(Stops.SHARES.get(view.step, view.step), view.step).to_lower()
 				return "%s turn, %s. You can use nothing now." % ["Your" if view.active == me and me == game.seat else "%s's" % game.state.names[view.active], step]
-			return turn + "Click or drag a glowing card to use it."
+			return turn + outlook(game, me) + "Click or drag a glowing card to use it."
 		"declare_attackers":
 			return _attack_question(game, your)
 		"declare_blockers":
@@ -166,7 +166,7 @@ static func _question(game: TableGame, me: int) -> String:
 ## What comes of several spells that answer each other, for the lowest one of this player, or for the first one.
 static func outlook(game: TableGame, me: int) -> String:
 	var stack: Array = game.state.view.stack
-	if stack.size() < 2:
+	if stack.size() < 2 or not Forecast.matters(game.state.view):
 		return ""
 	var mine: Array = stack.filter(func(i: Dictionary) -> bool: return i.controller == me)
 	var item: Dictionary = mine[0] if mine else stack[0]
