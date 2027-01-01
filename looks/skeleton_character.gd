@@ -375,6 +375,7 @@ func _animate_body(delta: float) -> void:
 ## A mouth of bones: it talks, yawns, laughs and gasps.
 func _animate_mouth(delta: float) -> void:
 	var open := maxf(idle.mouth * (1 - strength), smoothstep(0, 0.2, _talk) * (0.35 + 0.3 * sin(_time * 19) + 0.2 * sin(_time * 7.3)))
+	open = maxf(open, spoken.x + 0.7 * spoken.y + 0.5 * spoken.z)
 	var smile := idle.smile * (1 - strength)
 	match feeling:
 		"happy":
@@ -600,6 +601,7 @@ func _animate_face(delta: float) -> void:
 		"lookLeft": maxf(0, turn.x), "lookRight": maxf(0, -turn.x), "lookUp": maxf(0, turn.y), "lookDown": maxf(0, -turn.y),
 		"aa": maxf(yawns, speaks * maxf(0, sin(_time * 5.3))), "oh": speaks * maxf(0, -sin(_time * 5.3)), "ee": speaks * 0.4 * maxf(0, sin(_time * 8.1)),
 	}
+	values.merge({"aa": maxf(values.aa, spoken.x), "oh": maxf(values.oh, spoken.y), "ee": maxf(values.ee, spoken.z)}, true)
 	for what in FEELINGS:
 		values[what] = strength if what == feeling else idle.smile * (1 - strength) if what == "happy" else 0.0
 	# Lids go down with the eyes.
