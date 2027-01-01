@@ -31,7 +31,7 @@ var portraits: Array[Texture2D] = []
 var faces_of: Callable
 var options := {}
 ## What was chosen the last time. Changes while the player chooses.
-var wish := {"who": 0, "name": "", "opponents": 1, "pack": 0, "deck": "", "theirs": SURPRISE, "format": "sixty_card", "watch": false, "bot": "", "list": "", "more": false}
+var wish := {"who": 0, "name": "", "opponents": 1, "pack": 0, "deck": "", "theirs": SURPRISE, "format": "sixty_card", "watch": false, "bot": "", "list": "", "their_list": "", "leader": "", "more": false}
 
 var _packs := CardPack3D.all()
 var _book: CardBook
@@ -40,6 +40,12 @@ var _saved: Array[Dictionary] = []
 ## What the lists of choices hold now.
 var _decks: Array = []
 var _formats: Array = []
+## The ready decks for the format, by name.
+var _lists := {}
+## Full names of cards by their first halves, for the cards that the engine has now.
+var _names := {}
+## The host of a room chooses the format for everybody in it.
+var _format_is_fixed := false
 
 @onready var _bots := Array(engine.bots())
 @onready var _problem: Label = %Problem
@@ -83,10 +89,15 @@ func _ready() -> void:
 	(%Theirs as OptionButton).item_selected.connect(func(i: int) -> void: _change("theirs", ([SURPRISE] + _decks + [OWN])[i]))
 	(%OwnList as TextEdit).text_changed.connect(func() -> void:
 		wish.list = (%OwnList as TextEdit).text
-		if wish.deck == OWN:
-			_show_deck())
+		_show_deck())
+	(%TheirList as TextEdit).text_changed.connect(func() -> void: wish.their_list = (%TheirList as TextEdit).text)
+	(%Leader as OptionButton).item_selected.connect(func(i: int) -> void:
+		wish.leader = (%Leader as OptionButton).get_item_text(i)
+		_show_deck())
 	(%More as Button).pressed.connect(func() -> void: _change("more", not wish.more))
-	(%Rules as OptionButton).item_selected.connect(func(i: int) -> void: wish.format = _formats[i].id)
+	(%Rules as OptionButton).item_selected.connect(func(i: int) -> void:
+		_take_format(_formats[i])
+		changed.emit())
 	(%Bots as OptionButton).item_selected.connect(func(i: int) -> void: wish.bot = _bots[i])
 	(%Room as OptionButton).item_selected.connect(look_chosen.emit)
 	(%Watch as CheckBox).toggled.connect(func(on: bool) -> void: wish.watch = on)
@@ -115,36 +126,87 @@ func _fill() -> void:
 	for i in %Count.get_child_count():
 		Style.mark(%Count.get_child(i), Style.GOLD, i + 1 == wish.opponents)
 
+	_formats = engine.formats()
+	if _format().max_players <= wish.opponents:
+		wish.format = "open"
+	var format := _format()
+	wish.format = format.id
+	_offer(%Rules, _formats.map(func(f: Dictionary) -> String: return f.name))
+	(%Rules as OptionButton).select(_formats.find(format))
+	(%Rules as OptionButton).disabled = _format_is_fixed
+	(%Rules as OptionButton).tooltip_text = "The host of the room chooses the format" if _format_is_fixed else ""
+	(%InFormat as Label).text = in_words(format)
+
 	wish.pack = clampi(wish.pack, 0, _packs.size() - 1)
 	var pack := _packs[wish.pack]
 	(%Pack as OptionButton).select(wish.pack)
-	_decks = pack.decks.keys()
+	_lists = pack.decks_for(format)
+	_decks = _lists.keys()
 	if not wish.deck in _decks + [OWN]:
-		wish.deck = _decks[0]
+		wish.deck = (_decks + [OWN])[0]
 	if not wish.theirs in _decks + [SURPRISE, OWN]:
 		wish.theirs = SURPRISE
 	_offer(%YourDeck, _decks + [OWN], wish.deck)
 	_offer(%Theirs, [SURPRISE] + _decks + [OWN], wish.theirs)
-	%OwnList.visible = OWN in [wish.deck, wish.theirs]
-	if (%OwnList as TextEdit).text != wish.list:
-		(%OwnList as TextEdit).text = wish.list
+	%OwnList.visible = wish.deck == OWN
+	%TheirList.visible = wish.theirs == OWN
+	for one: Array in [[%OwnList, wish.list], [%TheirList, wish.their_list]]:
+		if (one[0] as TextEdit).text != one[1]:
+			(one[0] as TextEdit).text = one[1]
+	%LeaderRow.visible = wish.deck == OWN and format.commander
 
-	_formats = engine.formats().filter(func(f: Dictionary) -> bool: return f.max_players > wish.opponents)
-	var ids := _formats.map(func(f: Dictionary) -> String: return f.id)
-	if not wish.format in ids:
-		wish.format = "open" if "open" in ids else ids[0]
 	if not wish.bot in _bots:
 		wish.bot = _bots[0]
 	(%More as Button).text = "Fewer choices" if wish.more else "More choices"
 	Style.sign(%More, "less" if wish.more else "more")
 	%MoreLines.visible = wish.more
-	_offer(%Rules, _formats.map(func(f: Dictionary) -> String: return f.name))
-	(%Rules as OptionButton).select(ids.find(wish.format))
 	(%Bots as OptionButton).select(_bots.find(wish.bot))
 	(%Watch as CheckBox).set_pressed_no_signal(wish.watch)
 	(%SavedGames as Button).disabled = _saved.is_empty()
 	(%Credits as Label).text = pack.credit + ("\n" + look.credit if look.credit else "")
 	_show_deck()
+
+
+func _format() -> Dictionary:
+	return format_called(wish.format, _formats[0])
+
+
+## A format of the engine by its id.
+func format_called(id: String, otherwise := {}) -> Dictionary:
+	for one: Dictionary in _formats:
+		if one.id == id:
+			return one
+	return otherwise
+
+
+func _take_format(format: Dictionary) -> void:
+	wish.format = format.id
+	wish.opponents = clampi(wish.opponents, format.min_players - 1, format.max_players - 1)
+	_fill()
+
+
+## In a room, its format counts, and only the host can change it. Without a format, the player's own choice counts.
+func play_in(format: String, may_change: bool) -> void:
+	var known := format_called(format)
+	if _format_is_fixed == not may_change and (known.is_empty() or format == wish.format):
+		return
+	_format_is_fixed = not may_change
+	_take_format(known if known else _format())
+
+
+## What a format asks for, such as "100 cards with the commander, one of each, 40 life, 2 to 6 players".
+static func in_words(format: Dictionary) -> String:
+	var out := PackedStringArray()
+	if format.get("min_main"):
+		var cards := "%d cards" % format.min_main
+		out.append((cards if format.get("max_main") == format.min_main else "At least " + cards) + (" with the commander" if format.get("commander") else ""))
+	else:
+		out.append("Any deck")
+	if format.get("max_copies"):
+		out.append("one of each" if format.max_copies == 1 else "up to %d of each" % format.max_copies)
+	out.append("%d life" % format.config.starting_life)
+	out.append("%d players" % format.max_players if format.max_players == format.min_players else "%d to %d players" % [format.min_players, format.max_players])
+	return ", ".join(out)
 
 
 ## The game that was not over when the program ended, or nothing.
@@ -187,7 +249,14 @@ func _show_deck() -> void:
 	if faces != _faces:
 		_faces = faces
 		_book = CardBook.new(engine)
-	var deck := _deck(pack, wish.deck, "", PackedStringArray(), false)
+		_names = {}
+	var deck := _read(_list_of(wish.deck, wish.list), "", PackedStringArray())
+	if wish.deck == OWN and _format().commander:
+		var ways := _leaders(deck)
+		(%Leader as OptionButton).disabled = ways.is_empty()
+		var chosen: String = wish.leader if wish.leader in ways else "" if ways.is_empty() else ways.keys()[0]
+		_offer(%Leader, ways.keys() if ways else ["No card in your list can be one"], chosen if ways else null)
+		deck = ways.get(chosen, deck)
 	var kinds := {"creature": 0, "land": 0, "": 0}
 	var best: Array[Dictionary] = []
 	for line: Array in deck.get("main", []) + deck.get("commanders", []).map(func(name: String) -> Array: return [name, 1]):
@@ -300,11 +369,15 @@ func figure() -> String:
 
 
 func own_deck() -> String:
-	return wish.list if wish.deck == OWN else _packs[wish.pack].decks[wish.deck]
+	return _with_leader(wish.list, wish.leader) if wish.deck == OWN else _lists[wish.deck]
 
 
 func deck_of_others() -> String:
-	return wish.list if wish.theirs == OWN else _packs[wish.pack].decks[_decks.pick_random() if wish.theirs == SURPRISE else wish.theirs]
+	if wish.theirs == OWN:
+		return _with_leader(wish.their_list, "") if wish.their_list.strip_edges() else _with_leader(wish.list, wish.leader)
+	if _decks.is_empty():
+		return own_deck()
+	return _lists[_decks.pick_random() if wish.theirs == SURPRISE else wish.theirs]
 
 
 func _change(key: String, value: Variant) -> void:
@@ -327,19 +400,20 @@ func _begin() -> void:
 	_problem.hide()
 	var pack := _packs[wish.pack]
 	pack.load_into(engine)
+	_names = {}
 	var problems := PackedStringArray()
-	var mine := _deck(pack, wish.deck, "Your deck", problems)
+	var mine := _deck(own_deck(), "Your deck", problems)
 	var sitting := sitting_now()
 	var me := {"name": wish.name.strip_edges() if wish.name.strip_edges() else look.about(wish.who).name, "deck": mine}
 	if wish.watch:
 		me.bot = wish.bot
 	var seats: Array = [me]
-	var pile: Array = pack.decks.keys().filter(func(n: String) -> bool: return n != wish.deck)
+	var pile := _decks.filter(func(n: String) -> bool: return n != wish.deck)
 	pile.shuffle()
 	for i: int in wish.opponents:
 		var named := not_taken(look.about(sitting[i + 1]).name, seats.map(func(one: Dictionary) -> String: return one.name))
-		var deck: String = pile[i % pile.size()] if wish.theirs == SURPRISE else wish.theirs
-		seats.append({"name": named, "deck": _deck(pack, deck, "%s's deck" % named, problems), "bot": wish.bot})
+		var list: String = _lists[pile[i % pile.size()]] if wish.theirs == SURPRISE and pile else deck_of_others()
+		seats.append({"name": named, "deck": _deck(list, "%s's deck" % named, problems), "bot": wish.bot})
 	if problems:
 		show_problem("\n".join(problems))
 		return
@@ -365,21 +439,78 @@ func sitting_now() -> Array[int]:
 	return out
 
 
-func _deck(pack: CardPack3D, chosen: String, owner: String, problems: PackedStringArray, check := true) -> Dictionary:
-	var deck: Dictionary = engine.parse_deck(wish.list if chosen == OWN else pack.decks[chosen])
+func _list_of(chosen: String, own: String) -> String:
+	return own if chosen == OWN else _lists[chosen]
+
+
+## What a list says, with the names that the engine knows.
+func _read(list: String, owner: String, problems: PackedStringArray) -> Dictionary:
+	var deck: Dictionary = engine.parse_deck(list)
 	if engine.problem:
 		problems.append("%s: %s" % [owner, engine.problem])
 		return deck
 	# Lists from other programs name both faces of a card, or only the first half.
-	var names := {}
-	for full: String in engine.card_names():
-		names.get_or_add(full.get_slice(" // ", 0), full)
-	for full: String in engine.card_names():
-		names[full] = full
-	var known := func(card: String) -> String: return names.get(card, names.get(card.get_slice(" // ", 0), card))
+	if _names.is_empty():
+		var all: PackedStringArray = engine.card_names()
+		for full in all:
+			_names.get_or_add(full.get_slice(" // ", 0), full)
+		for full in all:
+			_names[full] = full
+	var known := func(card: String) -> String: return _names.get(card, _names.get(card.get_slice(" // ", 0), card))
 	for part: String in ["main", "sideboard"]:
 		deck[part] = deck.get(part, []).map(func(line: Array) -> Array: return [known.call(line[0]), line[1]])
 	deck.commanders = deck.get("commanders", []).map(known)
-	for p: Dictionary in engine.check_deck(wish.format, deck) if check else []:
-		problems.append("%s: %s" % [owner, p.message])
 	return deck
+
+
+## The same, and everything that is wrong with it in this format.
+func _deck(list: String, owner: String, problems: PackedStringArray) -> Dictionary:
+	var before := problems.size()
+	var deck := _read(list, owner, problems)
+	if problems.size() == before:
+		for p: Dictionary in engine.check_deck(wish.format, deck):
+			problems.append("%s: %s" % [owner, p.message])
+	return deck
+
+
+# ---- The commander of a list ----
+
+## The deck with each of its cards that can lead it, by their names. What the list itself says comes first, and otherwise
+## the one that the other cards fit best.
+func _leaders(deck: Dictionary) -> Dictionary:
+	var out := {}
+	if deck.get("commanders"):
+		out[" and ".join(deck.commanders)] = deck
+	var found := []
+	for line: Array in deck.get("main", []):
+		var alone: Array = engine.check_deck(wish.format, {"main": [], "commanders": [line[0]]})
+		if alone.any(func(p: Dictionary) -> bool: return p.card == line[0]):
+			continue
+		var led := deck.duplicate()
+		led.commanders = [line[0]]
+		led.main = deck.main.map(func(one: Array) -> Array: return [one[0], one[1] - 1] if is_same(one, line) else one).filter(func(one: Array) -> bool: return one[1] > 0)
+		led.main += deck.commanders.map(func(name: String) -> Array: return [name, 1])
+		var wrong := 0
+		for p: Dictionary in engine.check_deck(wish.format, led):
+			wrong += led.main.reduce(func(n: int, one: Array) -> int: return n + one[1] if one[0] == p.card else n, 0)
+		found.append([wrong, found.size(), led])
+	found.sort()
+	for one: Array in found:
+		out.get_or_add(one[2].commanders[0], one[2])
+	return out
+
+
+## The list as a text that says who leads the deck, if the format wants to know.
+func _with_leader(list: String, leader: String) -> String:
+	var problems := PackedStringArray()
+	var deck := _read(list, "", problems) if _format().commander else {}
+	var ways := _leaders(deck) if deck and not problems else {}
+	if ways.is_empty():
+		return list
+	deck = ways.get(leader, ways.values()[0])
+	var out := PackedStringArray()
+	for part: Array in [["Commander", "commanders"], ["Deck", "main"], ["Sideboard", "sideboard"], ["Attractions", "attractions"], ["Stickers", "stickers"]]:
+		var lines: Array = deck.get(part[1], []).map(func(one: Variant) -> String: return "%d %s" % [one[1], one[0]] if one is Array else "1 " + one)
+		if lines:
+			out.append("\n".join([part[0]] + lines))
+	return "\n\n".join(out)

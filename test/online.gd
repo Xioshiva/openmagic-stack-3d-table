@@ -137,6 +137,20 @@ func _sit_down() -> bool:
 	# The bots do not wait for anybody to read along.
 	await _main.online.ask({"type": "options", "options": {"pace_ms": 0}})
 	_check(_main.online.room.options.format == "open", "the other options stay")
+	# The host changes the format at the left, and the other way around.
+	var rules: OptionButton = _main.start.get_node("%Rules")
+	for id: String in ["commander", "open"]:
+		var at: int = range(_main.start._formats.size()).filter(func(i: int) -> bool: return _main.start._formats[i].id == id)[0]
+		rules.select(at)
+		rules.item_selected.emit(at)
+		await _until(func() -> bool: return _main.online.room.options.format == id, "the format " + id)
+		await process_frame
+		_check(_main.start.wish.format == id and not rules.disabled and _main.start._side.visible, "the host's start screen shows the format " + id)
+	await _main.online.ask({"type": "options", "options": {"format": "commander"}})
+	await process_frame
+	_check(_main.start.wish.format == "commander" and _main.start.own_deck() == DECK, "the start screen follows the room")
+	await _main.online.ask({"type": "options", "options": {"format": "open"}})
+	await process_frame
 	_check(not FileAccess.file_exists(OnlineSeat.file), "before a game, nothing is kept of the seat")
 	return true
 

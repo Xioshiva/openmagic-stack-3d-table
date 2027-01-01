@@ -37,6 +37,9 @@ inside, which `tools/licences.py` collects.
 
 ## Playing
 
+- The **Format** on the start screen comes first: it decides how large a deck is, how many copies of a card and how much life, and
+  which ready decks are offered to you and the bots. **My own list** takes any list, one card per line, and the bots can have another
+  one. In a format with commanders you choose below your list which of its cards leads it, unless the list already says so.
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
   more than one way to use it, a menu opens.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
@@ -136,7 +139,8 @@ inside, which `tools/licences.py` collects.
 **With others** on the start screen leads to a room on a game server, for two to six people and bots. Somebody has to run the
 server, from the repository openmagic-stack-online. Write its address, and either the code of a room that somebody
 told you, or make a room and tell its code to the others. Your name, your character, your deck and the format are those that
-you chose at the left. Everybody says when they are ready, and the host begins.
+you chose at the left. In a room, its format counts for everybody, and the host can change it at the left. Everybody says when
+they are ready, and the host begins.
 
 - The game is the same as on your own computer, with all your settings, stops and answers to triggers. The server knows
   the rules and everybody's cards, and tells you only what you may see.
