@@ -81,6 +81,7 @@ inside, which `tools/licences.py` collects.
   the question says it in words. What cannot be told, because somebody may still pay for it, is left open. In a fight
   they are smaller and above the table, because attackers stand in the middle.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
+- When a spell shows you cards, such as somebody's hand, the game waits until you press **Done**.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, X and C also turn it, and use
   the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 7 the other seats.
   The words on the cards turn to where you look from.

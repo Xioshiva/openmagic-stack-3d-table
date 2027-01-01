@@ -394,7 +394,7 @@ func skip_to(step := "", whatever_happens := false) -> void:
 		return
 	skip = {"turn": state.view.turn, "step": step, "whatever_happens": whatever_happens}
 	if _way_to_skip() == "before":
-		var on: Variant = _find(state.decision.options, {"priority": "pass", "declare_attackers": "done"}.get(kind_of(state.decision), ""))
+		var on: Variant = _find(state.decision.options, {"priority": "pass", "declare_attackers": "done", "look": "done"}.get(kind_of(state.decision), ""))
 		if on != null:
 			ask({"type": "choose", "revision": state.revision, "option": on.index})
 	await run()
@@ -524,6 +524,9 @@ func auto_choice() -> Variant:
 	if kind != "priority":
 		if always:
 			return _find(options, always)
+		# Somebody is shown cards, which they would never see otherwise.
+		if kind == "look":
+			return null
 		return options[0] if options.size() == 1 and choice_of(options[0]) == "done" else null
 
 	var pass_on: Variant = _find(options, "pass")

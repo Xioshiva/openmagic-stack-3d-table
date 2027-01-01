@@ -629,6 +629,14 @@ func _test_stops() -> void:
 		_check(_taken(game) == one[2], "nobody is asked without it: %s" % [one])
 		game.full_control = true
 		_check(_taken(game) == one[3], "full control: %s" % [one])
+	# The same goes for cards that somebody is shown, whatever they want to skip.
+	for skip: Dictionary in [{}, {"turn": 3, "step": ""}, {"turn": 3, "step": "", "whatever_happens": true}]:
+		var shown: TableGame = at.call("precombat_main", 0, [], {"look": {"source": 1}}, ["done"])
+		shown.skip = skip
+		_check(_taken(shown) == "ask", "cards are shown, but nobody sees them: %s" % skip)
+	var read: TableGame = at.call("precombat_main", 0, [], {"look": {"source": 1}}, ["done"])
+	await read.skip_to()
+	_check(read.engine.asked == 1, "who has seen the cards cannot go on to the next turn")
 	var game: TableGame = at.call("draw")
 	game.skip = {"turn": 3, "step": ""}
 	game.set_full_control(true)
