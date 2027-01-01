@@ -167,6 +167,8 @@ class FromMemory extends DeckImport:
 func _test_deck_import() -> void:
 	for one: Array in [["https://www.mtgtop8.com/event?e=11068&d=263013&f=EDH", "MTGTop8", "https://mtgtop8.com/mtgo?d=263013"],
 		["mtgtop8.com/event?e=11068&f=EDH", "MTGTop8", ""], ["https://www.mtggoldfish.com/deck/12345", "MTGGoldfish", ""],
+		["https://archidekt.com/decks/7031486/buffs_by_hans", "Archidekt", "https://archidekt.com/api/decks/7031486/"], ["https://archidekt.com/search/decks", "Archidekt", ""],
+		["https://www.moxfield.com/decks/aB3-d_9", "Moxfield", ""], ["https://tappedout.net/mtg-decks/mine/", "TappedOut", ""],
 		["https://example.com/deck?d=12", "", ""], ["https://notmtgtop8.com/event?d=12", "", ""]]:
 		var site := DeckSites.of(one[0])
 		_check(site.name == one[1] and site.file == one[2] and site.copy, "knows what to do with %s: %s" % [one[0], site])
@@ -190,6 +192,23 @@ func _test_deck_import() -> void:
 		await process_frame
 	_check(field.asked == "https://mtgtop8.com/mtgo?d=7" and list.text == "Commander\n1 Oona, Queen of the Fae\n\nDeck\n1 Lim-D\u00fbl's Vault\n98 Island\n", "gets a deck by its link: %s" % list.text)
 	_check(field._told.text.begins_with("100 cards, led by Oona, Queen of the Fae."), "says what it got: %s" % field._told.text)
+	_check(field._told.text.ends_with("From MTGTop8."), "says where it is from")
+
+	# Archidekt gives its decks in its own form.
+	var card := func(name: String, many: int, kind: Variant, more := {}) -> Dictionary: return {"card": {"oracleCard": {"name": name}}, "quantity": many, "categories": kind}.merged(more)
+	var deck := {"name": "Goblin\nparty", "categories": [{"name": "Leader", "isPremier": true, "includedInDeck": true}, {"name": "Maybeboard", "isPremier": false, "includedInDeck": false}, {"name": "Later", "isPremier": false, "includedInDeck": false}],
+		"cards": [card.call("Krenko, Mob Boss", 1, ["Leader"]), card.call("Mountain", 90, null), card.call("Shock", 1, ["Removal", "Maybeboard"]), card.call("Abrade", 1, ["Maybeboard", "Removal"]), card.call("Opt", 1, ["Later"]),
+			card.call("Fire // Ice", 1, ["Sideboard"]), card.call("Lurrus of the Dream-Den", 1, [], {"companion": true})]}
+	_check(DeckSites.list_from(JSON.stringify(deck).to_utf8_buffer(), "Archidekt") == "About\nName Goblin party\n\nCommander\n1 Krenko, Mob Boss\n\nDeck\n90 Mountain\n1 Shock\n\nSideboard\n1 Fire // Ice\n1 Lurrus of the Dream-Den", "reads a deck of Archidekt: %s" % DeckSites.list_from(JSON.stringify(deck).to_utf8_buffer(), "Archidekt"))
+	for broken: String in ["", "<html>", "[]", "{\"error\":\"Deck not found.\"}", "{\"cards\":[1,null,{\"card\":[],\"categories\":[null]}],\"categories\":{},\"name\":5}"]:
+		_check(DeckSites.list_from(broken.to_utf8_buffer(), "Archidekt") == "", "reads nothing in %s" % broken)
+	field.answer = JSON.stringify(deck).to_utf8_buffer()
+	field._link.text = "archidekt.com/decks/7/goblin_party"
+	field.read_link()
+	for i in 4:
+		await process_frame
+	_check(field.asked == "https://archidekt.com/api/decks/7/" and list.text.begins_with("About\nName Goblin party\n\nCommander\n1 Krenko, Mob Boss\n") and engine.import_deck(list.text).name == "Goblin party", "keeps the name of the deck: %s" % list.text)
+	list.text = "Commander\n1 Oona, Queen of the Fae"
 	field.answer = []
 	field.read_link()
 	for i in 4:

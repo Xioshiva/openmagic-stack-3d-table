@@ -5,7 +5,7 @@ extends VBoxContainer
 ## A browser would say more about the player. The sites only need to know what kind of program asks.
 const HEADERS: PackedStringArray = ["User-Agent: card-table/1.0"]
 ## Far more than any deck.
-const LARGEST := 1_000_000
+const LARGEST := 5_000_000
 
 var engine: RefCounted
 var _list: TextEdit
@@ -17,7 +17,7 @@ var _told := Style.label("", 14)
 func _init(for_list: TextEdit, with: RefCounted) -> void:
 	_list = for_list
 	engine = with
-	_link.placeholder_text = "Link to a deck, such as mtgtop8.com/…"
+	_link.placeholder_text = "Link to a deck, such as archidekt.com/…"
 	_link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_link.text_submitted.connect(func(_text: String) -> void: read_link())
 	_load = Style.button("Load", read_link)
@@ -64,13 +64,13 @@ func read_link() -> void:
 	say("Asking %s …" % site.name)
 	var answer := await _get_file(site.file)
 	_load.disabled = false
-	var found: Dictionary = engine.import_deck(DeckSites.list_from(answer)) if answer else {}
+	var found: Dictionary = engine.import_deck(DeckSites.list_from(answer, site.name)) if answer else {}
 	if not found.get("list"):
 		say("%s did not give this deck. %s" % [site.name, site.copy])
 		return
-	_list.text = found.list
+	_list.text = ("About\nName %s\n\n" % found.name if found.get("name") else "") + found.list
 	_list.text_changed.emit()
-	say(words_for(found))
+	say("%s\nFrom %s." % [words_for(found), site.name])
 
 
 ## What the address holds, or nothing.
