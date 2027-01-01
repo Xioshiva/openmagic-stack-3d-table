@@ -378,9 +378,8 @@ func _free_deck_name() -> String:
 		return wish.changing
 	var leader: String = (%Leader as OptionButton).text if %LeaderRow.visible and not (%Leader as OptionButton).disabled else ""
 	# Some lists from other programs say what the deck is called.
-	var named: String = engine.import_deck(wish.list).name if wish.list else ""
-	if not named:
-		named = leader if leader else "My deck"
+	var said: Variant = engine.import_deck(wish.list).get("name")
+	var named: String = said if said else leader if leader else "My deck"
 	return SavedDecks.free_name(named.left(SavedDecks.LONGEST_NAME - 4), _shelf.map(func(one: Dictionary) -> String: return one.name))
 
 
