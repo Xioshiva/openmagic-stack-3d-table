@@ -79,6 +79,7 @@ func _test() -> void:
 	_main._settings.delay = 0.0
 	if not await _sit_down() or not await _begin(5):
 		return
+	await _send_the_hand_back()
 	await _play(func() -> bool: return _main.game.table_turn > 1)
 	await _answer_triggers()
 	await _speak()
@@ -213,6 +214,19 @@ func _play(until_when: Callable) -> void:
 			await process_frame
 
 
+## No event names these cards, so what the journal saw is kept, and `_go_and_come_back` compares it.
+func _send_the_hand_back() -> void:
+	var game: TableGame = _main.game
+	await _until(func() -> bool: return game.my_turn_to_choose(), "the first question")
+	var back: Array = game.state.decision.options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "mulligan")
+	if _check(back.size() == 1, "the hand can be sent back"):
+		await game.choose(back[0])
+		_check(game.journal.seen.size() >= 7, "the journal saw the hand: %d" % game.journal.seen.size())
+		# The journal counts the players, and Ann is the first.
+		var draws := game.journal.lines.map(func(line: Dictionary) -> String: return line.text).filter(func(text: String) -> bool: return text.begins_with("Player 1 draws "))
+		_check(draws.size() == 2 and not "Player 1 draws 7 cards" in draws, "and names it: %s" % [draws])
+
+
 ## The button that gives an answer for the rest of the game.
 func _answer_triggers() -> void:
 	var game: TableGame = _main.game
@@ -276,6 +290,8 @@ func _speak() -> void:
 func _go_and_come_back() -> void:
 	var log: Array[String] = _main.game.log.duplicate()
 	var answers: Dictionary = _main.game.answers.all.duplicate(true)
+	var seen: Dictionary = _main.game.journal.seen.duplicate(true)
+	var lines: Array = _main.game.journal.lines.map(func(line: Dictionary) -> String: return line.text)
 	_main.leave()
 	_check(_main.start != null and not _main.online.is_open(), "back at the start")
 	await create_timer(0.5).timeout
@@ -287,6 +303,8 @@ func _go_and_come_back() -> void:
 		_check(_main.game.log.slice(0, log.size()) == log, "the log is there again")
 		_check(answers and _main.game.answers.all == answers, "and the answers to triggers")
 		_check(_main.game.journal.lines[0].at > 0, "and the journal knows when that was")
+		_check(seen and _main.game.journal.seen == seen, "and which cards it saw")
+		_check(_main.game.journal.lines.slice(0, lines.size()).map(func(line: Dictionary) -> String: return line.text) == lines, "so it says the same")
 
 
 ## Both give up, and the bots play to the end.
