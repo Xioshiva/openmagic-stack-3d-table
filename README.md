@@ -41,11 +41,15 @@ inside, which `tools/licences.py` collects.
   more than one way to use it, a menu opens.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
   empty table ends the pause after what just happened.
+- Enter passes until there is something to answer, or until the next turn. Shift + Enter passes the whole turn, also past
+  what others cast and past your stops, and only asks you about blocks. Z takes back a spell that you are still paying
+  for, or who fights whom. Who attacks or blocks is only settled by its button or Space, never by Enter.
 - **Stops** are steps where the game always waits for you. Click the marks beside a step at the left, one for your
   own turns and one for your opponents'. A stop also interrupts going on to a later step or to the next turn. They
   stay for the next game.
 - With **Full control** on, the game asks you at every chance to act and passes nothing for you. Only paying mana for
-  you still works. The switch is below the steps, and on the key F. It is off when a game starts.
+  you still works. The switch is below the steps, and on F or Shift + Ctrl. Ctrl alone switches it on for the step that
+  the game is in. It is off when a game starts.
 - To attack, click the creatures that shall attack, and then whom: a character, their life total, their part of the table, a
   planeswalker or a battle. Attackers step in front of whoever they attack, and above that player you read how much damage
   is coming. With only one player to attack, clicking the creatures is enough. Dragging a creature to its target works as well.
@@ -86,12 +90,13 @@ inside, which `tools/licences.py` collects.
 - Cards face their owner, as on a real table, and numbers on them face you. **Options** can turn all cards to you.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
   drag over the table.
-- **Options** sets how often you are asked, whether mana is paid for you, whether everyone's cards face you,
-  the pace, and the volume of the game, the room and the music. You can turn off blows, sparks and the
-  shaking view there.
-- **Graphics**, also there, has three levels, and you can change each part yourself: how large the table is drawn
-  before it is stretched to the window, smooth edges, fur, shadows, light, scenery, and pictures a second. The first
-  start is on Low. If the program or the computer stopped without closing the table, the next start is on Low too, and
+- **Options** has three pages. **Gameplay** sets whether mana is paid for you (Auto tap), whether the steps of the turn
+  are shown (also on L), whether everyone's cards face you, how often you are asked and the pace, and lists all keys, by
+  the names that they have on your keyboard. **Audio** has the volume of everything, the music, the effects and the room,
+  and whether the table is heard while you use another window.
+- **Graphics** has the full screen, blows, sparks and the shaking view, and three levels. You can change each part
+  yourself: how large the table is drawn before it is stretched to the window, smooth edges, fur, shadows, light, scenery,
+  and pictures a second. The first start is on Low. If the program or the computer stopped without closing the table, the next start is on Low too, and
   says so. While you use another window, the table draws 30 pictures a second.
 - The game is saved once a turn, and the start screen goes on with it. **Options** also saves a game under its
   own name. Saves are in `records` in the program's folder for user files, and hold everyone's hidden cards.
@@ -136,6 +141,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
+| `view/game_menu.gd`, `view/option_list.gd` | The options: the first page, and what is on the others | Add a line to a page, and its setting to `_settings` in `main.gd` |
+| `view/shortcuts.gd` | The keys for passing, taking back and showing the steps | Change them under Input Map, or leave it out in `main.gd` |
 | `view/stop_marks.gd` | The marks for stops and the switch for full control | Leave out `offer_stops` in `main.gd` |
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
 | `view/zzz.gd` | Letters that rise from creatures with summoning sickness | Change its shader, or leave it out in `card_3d.gd` |

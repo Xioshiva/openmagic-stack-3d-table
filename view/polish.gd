@@ -44,9 +44,11 @@ static func gild(words: Label) -> void:
 ## For what opens: it comes a little closer while it fades in.
 static func appear(what: Control) -> void:
 	what.modulate.a = 0
+	# What covers the screen has to do so from the start.
+	var small := 1.0 if what.size.is_equal_approx(what.get_viewport_rect().size) else 0.93
 	what.create_tween().tween_method(func(t: float) -> void:
 		what.pivot_offset = what.size / 2
-		what.scale = Vector2.ONE * lerpf(0.93, 1.0, t)
+		what.scale = Vector2.ONE * lerpf(small, 1.0, t)
 		what.modulate.a = t, 0.0, 1.0, 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 

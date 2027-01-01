@@ -13,6 +13,7 @@ signal quit_wanted
 ## The player chose something else in `wish`.
 signal changed
 
+const GAME_MENU := preload("res://view/game_menu.tscn")
 const OWN := "My own list"
 const SURPRISE := "Something different each time"
 const DECK_PICTURE := Vector2(92, 128)
@@ -241,9 +242,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _show_options() -> void:
-	var list := OptionList.new(options)
-	list.changed.connect(options_changed.emit)
-	_open_side("Options", FittingScroll.around(list), %Options)
+	_close_side()
+	var menu: GameMenu = GAME_MENU.instantiate()
+	menu.settings_changed.connect(options_changed.emit)
+	menu.close_wanted.connect(func() -> void:
+		menu.queue_free()
+		(%Options as Button).grab_focus(true))
+	$Root.add_child(menu)
+	menu.open(options, true, false)
+	Polish.appear(menu)
 
 
 func _show_saved() -> void:

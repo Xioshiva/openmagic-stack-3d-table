@@ -230,10 +230,10 @@ func _on_pointed_at(button: BaseButton) -> void:
 
 
 ## Sets the volumes from the settings, from 0 to 1.
-func set_volumes(settings: Dictionary) -> void:
-	for key: String in BUSES:
-		var bus := AudioServer.get_bus_index(BUSES[key])
+func set_volumes(settings: Dictionary, away := false) -> void:
+	for key: String in ["master"] + BUSES.keys():
+		var bus := AudioServer.get_bus_index(BUSES.get(key, &"Master"))
 		var volume: float = settings.get(key, 0.7)
-		AudioServer.set_bus_mute(bus, volume <= 0)
+		AudioServer.set_bus_mute(bus, volume <= 0 or away and key == "master" and not settings.get("background", true))
 		# Squared, because ears do not hear in straight lines.
 		AudioServer.set_bus_volume_linear(bus, volume * volume)

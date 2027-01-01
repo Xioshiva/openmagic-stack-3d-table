@@ -27,7 +27,7 @@ var view: TableView
 var hud: Hud
 var start: StartScreen
 
-var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "music": 0.4, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "full": false}
+var _settings := {"stops": "useful", "stop_at": Stops.none(), "auto_pay": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "full": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
@@ -36,6 +36,7 @@ var _portraits: Array[Texture2D] = []
 var _board: Board  # null if the look has a table of its own kind
 var _curtain := Curtain.new()
 var _dice: Dice
+var _shortcuts: Shortcuts
 ## What the characters look at while no game runs.
 var _idle: Attention
 ## The faces of all cards of `_pack`.
@@ -346,6 +347,9 @@ func play(wish: Dictionary, short := false) -> void:
 	hud.concede_wanted.connect(game.concede)
 	hud.again_wanted.connect(play_again)
 	add_child(view)
+	_shortcuts = Shortcuts.new(view)
+	_shortcuts.changed.connect(_use_settings)
+	view.add_child(_shortcuts)
 	if _board:
 		_board.around.show_cards(false)
 	view.attention.moving = [_dice.held_at]
@@ -399,6 +403,7 @@ func _save_by_itself(now := false) -> void:
 func _notification(what: int) -> void:
 	if remember and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		Quality.be_away(what == NOTIFICATION_APPLICATION_FOCUS_OUT)
+		_sounds.set_volumes(_settings, what == NOTIFICATION_APPLICATION_FOCUS_OUT)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and game and not game.closed:
 		_save_by_itself(true)
 
@@ -496,6 +501,7 @@ func _use_settings() -> void:
 	_use_screen()
 	if view:
 		view.use_settings()
+		_shortcuts.use_settings()
 	_write_settings()
 
 

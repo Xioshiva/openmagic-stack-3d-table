@@ -1,51 +1,141 @@
 class_name OptionList
 extends VBoxContainer
-## What the player can set, for the start screen and for the game.
+## One page of what the player can set, for the start screen and for the game: "gameplay", "graphics" or "audio".
 
 signal changed
 
+const PARTS := {"size": "Picture size", "smooth": "Smooth edges", "fur": "Fur", "shadows": "Shadows", "light": "Light", "scenery": "Scenery", "limit": "Pictures a second"}
+const SOUNDS := {"master": "Master", "music": "Music", "sound": "Effects", "room": "Ambience"}
+## What the keys do while playing: actions of the Input Map, or words, and what for. An empty one begins the second column.
+const KEYS: Array = [
+	[["table_main"], "The main button"],
+	[["pass_on"], "Pass until there is something to answer"],
+	[["pass_turn"], "Pass the whole turn"],
+	[["undo"], "Take back"],
+	[["Ctrl"], "Full control for this step"],
+	[["Shift + Ctrl", "full_control"], "Full control until you switch it off"],
+	[["show_phases"], "Show phases"],
+	[],
+	[["table_back"], "Close, or open the options"],
+	[["Arrows", "table_use"], "Choose a card or a button, and use it"],
+	[["view_home", "view_above"], "Your seat, and the view from above"],
+	[["view_seat_1", "view_seat_2", "view_seat_3"], "The seats of the others"],
+	[["W", "A", "S", "D"], "Move the view"],
+	[["Q", "E", "Right button"], "Turn the view"],
+	[["full_screen"], "Full screen"],
+]
+const WORDS := 21
+const WIDE := {"gameplay": 1120.0, "graphics": 820.0, "audio": 1040.0}
+
 var values: Dictionary
 ## When the game asks.
-var stops := OptionButton.new()
+var stops: OptionButton
 ## The level of the graphics, and the parts it is made of: {part: OptionButton}, see Quality.STEPS.
 var level: OptionButton
 var parts := {}
-const PARTS := {"size": "Picture size", "smooth": "Smooth edges", "fur": "Fur", "shadows": "Shadows", "light": "Light", "scenery": "Scenery", "limit": "Pictures a second"}
 
 
-func _init(of: Dictionary) -> void:
+func _init(of: Dictionary, page: String) -> void:
 	values = of
-	add_theme_constant_override("separation", 7)
-	add_child(Style.label("Ask me", 14, Style.MINT))
-	stops.focus_mode = Control.FOCUS_NONE
+	custom_minimum_size.x = WIDE[page]
+	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	match page:
+		"gameplay":
+			_gameplay()
+		"graphics":
+			_graphics()
+		"audio":
+			_audio()
+
+
+# ---- Gameplay ----
+
+func _gameplay() -> void:
+	add_theme_constant_override("separation", 22)
+	var boxes := GridContainer.new()
+	boxes.columns = 3
+	boxes.add_theme_constant_override("v_separation", 10)
+	add_child(boxes)
+	for one: Array in [
+			["auto_pay", "Auto tap", "Pays mana for you. Without it you choose what to tap for every cost"],
+			["phases", "Show phases", "The steps of the turn at the left, with their stops"],
+			["face_me", "Everyone's cards face me", "Cards of the others are turned to you, and not to their owner"]]:
+		var b := _box(one[0], one[1], one[2])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		boxes.add_child(b)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 46)
+	add_child(row)
 	var kinds := ["useful", "possible", "always"]
-	for text: String in ["at useful moments", "whenever I can do something", "at every step"]:
-		stops.add_item(text)
+	stops = _choice(row, "Ask me", 90, ["at useful moments", "whenever I can do something", "at every step"], func(i: int) -> void: _set_to("stops", kinds[i]))
 	stops.selected = kinds.find(values.stops)
-	stops.item_selected.connect(func(i: int) -> void: _set_to("stops", kinds[i]))
-	add_child(stops)
-	_box("auto_pay", "Pay mana for me")
-	_box("face_me", "Everyone's cards face me")
 	# Slow to quick. Even the quickest leaves a moment for each thing that happens.
-	_slider("Pace", 1.45, 1.5 - values.delay, func(v: float) -> void: _set_to("delay", 1.5 - v))
-	for one: Array in [["sound", "Sounds of the game"], ["room", "Sounds of the room"], ["music", "Music"]]:
-		_slider(one[1], 1.0, values[one[0]], func(v: float) -> void: _set_to(one[0], v))
-	_box("effects", "Blows, sparks and a shaking view")
-	_box("full", "Full screen (F11)")
-	_quality()
+	_slider(row, "Pace", 60, 1.45, 1.5 - values.delay, func(v: float) -> void: _set_to("delay", 1.5 - v))
+	var line := TextureRect.new()
+	line.texture = Style.drawing("line")
+	line.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	add_child(line)
+	_keys()
 
 
-func _quality() -> void:
-	level = _choice("Graphics", ["Low, for a weak computer", "Medium", "High", "My own"], func(i: int) -> void:
+func _keys() -> void:
+	var sides := HBoxContainer.new()
+	sides.add_theme_constant_override("separation", 40)
+	add_child(sides)
+	var column: GridContainer
+	for one: Array in [[]] + KEYS:
+		if one.is_empty():
+			column = GridContainer.new()
+			column.columns = 2
+			column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			column.add_theme_constant_override("h_separation", 14)
+			column.add_theme_constant_override("v_separation", 10)
+			sides.add_child(column)
+			continue
+		var cap := PanelContainer.new()
+		cap.theme_type_variation = &"KeyCap"
+		cap.custom_minimum_size = Vector2(196, 34)
+		var names := Style.label(", ".join(one[0].map(name_of)), 17, Style.GOLD)
+		names.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		names.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cap.add_child(names)
+		column.add_child(cap)
+		column.add_child(Style.label(one[1], 17))
+
+
+## What is written on the key of this action, on the player's own keyboard. Other words stay as they are.
+static func name_of(action: String) -> String:
+	if action.length() == 1:
+		return _on_keyboard(OS.find_keycode_from_string(action))
+	if not InputMap.has_action(action):
+		return action
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			return ("Shift + " if event.shift_pressed else "") + _on_keyboard(event.physical_keycode)
+	return ""
+
+
+static func _on_keyboard(place: Key) -> String:
+	var key := DisplayServer.keyboard_get_label_from_physical(place) if DisplayServer.get_name() != "headless" else place
+	return OS.get_keycode_string(key if key != KEY_NONE else place)
+
+
+# ---- Graphics ----
+
+func _graphics() -> void:
+	add_theme_constant_override("separation", 12)
+	level = _line("Quality level", ["Low, for a weak computer", "Medium", "High", "My own"], func(i: int) -> void:
 		if i < Quality.LEVELS.size():
 			_set_to("quality", Quality.LEVELS[i])
 		else:
 			_own(Quality.steps(values.quality, values.graphics)))
 	for part: String in PARTS:
-		parts[part] = _choice("   " + PARTS[part], Quality.STEPS[part], func(i: int) -> void:
+		parts[part] = _line(PARTS[part], Quality.STEPS[part], func(i: int) -> void:
 			var steps := Quality.steps(values.quality, values.graphics).duplicate()
 			steps[part] = i
 			_own(steps))
+	add_child(_box("full", "Full screen (F11)"))
+	add_child(_box("effects", "Blows, sparks and a shaking view"))
 	changed.connect(_show_graphics)
 	_show_graphics()
 
@@ -63,47 +153,85 @@ func _show_graphics() -> void:
 		(parts[part] as OptionButton).select(steps[part])
 
 
-func _choice(title: String, kinds: Array, chosen: Callable) -> OptionButton:
+# ---- Audio ----
+
+func _audio() -> void:
+	add_theme_constant_override("separation", 40)
+	for key: String in SOUNDS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 22)
+		add_child(row)
+		var percent := Style.label("", WORDS)
+		var slider := _slider(row, SOUNDS[key], 130, 1.0, values[key], func(v: float) -> void:
+			percent.text = "%d %%" % roundi(v * 100)
+			_set_to(key, v))
+		percent.text = "%d %%" % roundi(slider.value * 100)
+		percent.custom_minimum_size.x = 80
+		percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(percent)
+	var box := _box("background", "Play audio while you use another window")
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add_child(box)
+
+
+# ---- What the pages are made of ----
+
+func _line(title: String, kinds: Array, chosen: Callable) -> OptionButton:
 	var row := HBoxContainer.new()
-	var words := Style.label(title, 14)
-	words.custom_minimum_size.x = 140
-	row.add_child(words)
+	add_child(row)
+	return _choice(row, title, 330, kinds, chosen)
+
+
+func _choice(row: HBoxContainer, title: String, room: float, kinds: Array, chosen: Callable) -> OptionButton:
+	row.add_child(_title(title, room))
 	var out := OptionButton.new()
 	out.focus_mode = Control.FOCUS_NONE
 	out.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	out.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	out.add_theme_font_size_override("font_size", WORDS - 2)
 	for text: String in kinds:
 		out.add_item(text)
 	out.item_selected.connect(chosen)
 	row.add_child(out)
-	add_child(row)
 	return out
 
 
-func _box(key: String, text: String) -> void:
+func _title(text: String, room: float) -> Label:
+	var out := Style.label(text, WORDS)
+	out.custom_minimum_size.x = room
+	return out
+
+
+func _box(key: String, text: String, about := "") -> CheckBox:
 	var out := CheckBox.new()
 	out.text = text
+	out.tooltip_text = about
 	out.focus_mode = Control.FOCUS_NONE
 	out.button_pressed = values[key]
+	out.add_theme_font_size_override("font_size", WORDS)
+	out.add_theme_constant_override("h_separation", 14)
+	out.add_theme_constant_override("icon_max_width", 34)
+	for state: String in ["checked", "unchecked"]:
+		out.add_theme_icon_override(state, Style.drawing("box_on" if state == "checked" else "box", {}, 34))
 	out.toggled.connect(func(on: bool) -> void: _set_to(key, on))
-	add_child(out)
+	return out
 
 
-func _slider(title: String, most: float, value: float, moved: Callable) -> void:
-	var row := HBoxContainer.new()
-	var words := Style.label(title, 14)
-	words.custom_minimum_size.x = 140
-	row.add_child(words)
-	var slider := HSlider.new()
-	slider.focus_mode = Control.FOCUS_NONE
-	slider.max_value = most
-	slider.step = 0.05
-	slider.value = value
-	slider.custom_minimum_size.x = 170
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	slider.value_changed.connect(moved)
-	row.add_child(slider)
-	add_child(row)
+func _slider(row: HBoxContainer, title: String, room: float, most: float, value: float, moved: Callable) -> HSlider:
+	row.add_child(_title(title, room))
+	var out := HSlider.new()
+	out.focus_mode = Control.FOCUS_NONE
+	out.max_value = most
+	out.step = 0.05
+	out.value = value
+	out.custom_minimum_size = Vector2(170, 44)
+	out.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	out.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for state: String in ["grabber", "grabber_disabled", "grabber_highlight"]:
+		out.add_theme_icon_override(state, Style.drawing("gem_over" if state == "grabber_highlight" else "gem"))
+	out.value_changed.connect(moved)
+	row.add_child(out)
+	return out
 
 
 func _set_to(key: String, value: Variant) -> void:
