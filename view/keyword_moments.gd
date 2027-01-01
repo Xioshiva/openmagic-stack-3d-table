@@ -729,7 +729,10 @@ func wall(card: Card3D, wait := 0.0) -> void:
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# Cards are larger where there is room for it, and the wall with them.
 	var big := card.goal.basis.z.length()
-	var way := -Vector3(card.goal.basis.z.x, 0, card.goal.basis.z.z).normalized()
+	var way := Vector3(card.goal.basis.z.x, 0, card.goal.basis.z.z).normalized()
+	# Cards of others can be turned to you, so their top is not always towards the middle.
+	if way.dot(card.goal.origin) > 0:
+		way = -way
 	out.basis = Basis(Vector3.UP, atan2(way.x, way.z)).scaled(Vector3.ONE * big)
 	out.position = Vector3(card.goal.origin.x, Look.TABLE_HEIGHT, card.goal.origin.z) + way * (Card3D.HEIGHT / 2 + 0.014) * big
 	_play(out, 1.7, wait, 0.0, 0.01)
