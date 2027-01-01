@@ -1539,6 +1539,8 @@ func _test_room_to_start() -> void:
 		for one in start.look.characters():
 			start.portraits.append(Portraits.framed(null, one.color))
 		start.options = OPTIONS.duplicate()
+		start.online = OnlineClient.new()
+		start.add_child(start.online)
 		screen.add_child(start)
 		start.get_node("%GoOn").show()
 		start.get_node("%InDeck").text = "24 creatures, 14 other spells, 22 lands"
@@ -1553,6 +1555,10 @@ func _test_room_to_start() -> void:
 		for one: Control in start.get_node("%Who").get_children():
 			rows[one.position.y] = true
 		_check(start.look.characters().size() == 4 and rows.size() == 1, "four characters sit in one row on a screen of %s" % size)
+		start.show_online()
+		await process_frame
+		var beside := (start._side as Control).get_global_rect()
+		_check(not beside.intersects((start.get_node("Root/Panel") as Control).get_global_rect()) and beside.end.x < size.x, "playing with others opens beside the start panel on a screen of %s: %s" % [size, beside])
 		start.free()
 
 		var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()

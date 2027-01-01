@@ -270,6 +270,7 @@ func _speak() -> void:
 	_check_places(_main.hud.get_node("Root/Corner"))
 	var bar: OnlineBar = _main.find_children("*", "OnlineBar", true, false)[0]
 	_check(bar._chat.visible and bar._chat.text.ends_with("Player 1: Hello [i]"), "what was written: " + bar._chat.text)
+	_check(bar._note.is_visible_in_tree() and bar._note.get_global_rect().encloses(bar._chat.get_global_rect()), "and that there is a dark box behind it")
 
 
 func _go_and_come_back() -> void:

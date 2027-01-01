@@ -12,16 +12,24 @@ var game: OnlineGame
 var _chat := Style.label("", 15)
 var _reading := 0.0
 var _time := Style.label("", 16, Style.GOLD)
+## Behind both, or nobody could read them in front of a lamp or the moon.
+var _note := PanelContainer.new()
 var _bots := VBoxContainer.new()
 
 
 func _init(for_game: OnlineGame, microphone: Microphone) -> void:
 	game = for_game
+	_note.theme_type_variation = &"NotePanel"
+	_note.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_note)
+	var lines := VBoxContainer.new()
+	_note.add_child(lines)
 	_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(_time)
+	lines.add_child(_time)
 	_chat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_chat.custom_minimum_size.x = 260
-	add_child(_chat)
+	_chat.custom_minimum_size.x = 236
+	lines.add_child(_chat)
 	add_child(ChatLine.new(game.client))
 	add_child(MicrophoneButton.new(microphone))
 	add_child(_bots)
@@ -48,6 +56,7 @@ func _process(delta: float) -> void:
 	_time.visible = clock.get("seat", -1) >= 0
 	if _time.visible:
 		_time.text = "%s: %s + %s" % [game.state.names[clock.seat], _in_words(clock.free), _in_words(clock.reserve[clock.seat] if clock.seat < clock.reserve.size() else 0.0)]
+	_note.visible = _time.visible or _chat.visible
 
 
 static func _in_words(seconds: float) -> String:

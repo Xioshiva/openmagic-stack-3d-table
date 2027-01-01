@@ -226,6 +226,9 @@ func _open_side(title: String, what: Control, from: Button) -> void:
 	_side.set_meta("from", from)
 	_side.show()
 	_side.reset_size()
+	# The panel gets wider with a scroll bar.
+	var panel: Control = $Root/Panel
+	_side.position.x = maxf(minf(panel.position.x + panel.size.x + 16, ($Root as Control).size.x - _side.size.x - 16), 0)
 	Polish.appear(_side)
 	Style.let_focus(what)
 	(%SideClose as Button).grab_focus(true)
