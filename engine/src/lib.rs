@@ -5,7 +5,7 @@ use godot::prelude::*;
 use rules_bots::Agent;
 use rules_cards::{CardPack, JsonCards};
 use rules_core::*;
-use rules_formats::{builtin, Deck, DeckRules, Format};
+use rules_formats::{builtin, CardIndex, CardSearch, Deck, DeckRules, Format};
 use rules_session::{Record, Seat, Session};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -37,6 +37,8 @@ struct RulesEngine {
     db: Arc<CardDb>,
     #[init(val = builtin())]
     formats: Vec<DeckRules>,
+    /// For finding cards, as soon as somebody does.
+    index: Option<CardIndex>,
     game: Option<Running>,
 }
 
@@ -47,6 +49,7 @@ impl RulesEngine {
     fn use_starter_cards(&mut self) {
         self.db = rules_cards::starter_db();
         self.formats = builtin();
+        self.index = None;
     }
 
     /// The real Magic cards that the engine can play: names and rules, no text or pictures. They bring the formats with
@@ -56,6 +59,7 @@ impl RulesEngine {
         self.db = rules_cards::full_db();
         let formats = rules_formats::formats(rules_cards::MAGIC_FORMATS, rules_cards::MAGIC_POOLS);
         self.formats = self.note(formats).unwrap_or_else(builtin);
+        self.index = None;
     }
 
     /// Your own cards: a JSON list as in the engine's `docs/CARD_FORMAT.md`, or a text with one card per line.
@@ -69,6 +73,7 @@ impl RulesEngine {
         };
         let db = self.note(db);
         self.formats = builtin();
+        self.index = None;
         db.map(|db| self.db = Arc::new(db)).is_some()
     }
 
@@ -183,6 +188,32 @@ impl RulesEngine {
         found.values().map(|name| GString::from(name)).collect()
     }
 
+    /// The deck as a text list.
+    #[func]
+    fn write_deck(&mut self, deck: VarDictionary) -> GString {
+        let text = read::<Deck>(&deck.to_variant()).map(|deck| deck.to_string());
+        GString::from(&self.note(text).unwrap_or_default())
+    }
+
+    /// Prepares up to this many more cards for `find_cards` and returns how many are left then. All of them together
+    /// take about half a second, too long for a single picture.
+    #[func]
+    fn read_cards(&mut self, cards: u32) -> u32 {
+        self.index().read(cards as usize) as u32
+    }
+
+    /// One page of the cards that fit: `{"total", "cards": [{"name", "cost", "types", "stats", "text", "colors",
+    /// "identity", "mana_value"}]}`. What a search can say is in the engine's `docs/FORMATS.md`, "Finding cards".
+    #[func]
+    fn find_cards(&mut self, search: VarDictionary) -> VarDictionary {
+        let found = read::<CardSearch>(&search.to_variant()).and_then(|search| {
+            self.index();
+            let index = self.index.as_mut().expect("it was just made");
+            index.find(&search, &self.formats)
+        });
+        self.note(found).map(|f| dictionary(&f)).unwrap_or_default()
+    }
+
     /// Starts a game from `{"format", "seed", "seats": [{"name", "deck", "bot"}]}`.
     #[func]
     fn start(&mut self, setup: VarDictionary) -> bool {
@@ -242,6 +273,10 @@ impl RulesEngine {
     fn format(&self, id: &str) -> Outcome<DeckRules> {
         let found = self.formats.iter().find(|f| f.id() == id);
         found.cloned().ok_or_else(|| format!("unknown format {id:?}"))
+    }
+
+    fn index(&mut self) -> &mut CardIndex {
+        self.index.get_or_insert_with(|| CardIndex::new(self.db.clone()))
     }
 
     fn note<T>(&mut self, result: Outcome<T>) -> Option<T> {

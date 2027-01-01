@@ -14,6 +14,7 @@ signal quit_wanted
 signal changed
 
 const GAME_MENU := preload("res://view/game_menu.tscn")
+const CARD_FINDER := preload("res://view/card_finder.tscn")
 const OWN := "My own list"
 const SURPRISE := "Something different each time"
 const SAME := "The same as yours"
@@ -56,6 +57,8 @@ var _shelf: Array[Dictionary] = []
 var _bot_rows: Array[Array] = []
 ## Above the field for a list of one's own.
 var _import: DeckImport
+## Finds cards for that list, while it is open.
+var _finder: CardFinder
 ## The host of a room chooses the format for everybody in it.
 var _format_is_fixed := false
 ## And its server has the cards, as a position in `_packs`. Otherwise -1.
@@ -146,6 +149,7 @@ func _ready() -> void:
 	_import = DeckImport.new(%OwnList, engine)
 	%OwnList.add_sibling(_import)
 	_import.get_parent().move_child(_import, %OwnList.get_index())
+	(%Find as Button).pressed.connect(_show_finder)
 	_start.pressed.connect(func() -> void:
 		# While pictures come, the same button begins without them.
 		if _waits:
@@ -214,6 +218,7 @@ func _fill() -> void:
 	%OwnList.visible = wish.deck == OWN
 	if (%OwnList as TextEdit).text != wish.list:
 		(%OwnList as TextEdit).text = wish.list
+	%Find.visible = wish.deck == OWN
 	%KeepRow.visible = wish.deck == OWN
 	if (%DeckName as LineEdit).text != wish.deck_name:
 		(%DeckName as LineEdit).text = wish.deck_name
@@ -281,6 +286,8 @@ func play_in(format: String, may_change: bool, pack := -1) -> void:
 		return
 	_format_is_fixed = not may_change
 	_take_format(known if known else _format())
+	if _finder:
+		_finder.take_format(_format())
 
 
 ## What a format asks for, such as "100 cards with the commander, one of each, 40 life, 2 to 6 players".
@@ -555,6 +562,29 @@ func _show_options() -> void:
 	$Root.add_child(menu)
 	menu.open(options, true, false)
 	Polish.appear(menu)
+
+
+## Over everything else, to put cards into the player's own list.
+func _show_finder() -> void:
+	_close_side()
+	_finder = CARD_FINDER.instantiate()
+	_finder.list_changed.connect(func(list: String) -> void:
+		wish.list = list
+		# The list names the commander now.
+		wish.leader = "")
+	_finder.close_wanted.connect(_close_finder)
+	$Root.add_child(_finder)
+	var said: Variant = engine.import_deck(wish.list).get("name")
+	_finder.open(engine, _faces, _format(), own_deck(), said if said else "")
+	Polish.appear(_finder)
+
+
+func _close_finder() -> void:
+	_finder.queue_free()
+	_finder = null
+	_fill()
+	changed.emit()
+	(%Find as Button).grab_focus(true)
 
 
 func _show_saved() -> void:

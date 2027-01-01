@@ -149,6 +149,12 @@ unique_name_in_owner = true
 layout_mode = 2
 placeholder_text = "One card per line:\n24 Forest\n4 Llanowar Elves"
 
+[node name="Find" type="Button" parent="Root/Panel/All/Scroll/Lines"]
+visible = false
+unique_name_in_owner = true
+layout_mode = 2
+text = "Find cards for it"
+
 [node name="LeaderRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 visible = false
 unique_name_in_owner = true

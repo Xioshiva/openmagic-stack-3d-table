@@ -280,37 +280,19 @@ func _write_on(b: Button, notes: PackedStringArray, strength: String) -> void:
 	middle.add_theme_constant_override("separation", 3)
 	b.add_child(middle)
 	for note in notes:
-		middle.add_child(_plate(note, 16))
+		middle.add_child(Style.plate(note, 16))
 	# They grow from a point to the size of their words, which is another one before they are in the window.
 	middle.set_anchors_preset(Control.PRESET_CENTER)
 	middle.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	middle.grow_vertical = Control.GROW_DIRECTION_BOTH
 	if strength:
-		var corner := _plate(strength, 24)
+		var corner := Style.plate(strength, 24)
 		b.add_child(corner)
 		corner.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 		for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 			corner.set_offset(side, -6)
 		corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
-
-
-static func _plate(words: String, high: int) -> PanelContainer:
-	var out := PanelContainer.new()
-	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	out.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(Style.NIGHT, 0.9)
-	back.set_corner_radius_all(6)
-	back.content_margin_left = 8
-	back.content_margin_right = 8
-	back.content_margin_top = 1
-	back.content_margin_bottom = 1
-	out.add_theme_stylebox_override("panel", back)
-	var text := Style.label(words, high)
-	text.add_theme_font_override("font", Style.numbers())
-	out.add_child(text)
-	return out
 
 
 func _refresh_pictures(key: String) -> void:

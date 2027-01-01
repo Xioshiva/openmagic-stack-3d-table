@@ -148,7 +148,7 @@ dependencies = [
 [[package]]
 name = "rules-bots"
 version = "0.1.0"
-source = "git+https://github.com/Xioshiva/openmagic-stack?rev=3f5e339aa77875b9ee0efbe935ae09d5df1bb791#3f5e339aa77875b9ee0efbe935ae09d5df1bb791"
+source = "git+https://github.com/Xioshiva/openmagic-stack?rev=72dc6ddc2bcc9bde4dcb8e07135158d6b7912feb#72dc6ddc2bcc9bde4dcb8e07135158d6b7912feb"
 dependencies = [
  "rules-core",
 ]
@@ -156,7 +156,7 @@ dependencies = [
 [[package]]
 name = "rules-cards"
 version = "0.1.0"
-source = "git+https://github.com/Xioshiva/openmagic-stack?rev=3f5e339aa77875b9ee0efbe935ae09d5df1bb791#3f5e339aa77875b9ee0efbe935ae09d5df1bb791"
+source = "git+https://github.com/Xioshiva/openmagic-stack?rev=72dc6ddc2bcc9bde4dcb8e07135158d6b7912feb#72dc6ddc2bcc9bde4dcb8e07135158d6b7912feb"
 dependencies = [
  "rules-core",
  "serde",
@@ -166,7 +166,7 @@ dependencies = [
 [[package]]
 name = "rules-core"
 version = "0.1.0"
-source = "git+https://github.com/Xioshiva/openmagic-stack?rev=3f5e339aa77875b9ee0efbe935ae09d5df1bb791#3f5e339aa77875b9ee0efbe935ae09d5df1bb791"
+source = "git+https://github.com/Xioshiva/openmagic-stack?rev=72dc6ddc2bcc9bde4dcb8e07135158d6b7912feb#72dc6ddc2bcc9bde4dcb8e07135158d6b7912feb"
 dependencies = [
  "serde",
  "serde_json",
@@ -175,7 +175,7 @@ dependencies = [
 [[package]]
 name = "rules-formats"
 version = "0.1.0"
-source = "git+https://github.com/Xioshiva/openmagic-stack?rev=3f5e339aa77875b9ee0efbe935ae09d5df1bb791#3f5e339aa77875b9ee0efbe935ae09d5df1bb791"
+source = "git+https://github.com/Xioshiva/openmagic-stack?rev=72dc6ddc2bcc9bde4dcb8e07135158d6b7912feb#72dc6ddc2bcc9bde4dcb8e07135158d6b7912feb"
 dependencies = [
  "rules-core",
  "serde",
@@ -199,7 +199,7 @@ dependencies = [
 [[package]]
 name = "rules-session"
 version = "0.1.0"
-source = "git+https://github.com/Xioshiva/openmagic-stack?rev=3f5e339aa77875b9ee0efbe935ae09d5df1bb791#3f5e339aa77875b9ee0efbe935ae09d5df1bb791"
+source = "git+https://github.com/Xioshiva/openmagic-stack?rev=72dc6ddc2bcc9bde4dcb8e07135158d6b7912feb#72dc6ddc2bcc9bde4dcb8e07135158d6b7912feb"
 dependencies = [
  "rules-core",
  "rules-formats",
