@@ -13,12 +13,9 @@ const RINGS := 200
 const SIDES := 14
 ## How far from the middle of each world it circles, how high, and how much it goes up and down there. In the
 ## water it swims.
-const CIRCLES := {Island.SKY: Vector3(0.27, 0.17, 0.05), Island.WATER: Vector3(0.165, 0.008, 0.032), Island.CRYSTAL: Vector3(0.29, 0.16, 0.05), Island.FIRE: Vector3(0.27, 0.25, 0.022)}
-## From one world to the next, past a player: over the edge, below the ground, and out again.
-const WAY: Array[Vector3] = [Vector3(1.24, 0.17, 0.97), Vector3(1.05, 0.15, 1.01), Vector3(0.83, 0.075, 1.055), Vector3(0.68, -0.005, 1.066), Vector3(0.54, -0.07, 1.045), Vector3(0, -0.076, 1.04),
-	Vector3(-0.54, -0.07, 1.045), Vector3(-0.68, 0.0, 1.066), Vector3(-0.83, 0.09, 1.075), Vector3(-1.02, 0.16, 1.03), Vector3(-1.24, 0.14, 1.0)]
+const CIRCLES := {Island.SKY: Vector3(0.27, 0.17, 0.05), Island.WATER: Vector3(0.165, 0.008, 0.032), Island.CRYSTAL: Vector3(0.29, 0.16, 0.05), Island.FIRE: Vector3(0.27, 0.25, 0.022), Island.GROVE: Vector3(0.29, 0.20, 0.05)}
 ## What shines between its scales in each world.
-const GLOWS := {Island.FIRE: Color("ff5a14"), Island.WATER: Color("18c8c0"), Island.CRYSTAL: Color("a45cff"), Island.SKY: Color("5c8cff")}
+const GLOWS := {Island.FIRE: Color("ff5a14"), Island.WATER: Color("18c8c0"), Island.CRYSTAL: Color("a45cff"), Island.SKY: Color("5c8cff"), Island.GROVE: Color("7be04a")}
 
 const BODY := "
 shader_type spatial;
@@ -108,6 +105,7 @@ void fragment() {
 	ROUGHNESS = 0.08;
 }"
 
+var _land: Island
 var _world := Island.FIRE
 var _goal := Island.FIRE
 var _road: Curve3D
@@ -128,7 +126,8 @@ var _spine := PackedVector3Array()
 var _breath: GPUParticles3D
 
 
-func _init() -> void:
+func _init(land: Island) -> void:
+	_land = land
 	_paint = Look._shader(BODY, {"thick": THICK})
 	var body := Look._shape(self, _body(), _paint)
 	body.custom_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 2, 4))
@@ -211,7 +210,7 @@ func touched(from: Vector3, way: Vector3) -> bool:
 
 
 func _circling(angle: float, time: float) -> Vector3:
-	var middle := Island.corner(_world)
+	var middle := _land.corner(_world)
 	var how := _circle()
 	var far := how.x * (1 + 0.08 * sin(time * 0.31))
 	return Vector3(middle.x + cos(angle) * far, how.y + how.z * sin(angle * 2 + time * 0.4 + _world), middle.y + sin(angle) * far)
@@ -231,8 +230,8 @@ func _process(delta: float) -> void:
 		_head_at = _road.sample_baked(_along, true)
 		if _along >= _road.get_baked_length():
 			_road = null
-			_world = (_world + 1) % 4
-			var from := Vector2(_head_at.x, _head_at.z) - Island.corner(_world)
+			_world = _next(_world)
+			var from := Vector2(_head_at.x, _head_at.z) - _land.corner(_world)
 			_angle = from.angle()
 	else:
 		_speed = lerpf(_speed, 0.6 if _goal != _world else 0.17 + 0.05 * sin(_time * 0.5), 1 - exp(-1.5 * delta))
@@ -241,10 +240,11 @@ func _process(delta: float) -> void:
 		_head_at = _head_at.lerp(_circling(_angle, _time), 1 - exp(-6 * delta))
 		if _goal != _world:
 			# Leaves where the way to the next world begins.
-			var leave := (-Island.corner(_world)).angle() + PI / 4
+			var leave := (-_land.corner(_world)).angle() + PI / 4
 			if absf(angle_difference(before, leave)) < 0.35 and angle_difference(_angle, leave) >= -0.05:
 				_set_out()
-	var above := _head_at.y > Island.height(Vector2(_head_at.x, _head_at.z)) if maxf(absf(_head_at.x), absf(_head_at.z)) > Look.HALF else true
+	var here := Vector2(_head_at.x, _head_at.z)
+	var above := _land.shape.beside(here) < 0 or _head_at.y > _land.height(here)
 	if above != _was_above:
 		_was_above = above
 		broke_through.emit(_head_at)
@@ -256,13 +256,41 @@ func _process(delta: float) -> void:
 	_follow(delta)
 
 
+## The world after this one, the way turns go.
+func _next(world: int) -> int:
+	var order := _land.shape.order
+	return order[(order.find(world) + 1) % order.size()]
+
+
+## From one world to the next, along the cloth. Past a player it goes over the edge, below the ground, and out again.
+func way_from(world: int) -> Array[Vector3]:
+	const STEP := 0.14
+	var out: Array[Vector3] = []
+	var to := _next(world)
+	var angle := _land.corner(world).angle()
+	var end := angle + fposmod(_land.corner(to).angle() - angle, TAU)
+	while angle < end:
+		var way := Vector2.from_angle(angle)
+		var high := 1.0
+		for seat in _land.shape.seats:
+			var own := seat.affine_inverse() * (Vector3(way.x, 0, way.y) * _land.rim(angle))
+			if own.z > 0.3:
+				high = minf(high, smoothstep(0.54, 1.0, absf(own.x)))
+		var at := way * (_land.rim(angle) + lerpf(0.042, 0.06, high))
+		out.append(Vector3(at.x, lerpf(-0.073, 0.155, high), at.y))
+		angle += STEP / _land.rim(angle)
+	# Into the circle that it flies there
+	var turned := Vector2.from_angle((-_land.corner(to)).angle() - PI / 4)
+	var last := _land.corner(to) + turned * (CIRCLES[to] as Vector3).x
+	out.append(Vector3(last.x, maxf(CIRCLES[to].y, 0.1), last.y))
+	return out
+
+
 func _set_out() -> void:
 	_road = Curve3D.new()
 	_road.bake_interval = 0.01
-	var turned := Basis(Vector3.UP, -PI / 2 * _world)
 	var points: Array[Vector3] = [_head_at]
-	for p in WAY.slice(1):
-		points.append(turned * p)
+	points.append_array(way_from(_world))
 	for i in points.size():
 		var way := (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]) / 6
 		if i == 0:

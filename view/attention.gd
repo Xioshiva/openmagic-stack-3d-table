@@ -36,9 +36,6 @@ func _init(people: Array[TableCharacter], with_rig: CameraRig, for_view: TableVi
 	view = for_view
 	for i in people.size():
 		_add(people[i], i if view else -1)
-	if view:
-		for one in view.watchers:
-			_add(one, -1)
 
 
 func _add(who: TableCharacter, seat: int) -> void:

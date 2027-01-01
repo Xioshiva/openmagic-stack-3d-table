@@ -110,6 +110,11 @@ func _process(_delta: float) -> void:
 		_draw_layers(count)
 
 
+## After the skin got another picture.
+func paint_again() -> void:
+	_count = -1
+
+
 ## How many layers are drawn at this step, near or far.
 static func how_many(step: int, far: bool) -> int:
 	var most := LAYERS[step]

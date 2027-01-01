@@ -1,6 +1,6 @@
 class_name Shapes
 extends RefCounted
-## Makes shapes from an outline: turned ones, as on a lathe, and frames around a square.
+## Makes shapes from an outline: turned ones, as on a lathe. TableShape.band draws one around the table.
 ## An outline is a row of points. Write a point twice for a sharp edge there.
 
 
@@ -21,24 +21,6 @@ static func turned(outline: PackedVector2Array, sides := 40) -> ArrayMesh:
 			along += outline[k].distance_to(outline[maxi(k - 1, 0)])
 			out.add(way * outline[k].x + Vector3(0, outline[k].y, 0), way * normals[k].x + Vector3(0, normals[k].y, 0), Vector2(angle * widest, along))
 	out.join(sides, outline.size(), outline)
-	return out.mesh()
-
-
-## Draws an outline along the four sides of a square that reaches `half` to every side. Its points are
-## (distance outwards, height), from the inside to the outside. UV follows each side in metres, so that wood
-## looks sawn.
-static func frame(half: float, outline: PackedVector2Array) -> ArrayMesh:
-	var normals := _normals(outline, -1)
-	var out := Builder.new()
-	for side in 4:
-		var turned := Basis(Vector3.UP, side * PI / 2)
-		var first := out.count()
-		for i in 2:
-			for k in outline.size():
-				var end := (half + outline[k].x) * (i * 2 - 1)
-				var p := Vector3(end, outline[k].y, half + outline[k].x)
-				out.add(turned * p, turned * Vector3(0, normals[k].y, normals[k].x), Vector2(p.x + side * 0.37, p.z - p.y), turned.x)
-		out.join(1, outline.size(), outline, first)
 	return out.mesh()
 
 
@@ -210,15 +192,17 @@ class Builder:
 	var _normals := PackedVector3Array()
 	var _tangents := PackedFloat32Array()
 	var _uvs := PackedVector2Array()
+	var _second := PackedVector2Array()
 	var _indices := PackedInt32Array()
 
 	func count() -> int:
 		return _points.size()
 
-	func add(point: Vector3, normal: Vector3, uv: Vector2, along := Vector3.ZERO) -> void:
+	func add(point: Vector3, normal: Vector3, uv: Vector2, along := Vector3.ZERO, second := Vector2.ZERO) -> void:
 		_points.append(point)
 		_normals.append(normal.normalized())
 		_uvs.append(uv)
+		_second.append(second)
 		var tangent := along if along else Vector3.UP.cross(normal).normalized()
 		if not tangent:
 			tangent = Vector3.RIGHT
@@ -251,6 +235,7 @@ class Builder:
 		arrays[Mesh.ARRAY_NORMAL] = _normals
 		arrays[Mesh.ARRAY_TANGENT] = _tangents
 		arrays[Mesh.ARRAY_TEX_UV] = _uvs
+		arrays[Mesh.ARRAY_TEX_UV2] = _second
 		arrays[Mesh.ARRAY_INDEX] = _indices
 		var out := ArrayMesh.new()
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

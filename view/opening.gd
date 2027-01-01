@@ -40,8 +40,12 @@ func _init(view: TableView, rig: CameraRig, board: Board, light: Environment, so
 	_sounds = sounds
 	if not short:
 		_seats.assign(range(view.people.size()))
-		# Whoever sits opposite comes last: from there the camera goes straight back to our seat.
-		_seats.sort_custom(func(a: int, b: int) -> bool: return _angle(a) < _angle(b))
+		# Whoever sits opposite comes last: from there the camera goes straight back to our seat. If there are many, it
+		# goes once around the table.
+		if _seats.size() > 4:
+			_seats.sort_custom(func(a: int, b: int) -> bool: return view.place_of(a) < view.place_of(b))
+		else:
+			_seats.sort_custom(func(a: int, b: int) -> bool: return _angle(a) < _angle(b))
 	if view.people.size() > 0:
 		_seats.erase(view.game.seat)
 		if not short:
@@ -170,7 +174,7 @@ static func _ease_over(t: float) -> float:
 func _wake(i: int) -> void:
 	var realm := _board.realms[i]
 	realm.stir(1.0)
-	_sounds.play({Island.FIRE: "cast_R", Island.WATER: "cast_U", Island.CRYSTAL: "cast", Island.SKY: "cast_W"}[realm.world], realm.global_position, -3)
+	_sounds.play({Island.FIRE: "cast_R", Island.WATER: "cast_U", Island.CRYSTAL: "cast", Island.SKY: "cast_W", Island.GROVE: "cast_G"}[realm.world], realm.global_position, -3)
 	if i == _board.realms.size() - 1:
 		_board.garden.bloom(1)
 

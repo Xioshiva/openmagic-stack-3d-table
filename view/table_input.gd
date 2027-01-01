@@ -229,7 +229,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		for i in range(1, view.people.size()):
 			if event.is_action_pressed("view_seat_%d" % i):
-				view.rig.go_to_seat(view.turn_of(posmod(view.game.seat + i, view.people.size())))
+				view.rig.go_to_seat(view.people[posmod(view.game.seat + i, view.people.size())].global_transform)
 
 
 ## A letting go of the mouse is a click, a card that is played, or an arrow that found its target.

@@ -69,7 +69,7 @@ func _run() -> void:
 	_main.rig.go_above()
 	await _wait(1.5)
 	await _picture("above")
-	_main.rig.go_to_seat(PI)
+	_main.rig.go_to_seat(TableShape.of(opponents + 1).chair((opponents + 1) / 2))
 	await _wait(1.5)
 	await _picture("opponent")
 	print("turn %d, %d pictures, %d frames per second" % [game.state.view.turn, _count, Engine.get_frames_per_second()])

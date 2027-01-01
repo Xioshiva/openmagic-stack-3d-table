@@ -38,37 +38,51 @@ func characters() -> Array[Dictionary]:
 	return out if out else super()
 
 
+func again() -> Array[Color]:
+	var out: Array[Color] = []
+	out.assign(_about.get("again", ["#ec4f86", "#b066e6"]).map(func(color: String) -> Color: return Color(color)))
+	return out if out else super()
+
+
 func character(index: int) -> TableCharacter:
 	var all: Array = _about.get("characters", [])
 	if all.is_empty():
 		return super(index)
-	var about: Dictionary = all[index]
-	var model := _model(about.file)
+	var who := index
+	index = index % AGAIN % all.size()
+	var one: Dictionary = all[index]
+	var model := _model(one.file)
 	var out: TableCharacter
 	if model:
-		_dress(model, about)
-		model.position.y += about.get("up", 0.0)
-		out = SkeletonCharacter.from_model(model, about.get("back", 0.0), about.get("hold", {}), _pose(about.get("pose", {})))
-		var seat := _model(about.seat) if about.has("seat") else null
+		_dress(model, one)
+		model.position.y += one.get("up", 0.0)
+		out = SkeletonCharacter.from_model(model, one.get("back", 0.0), one.get("hold", {}), _pose(one.get("pose", {})))
+		var seat := _model(one.seat) if one.has("seat") else null
 		if seat:
-			seat.position.z -= about.get("back", 0.0)
+			seat.position.z -= one.get("back", 0.0)
 			for mesh: MeshInstance3D in seat.find_children("*", "MeshInstance3D", true, false):
 				mesh.layers = 2
 			out.add_child(seat)
 	else:
-		out = TableCharacter.pawn(Color(about.get("color", "#d9a85f")))
-	out.temper.merge(all[index].get("temper", {}), true)
-	out.idle.likes = all[index].get("rest", {})
+		out = TableCharacter.pawn(about(who).color)
+	out.temper.merge(one.get("temper", {}), true)
+	out.idle.likes = one.get("rest", {})
 	if out is SkeletonCharacter:
-		out.tucked = all[index].get("tucked", {})
-		_paint(model, all[index].get("paint", {}))
+		out.tucked = one.get("tucked", {})
+		_paint(model, one.get("paint", {}))
+		if who >= AGAIN:
+			model.add_child(Dye.new(characters()[index].color, about(who).color))
 	return out
 
 
 func portrait(index: int) -> Texture2D:
-	var who := characters()[index]
+	var who := about(index)
 	var file := folder.path_join("portraits").path_join("%s.png" % who.id)
-	return Portraits.framed(Image.load_from_file(file) if FileAccess.file_exists(file) else null, who.color)
+	var face := Image.load_from_file(file) if FileAccess.file_exists(file) else null
+	if face and index >= AGAIN:
+		face.resize(Portraits.SIZE, Portraits.SIZE, Image.INTERPOLATE_LANCZOS)
+		face = Dye.picture(face, characters()[index % AGAIN].color, who.color)
+	return Portraits.framed(face, who.color)
 
 
 ## Takes away what is not needed, and lets fur grow.

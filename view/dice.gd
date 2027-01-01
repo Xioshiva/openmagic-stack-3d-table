@@ -10,6 +10,8 @@ signal knocked(at: Vector3, how: float)
 var camera: Camera3D
 var _held: RigidBody3D
 var _dice: Array[RigidBody3D] = []
+var _shape: TableShape
+var _table: StaticBody3D
 var _aim := Vector3.ZERO
 
 
@@ -17,34 +19,40 @@ func _ready() -> void:
 	# The engine lets things sink into each other by a centimetre, which is a third of a die.
 	PhysicsServer3D.space_set_param(get_world_3d().space, PhysicsServer3D.SPACE_PARAM_CONTACT_MAX_ALLOWED_PENETRATION, 0.0004)
 	_draw_numbers()
-	var table := StaticBody3D.new()
-	_wall(table, Vector3(Look.HALF * 2, 0.1, Look.HALF * 2), Vector3(0, Look.TABLE_HEIGHT - 0.05, 0))
-	for i in 4:
-		var out := Vector3.BACK.rotated(Vector3.UP, i * PI / 2)
-		var size := Vector3(Look.HALF * 2, 1.2, 0.1) if i % 2 == 0 else Vector3(0.1, 1.2, Look.HALF * 2)
-		_wall(table, size, out * (Look.HALF + 0.05) + Vector3(0, Look.TABLE_HEIGHT + 0.5, 0))
-	add_child(table)
 	var colors: Array[Color] = [Color("c23a4b"), Color("3fae8c"), Color("4b7fd1"), Color("d9a13f")]
 	for i in colors.size():
 		_die(colors[i], Vector3.ZERO)
-	put_away(4)
+	put_away(TableShape.of(4))
 
 
-## Lays the dice where they hide no cards: beside the middle of the table if two play, otherwise around it.
-func put_away(players: int) -> void:
+## Lays the dice on a table of this shape, where they hide no cards. They do not fall off it.
+func put_away(shape: TableShape) -> void:
+	if shape != _shape:
+		_shape = shape
+		if _table:
+			_table.queue_free()
+		_table = StaticBody3D.new()
+		_wall(Vector3(4, 0.1, 4), Transform3D(Basis.IDENTITY, Vector3(0, Look.TABLE_HEIGHT - 0.05, 0)))
+		const WALLS := 48
+		for i in WALLS:
+			var from := Vector2.from_angle(TAU * i / WALLS) * shape.edge(TAU * i / WALLS)
+			var to := Vector2.from_angle(TAU * (i + 1) / WALLS) * shape.edge(TAU * (i + 1) / WALLS)
+			var along := (to - from).normalized()
+			var middle := (from + to) / 2 + Vector2(along.y, -along.x) * 0.05
+			_wall(Vector3(from.distance_to(to) + 0.03, 1.2, 0.1), Transform3D(Basis(Vector3.UP, -along.angle()), Vector3(middle.x, Look.TABLE_HEIGHT + 0.5, middle.y)))
+		add_child(_table)
 	for i in _dice.size():
-		var at := Vector3(-0.42 - i * 0.055, 0, 0.025 * (i % 2 * 2 - 1)) if players < 3 else Vector3(0.272, 0, 0.272).rotated(Vector3.UP, i * PI / 2)
 		_dice[i].linear_velocity = Vector3.ZERO
-		_dice[i].position = at + Vector3(0, Look.TABLE_HEIGHT + 0.03, 0)
+		_dice[i].position = Vector3(shape.free[i].x, Look.TABLE_HEIGHT + 0.03, shape.free[i].y)
 
 
-func _wall(body: StaticBody3D, size: Vector3, at: Vector3) -> void:
-	var shape := CollisionShape3D.new()
+func _wall(size: Vector3, place: Transform3D) -> void:
+	var wall := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
-	shape.shape = box
-	shape.position = at
-	body.add_child(shape)
+	wall.shape = box
+	wall.transform = place
+	_table.add_child(wall)
 
 
 ## Draws the numbers from 1 to 20 on one picture, 5 in a row. 6 and 9 have a dot.

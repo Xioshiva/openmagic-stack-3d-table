@@ -20,8 +20,6 @@ var faces: CardFaces
 var sounds: Sounds
 ## The characters by seat.
 var people: Array[TableCharacter] = []
-## Characters who sit beside the table and only look.
-var watchers: Array[TableCharacter] = []
 
 var _layout: TableLayout
 var _back: StandardMaterial3D
@@ -165,12 +163,13 @@ func _choose_effects() -> void:
 
 
 func color_of(seat: int) -> Color:
-	return look.characters()[people[seat].get_meta("who", seat)].color
+	return look.about(people[seat].get_meta("who", seat)).color
 
 
 func _new_card(id: int) -> Card3D:
 	var card := Card3D.new()
 	card.id = id
+	card.shape = _layout.shape
 	add_child(card)
 	card.landed.connect(_on_landed.bind(card))
 	return card
@@ -746,6 +745,11 @@ func pile_place(seat: int, which: String) -> Transform3D:
 
 func turn_of(seat: int) -> float:
 	return _layout.turn_of(seat)
+
+
+## How many seats after ours this one is.
+func place_of(seat: int) -> int:
+	return _layout.place_of(seat)
 
 
 func _use(option: Dictionary) -> void:

@@ -1,7 +1,8 @@
 class_name Board
 extends Node3D
-## What the game is played on: a cloth on an island that floats in the air. Each corner is a world of its own,
-## and a dragon goes from one to the next, to whoever's turn it is. Look says what the cloth is made of.
+## What the game is played on: a cloth on an island that floats in the air. Between the players are worlds of their own,
+## and a dragon goes from one to the next, to whoever's turn it is. TableShape says what shape all of it has for how
+## many players, and Look what the cloth is made of.
 ## Nothing of this means anything to the rules, and nothing of it reaches over the cloth.
 
 ## Something here makes a sound: a name from Sounds, where, how loud and how high.
@@ -11,41 +12,54 @@ signal poked(at: Vector3)
 
 ## Cards, dice and characters in front of a world keep the click for themselves.
 const BEFORE := 2 | 4 | 8
-## Which world wakes for a spell of this colour. Green belongs to everything that grows.
-const COLORS := {"R": Island.FIRE, "U": Island.WATER, "B": Island.CRYSTAL, "W": Island.SKY}
-## Pieces that broke off the island: how far around, how far out, how high and how big.
-const PIECES: Array = [[-2.62, 1.98, 0.42, 0.085], [-2.18, 1.86, 0.20, 0.13], [-2.02, 2.12, 0.62, 0.06], [-0.55, 1.92, 0.36, 0.10], [-0.92, 2.08, 0.58, 0.075], [-1.08, 1.84, 0.12, 0.07],
-	[0.52, 1.88, 0.16, 0.09], [0.98, 1.95, 0.30, 0.07], [2.16, 1.95, 0.28, 0.08], [2.62, 1.88, 0.14, 0.095]]
+## Which world wakes for a spell of this colour. Green also belongs to everything that grows.
+const COLORS := {"R": Island.FIRE, "U": Island.WATER, "B": Island.CRYSTAL, "W": Island.SKY, "G": Island.GROVE}
+static var KINDS := {Island.SKY: Heavens, Island.WATER: Lagoon, Island.CRYSTAL: Crystals, Island.FIRE: Volcano, Island.GROVE: Grove}
+## In which order they come out of the land, when a game begins.
+const GROWN: Array[int] = [Island.FIRE, Island.WATER, Island.CRYSTAL, Island.SKY, Island.GROVE]
+## Pieces that broke off the island: from which world, how far around and further out than its middle, how high and how big.
+const PIECES: Array = [[Island.CRYSTAL, 0.26, 0.22, 0.42, 0.085], [Island.CRYSTAL, -0.18, 0.11, 0.20, 0.13], [Island.CRYSTAL, -0.33, 0.37, 0.62, 0.06],
+	[Island.WATER, -0.24, 0.17, 0.36, 0.10], [Island.WATER, 0.14, 0.33, 0.58, 0.075], [Island.WATER, 0.30, 0.09, 0.12, 0.07], [Island.SKY, 0.27, 0.13, 0.16, 0.09], [Island.SKY, -0.19, 0.20, 0.30, 0.07],
+	[Island.FIRE, 0.20, 0.20, 0.28, 0.08], [Island.FIRE, -0.26, 0.13, 0.14, 0.095], [Island.GROVE, 0.22, 0.20, 0.50, 0.08], [Island.GROVE, -0.25, 0.24, 0.30, 0.07]]
 
+var shape: TableShape
+var land: Island
 var realms: Array[Realm] = []
-var garden := Garden.new()
-var dragon := Dragon.new()
-var around := Around.new()
-## A stone for every side of the island, from ours on, as the clock goes.
+var garden: Garden
+var dragon: Dragon
+var around: Around
+## A stone before every player, from us on, as the clock goes.
 var _stones: Array[MeshInstance3D] = []
 var _runes: ShaderMaterial
-var _colors := PackedColorArray([Color.BLACK, Color.BLACK, Color.BLACK, Color.BLACK])
+var _colors := PackedColorArray()
+var _lit := PackedFloat32Array()
 var _pieces: Array[Node3D] = []
 var _time := 0.0
 
 
-func _init(cloth: Material) -> void:
+func _init(cloth: Material, players := 4) -> void:
+	shape = TableShape.of(players)
+	land = Island.new(shape)
+	garden = Garden.new(land)
+	dragon = Dragon.new(land)
+	around = Around.new(land)
 	add_to_group("board")
 	var top := Vector3(0, Look.TABLE_HEIGHT, 0)
-	var sheet := PlaneMesh.new()
-	sheet.size = Vector2.ONE * Look.HALF * 2
-	Look._shape(self, sheet, cloth, top)
+	Cloth.cut(shape, cloth, self, top)
+	_colors.resize(TableShape.MOST)
+	_lit.resize(TableShape.MOST)
 	# A gilded lip at the cloth, and a band of stone with runes around it.
-	Look._shape(self, Shapes.frame(Look.HALF, [Vector2(-0.0005, -0.004), Vector2(-0.0005, 0.0065), Vector2(0.0012, 0.0105), Vector2(0.0038, 0.012), Vector2(0.0064, 0.0112), Vector2(0.0076, 0.008)]), Look._brass(), top)
-	_runes = Look._shader(RUNES, {"noise": Realm.smoke(), "cracks": Island.cracks(), "half_size": Look.HALF, "colors": _colors, "lit": PackedFloat32Array([0, 0, 0, 0])})
-	Look._shape(self, Shapes.frame(Look.HALF, [Vector2(0.0072, 0.006), Vector2(0.0085, 0.0125), Vector2(0.011, 0.0145), Vector2(0.0115, 0.0145), Vector2(0.0465, 0.0155), Vector2(0.0465, 0.0155), Vector2(0.0505, 0.012), Vector2(0.0515, 0.0)]), _runes, top)
-	var land := Look._shape(self, Island.mesh(), Island.paint(), top)
-	land.name = "Land"
+	Look._shape(self, shape.band([Vector2(-0.0005, -0.004), Vector2(-0.0005, 0.0065), Vector2(0.0012, 0.0105), Vector2(0.0038, 0.012), Vector2(0.0064, 0.0112), Vector2(0.0076, 0.008)]), Look._brass(), top)
+	_runes = Look._shader(RUNES, {"noise": Realm.smoke(), "cracks": Island.cracks(), "colors": _colors, "lit": _lit})
+	Look._shape(self, shape.band([Vector2(0.0072, 0.006), Vector2(0.0085, 0.0125), Vector2(0.011, 0.0145), Vector2(0.0115, 0.0145), Vector2(0.0465, 0.0155), Vector2(0.0465, 0.0155), Vector2(0.0505, 0.012), Vector2(0.0515, 0.0)]), _runes, top)
+	Look._shape(self, land.mesh(), Island.paint(), top).name = "Land"
 	garden.position = top
 	add_child(garden)
 	_set_stones(top)
-	for kind: Array in [[Volcano, Island.FIRE], [Lagoon, Island.WATER], [Crystals, Island.CRYSTAL], [Heavens, Island.SKY]]:
-		var realm: Realm = kind[0].new(kind[1])
+	for world in GROWN:
+		if world >= shape.worlds.size():
+			continue
+		var realm: Realm = KINDS[world].new(world, land)
 		realm.sounded.connect(func(name: String, louder: float, pitch: float) -> void: sounded.emit(name, realm.global_position, louder, pitch))
 		add_child(realm)
 		realms.append(realm)
@@ -53,7 +67,8 @@ func _init(cloth: Material) -> void:
 	dragon.broke_through.connect(_burst)
 	add_child(dragon)
 	for i in PIECES.size():
-		_piece(i)
+		if PIECES[i][0] < shape.worlds.size():
+			_piece(i)
 	add_child(around)
 	# What keeps it in the air
 	var glow := OmniLight3D.new()
@@ -68,11 +83,14 @@ func _init(cloth: Material) -> void:
 ## A small floating rock with something on it.
 func _piece(i: int) -> void:
 	var one: Array = PIECES[i]
-	var size: float = one[3]
+	var size: float = one[4]
 	var out := Node3D.new()
-	out.position = Vector3(sin(one[0]) * one[1], one[2], cos(one[0]) * one[1])
+	# With many players, there is less room between two of them.
+	var at: Vector2 = shape.worlds[one[0]].rotated(one[1] * minf(1.0, 4.5 / shape.players))
+	at *= minf(1 + one[2] / at.length(), 2.15 / at.length())
+	out.position = Vector3(at.x, one[3], at.y)
 	out.rotation.y = i * 1.9
-	out.set_meta("high", one[2])
+	out.set_meta("high", one[3])
 	var rock := StandardMaterial3D.new()
 	rock.albedo_color = Color("5d564f").lerp(Color("4a4468"), 0.5 * (i % 3))
 	rock.roughness = 0.95
@@ -91,15 +109,17 @@ func _piece(i: int) -> void:
 	_pieces.append(out)
 
 
-## An oval stone in the middle of each side, which shines in a player's colour.
+## An oval stone before each player, which shines in a player's colour.
 func _set_stones(top: Vector3) -> void:
 	var brass := Look._brass()
 	var mount := Shapes.turned([Vector2(0.0205, -0.004), Vector2(0.0195, 0.0035), Vector2(0.0165, 0.0055), Vector2(0.0145, 0.0045), Vector2(0.0135, 0.0035), Vector2(0.0135, 0.0035), Vector2(0, 0.0035)], 40)
 	var stone := Shapes.turned([Vector2(0.0128, 0.002), Vector2(0.0125, 0.0052), Vector2(0.0108, 0.0082), Vector2(0.0075, 0.0105), Vector2(0.0038, 0.0117), Vector2(0, 0.012)], 40)
 	var paint := Look._shader(STONE)
-	for side in 4:
-		var turned := Basis(Vector3.UP, TableLayout.TURNS[4][side])
-		var place := Transform3D(turned * Basis.from_scale(Vector3(1.75, 1, 1)), top + turned * Vector3(0, 0.0142, Look.HALF + 0.029))
+	for seat in shape.seats:
+		# The edge there may be round and a little further out than the cloth of this player needs to be.
+		var edge := shape.edge_before(seat)
+		var turned := seat.basis
+		var place := Transform3D(turned * Basis.from_scale(Vector3(1.75, 1, 1)), top + seat * Vector3(0, 0.0142, edge + 0.029))
 		Look._shape(self, mount, brass).transform = place
 		var gem := Look._shape(self, stone, paint)
 		gem.transform = place
@@ -107,36 +127,31 @@ func _set_stones(top: Vector3) -> void:
 		_stones.append(gem)
 		for way: int in [-1, 1]:
 			var wing := Look._shape(self, Shapes.star(4, 0.0045, 0.019, 0.0045), brass)
-			wing.transform = Transform3D(turned * Basis.from_scale(Vector3(1.1, 1, 0.6)), top + turned * Vector3(way * 0.043, 0.0152, Look.HALF + 0.029))
+			wing.transform = Transform3D(turned * Basis.from_scale(Vector3(1.1, 1, 0.6)), top + seat * Vector3(way * 0.043, 0.0152, edge + 0.029))
 
 
-## Shows who sits where: a colour for each side with a player, by its turn around the table. On the `active`
-## side the runes and the stone shine, and the dragon goes there.
-func show_players(colors: Dictionary, active: float) -> void:
-	for side in 4:
-		var turn: float = TableLayout.TURNS[4][side]
-		var color := Color("b98a4a")
-		for at: float in colors:
-			if absf(angle_difference(at, turn)) < 0.1:
-				color = colors[at]
-		_stones[side].set_instance_shader_parameter("color", color)
-		_colors[side] = color
-		var lit := 1.0 if absf(angle_difference(active, turn)) < 0.1 else 0.0
+## Shows who sits where: the colour of every player, from us on. Before the `active` one the runes and the stone shine,
+## and the dragon goes there.
+func show_players(colors: Array, active: int) -> void:
+	for place in _stones.size():
+		var color: Color = colors[place] if place < colors.size() else Color("b98a4a")
+		_stones[place].set_instance_shader_parameter("color", color)
+		_colors[place] = color
+		var lit := 1.0 if place == active else 0.0
 		if lit:
-			# To the left of that player: from our seat, questions cover the other corner.
-			dragon.visit((side + 1) % 4)
-		var stone := _stones[side]
+			# To the left of that player: from our seat, questions cover the other side.
+			dragon.visit(shape.world_left_of(place))
+		var stone := _stones[place]
 		if stone.get_meta("lit", 0.0) != lit:
-			create_tween().tween_method(_light_up.bind(side), 1 - lit, lit, 0.9)
+			create_tween().tween_method(_light_up.bind(place), 1 - lit, lit, 0.9)
 			stone.set_meta("lit", lit)
 	_runes.set_shader_parameter("colors", _colors)
 
 
-func _light_up(t: float, side: int) -> void:
-	_stones[side].set_instance_shader_parameter("lit", t)
-	var lit: PackedFloat32Array = _runes.get_shader_parameter("lit")
-	lit[side] = t
-	_runes.set_shader_parameter("lit", lit)
+func _light_up(t: float, place: int) -> void:
+	_stones[place].set_instance_shader_parameter("lit", t)
+	_lit[place] = t
+	_runes.set_shader_parameter("lit", _lit)
 
 
 ## How far one of `realms` has come out of the land, from 0 to 1. Opening lets them grow.
@@ -160,7 +175,7 @@ func stir(colors: Array, power: float) -> void:
 		garden.bloom(power if colors else power * 0.4)
 	if power > 0.8:
 		dragon.roar()
-	var tints: Array = colors.map(func(c: String) -> Color: return Dragon.GLOWS[COLORS[c]] if COLORS.has(c) else Color("7be04a"))
+	var tints: Array = colors.map(func(c: String) -> Color: return Dragon.GLOWS[COLORS[c]])
 	around.stir(tints[0].lerp(tints[-1], 0.5) if tints else Color("d8c8a0"), power)
 
 
@@ -202,9 +217,8 @@ const RUNES := "
 shader_type spatial;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D cracks : filter_linear_mipmap, repeat_enable;
-uniform float half_size;
-uniform vec4 colors[4] : source_color;
-uniform float lit[4];
+uniform vec4 colors[6] : source_color;
+uniform float lit[6];
 varying vec3 at;
 float chance(float n) { return fract(sin(n * 78.233 + 3.7) * 43758.5453); }
 float bar(vec2 p, vec2 a, vec2 b) {
@@ -214,10 +228,9 @@ float bar(vec2 p, vec2 a, vec2 b) {
 }
 void vertex() { at = VERTEX; }
 void fragment() {
-	bool wide = abs(at.x) > abs(at.z);
-	int side = wide ? (at.x < 0.0 ? 1 : 3) : (at.z < 0.0 ? 2 : 0);
-	float along = side == 0 ? at.x : side == 1 ? at.z : side == 2 ? -at.x : -at.z;
-	float off = (wide ? abs(at.x) : abs(at.z)) - half_size;
+	int side = int(UV2.x + 0.5);
+	float along = UV.x;
+	float off = UV.y;
 	const float CELL = 0.036;
 	float number = floor(along / CELL) + float(side) * 101.0;
 	vec2 p = vec2((fract(along / CELL) - 0.5) * CELL, off - 0.029);

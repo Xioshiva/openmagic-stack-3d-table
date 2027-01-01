@@ -52,15 +52,20 @@ shader_type spatial;
 " + PATTERN + "
 uniform vec3 paint : source_color;
 uniform vec3 thread : source_color;
-uniform float half_size;
+uniform float bends[6];
+uniform vec2 marks[6];
 varying vec2 place;
-void vertex() { place = VERTEX.xz; }
+// How many bends of the vine it is to where the part of this player begins
+varying float along;
+void vertex() {
+	place = VERTEX.xz;
+	along = UV2.y * bends[int(UV2.x + 0.5)];
+}
 
-// A vine along the edge, `along` from the corner and `off` from its own middle, with flowers in its bends.
-float vine(float along, float off) {
+// A vine along the edge, `at` in bends and `off` from its own middle, with flowers in its bends.
+float vine(float at, float off) {
 	const float BEND = 0.0502;
 	const float WAVE = 0.0085;
-	float at = along / BEND;
 	float up = mod(floor(at), 2.0) < 0.5 ? 1.0 : -1.0;
 	float u = (fract(at) - 0.5) * BEND;
 	off *= up;
@@ -75,14 +80,15 @@ float vine(float along, float off) {
 }
 
 // How far this point is from the gold thread.
-float sewn(vec2 at) {
+float sewn(vec2 at, float bend, float edge) {
 	const float BAND = 0.047;
-	vec2 q = abs(at);
-	float edge = half_size - max(q.x, q.y);
-	float along = half_size - BAND - min(q.x, q.y);
-	vec2 corner = q - (half_size - BAND);
-	float far = length(corner);
-	far = far < 0.034 ? min(min(star(corner, 8.0, 0.009, 0.026), abs(far - 0.0285) - 0.0009), abs(length(corner) - 0.0065) - 0.0) : vine(along - 0.0, BAND - edge);
+	// A star between two players
+	vec2 star_at = at - marks[0];
+	for (int i = 1; i < 6; i++) {
+		if (length(at - marks[i]) < length(star_at)) star_at = at - marks[i];
+	}
+	float far = length(star_at);
+	far = far < 0.034 ? min(min(star(star_at, 8.0, 0.009, 0.026), abs(far - 0.0285) - 0.0009), abs(far - 0.0065)) : vine(bend, BAND - edge);
 	far = min(far, abs(edge - 0.0755) - 0.0014);
 	far = min(far, abs(edge - 0.0805) - 0.0005);
 	far = min(far, abs(edge - 0.0195) - 0.0008);
@@ -91,21 +97,24 @@ float sewn(vec2 at) {
 
 void fragment() {
 	float soft = max(length(fwidth(place)) * 0.6, 0.00005);
-	float edge = half_size - max(abs(place.x), abs(place.y));
+	float edge = -UV.y;
 	float from = length(place);
 	float inside = smoothstep(0.079, 0.084, edge);
 	float pattern = woven(place, soft) * inside;
 	// Darker outside the thread, and lighter towards the middle
 	vec3 color = paint * mix(0.62, 1.0, inside) * mix(1.12, 0.82, smoothstep(0.2, 1.25, from));
 	color *= mix(0.9, 1.34, pattern);
-	float gold = inked(sewn(place), soft);
-	// Thread lies on the cloth, so it throws a small shadow.
-	float shade = inked(sewn(place + vec2(0.0008, -0.0016)), 0.0016 + soft);
+	float gold = 0.0;
+	float shade = 0.0;
+	if (edge < 0.084) {
+		gold = inked(sewn(place, along, edge), soft);
+		// Thread lies on the cloth, so it throws a small shadow.
+		shade = inked(sewn(place + vec2(0.0008, -0.0012), along + 0.02, edge - 0.0012), 0.0016 + soft);
+	}
 	color *= 1.0 - 0.6 * shade;
 	// A twisted cord where the cloth ends
 	float cord = inked(abs(edge - 0.0085) - 0.0048, soft);
-	float along = abs(place.x) > abs(place.y) ? place.y : place.x;
-	float twist = sin((along + (edge - 0.0085) * 1.1) * 900.0);
+	float twist = sin((UV.x + (edge - 0.0085) * 1.1) * 900.0);
 	float round = 1.0 - pow(abs(edge - 0.0085) / 0.0048, 2.0) * 0.55;
 	float fine = smoothstep(0.0035, 0.001, soft);
 	float stitches = mix(0.8, 0.72 + 0.28 * sin((place.x + place.y) * 2600.0), smoothstep(0.0011, 0.0004, soft));
@@ -126,7 +135,7 @@ const PICTURE_CODE := "
 shader_type spatial;
 " + PATTERN + "
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float half_size;
+uniform float reach;
 varying vec2 place;
 void vertex() {
 	place = VERTEX.xz;
@@ -151,10 +160,10 @@ vec3 smooth_picture(vec2 uv) {
 		mix(textureLod(picture, vec2(high.x, low.y), 0.0).rgb, textureLod(picture, low, 0.0).rgb, share.x), share.y);
 }
 void fragment() {
-	float edge = half_size - max(abs(place.x), abs(place.y));
+	float edge = -UV.y;
 	NORMAL_MAP = fibre_normal(place);
 	NORMAL_MAP_DEPTH = 0.55;
-	ALBEDO = smooth_picture(UV) * mix(0.5, 1.0, smoothstep(-0.005, 0.075, edge));
+	ALBEDO = smooth_picture(place / reach * 0.5 + 0.5) * mix(0.5, 1.0, smoothstep(-0.005, 0.075, edge));
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.1;
 	RIM = 0.18;
@@ -166,11 +175,35 @@ static var _fibres: NoiseTexture2D
 
 ## Velvet in this colour, sewn with this thread.
 static func velvet(color: Color, thread: Color) -> ShaderMaterial:
-	return Look._shader(CODE, {"paint": color, "thread": thread, "half_size": Look.HALF, "fibres": fibres()})
+	return Look._shader(CODE, {"paint": color, "thread": thread, "fibres": fibres()})
 
 
 static func printed(picture: Texture2D) -> ShaderMaterial:
-	return Look._shader(PICTURE_CODE, {"picture": picture, "half_size": Look.HALF, "fibres": fibres()})
+	return Look._shader(PICTURE_CODE, {"picture": picture, "fibres": fibres()})
+
+
+## Cuts the cloth for this table, and adds it to `parent`. What is sewn on it follows its edge.
+static func cut(shape: TableShape, paint: Material, parent: Node3D, at: Vector3) -> void:
+	# The border is as wide as what is sewn on it. Inside of that, nothing changes with the edge.
+	const BORDER := 0.1
+	Look._shape(parent, shape.band([Vector2(-BORDER, 0), Vector2(-0.047, 0), Vector2(0, 0)]), paint, at)
+	Look._shape(parent, shape.sheet(-BORDER), paint, at)
+	if paint is ShaderMaterial:
+		var line := shape.ring(-0.047)
+		var starts := shape.starts()
+		var marks := PackedVector2Array()
+		var bends := PackedFloat32Array()
+		for i in 6:
+			var from := starts[i % (starts.size() - 1)]
+			var long := 0.0
+			for k in range(from, starts[i % (starts.size() - 1) + 1]):
+				long += line[k].distance_to(line[k + 1])
+			marks.append(line[from])
+			# An uneven number, so that the vine is the same at both ends of each part.
+			bends.append(roundf(long / 0.0502 / 2) * 2 + 1)
+		paint.set_shader_parameter("marks", marks)
+		paint.set_shader_parameter("bends", bends)
+		paint.set_shader_parameter("reach", Array(shape.ring(0)).reduce(func(most: float, p: Vector2) -> float: return maxf(most, maxf(absf(p.x), absf(p.y))), 0.0))
 
 
 static func fibres() -> Texture2D:
