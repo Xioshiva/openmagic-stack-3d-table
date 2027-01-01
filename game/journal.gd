@@ -139,6 +139,8 @@ func _learn(events: Array, view: Dictionary) -> void:
 	for p: Dictionary in view.get("players", []) if same else []:
 		_life[int(p.id)] = int(p.life)
 	_said = {}
+	var entered := {}
+	var first := {}
 	for e: Dictionary in events:
 		var about: Dictionary = e.event
 		match about.type:
@@ -147,6 +149,10 @@ func _learn(events: Array, view: Dictionary) -> void:
 					for id: Variant in [about.old, about.new]:
 						if id != null and not _known.has(int(id)):
 							_know(id, about.card, about.owner)
+				if about.to == "battlefield" and about.new != null:
+					entered[int(about.new)] = true
+			"control_changed":
+				first.get_or_add(int(about.object), int(about.from))
 			"token_created":
 				_know(about.token, about.card, about.controller)
 			"spell_cast":
@@ -163,6 +169,14 @@ func _learn(events: Array, view: Dictionary) -> void:
 				_life[int(about.player)] -= int(about.amount)
 			"life_lost" when same:
 				_life[int(about.player)] += int(about.amount)
+	# The engine does not tell that a card came under the control of somebody else than its owner. What it tells about
+	# later changes is enough, so the first one is kept for reading all this again.
+	for c: Dictionary in view.get("battlefield", []):
+		var id := int(c.id)
+		var seat: int = first.get(id, int(c.now.controller))
+		if entered.has(id) and not seen.has(id) and _known.has(id) and _known[id][2] != seat:
+			_known[id][2] = seat
+			seen[id] = _known[id].duplicate()
 	var cards: Array = view.get("battlefield", []) + view.get("hand", []) + view.get("looking_at", [])
 	for p: Dictionary in view.get("players", []):
 		cards += p.get("graveyard", []) + p.get("command", [])
@@ -272,6 +286,8 @@ func _tell(e: Dictionary, next: Dictionary, at: int) -> bool:
 	var who := _player(seat)
 	var me := {"player": seat}
 	var object: Variant = about.get("object")
+	if about.type == "control_changed" and _known.has(int(object)):
+		_known[int(object)][2] = int(about.to) if about.to != null else -1
 	match about.type:
 		"step_began":
 			_step = about.step
