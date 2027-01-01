@@ -99,8 +99,10 @@ func _hourglass() -> void:
 	for turn: float in [0.0, PI]:
 		_sit(turn, 1.0)
 	_lay(Rect2(-0.78, 0.1, 1.56, 0.7), Rect2(), Rect2(),
-		{"library": Vector2(0.95, 0.87), "graveyard": Vector2(0.95, 0.64), "exile": Vector2(0.95, 0.41), "command": Vector2(-0.95, 0.87), "life": Vector2(-0.95, 0.66)},
+		{"library": Vector2(0.95, 0.87), "graveyard": Vector2(0.95, 0.64), "exile": Vector2(0.95, 0.41), "command": Vector2(-0.67, 0.89), "life": Vector2(-0.48, 0.89)},
 		{"library": Vector2(0.95, 0.87), "graveyard": Vector2(0.95, 0.64), "exile": Vector2(0.95, 0.41), "command": Vector2(-0.95, 0.87), "life": Vector2(0, 0.905)})
+	# At the left of the screen is the list of the steps, so our commander and our life lie between our cards and the edge.
+	fields[0] = Rect2(-0.78, 0.1, 1.56, 0.684)
 	size = 1.5
 	most = 2.1
 	least = 1.25
@@ -135,7 +137,7 @@ func _compass() -> void:
 	# Everyone has a strip that reaches into the corner on their right, like a pinwheel. The others' piles lie along
 	# their own edge, so that both corners in front of us are ours.
 	_lay(Rect2(-0.33, 0.33, 1.09, 0.47), Rect2(-0.1, 0.1, 0.415, 0.215), Rect2(-0.315, 0.015, 0.63, 0.3),
-		{"library": Vector2(0.91, 0.88), "graveyard": Vector2(0.91, 0.7), "exile": Vector2(0.91, 0.52), "command": Vector2(-0.84, 0.86), "life": Vector2(-0.64, 0.86)},
+		{"library": Vector2(0.91, 0.88), "graveyard": Vector2(0.91, 0.7), "exile": Vector2(0.91, 0.52), "command": Vector2(-0.7, 0.87), "life": Vector2(-0.52, 0.87)},
 		{"library": Vector2(0.21, 0.905), "graveyard": Vector2(0.39, 0.905), "exile": Vector2(0.57, 0.905), "command": Vector2(-0.21, 0.905), "life": Vector2(0, 0.905)})
 	_found([Vector2(1.33, 1.33), Vector2(-1.33, 1.33), Vector2(-1.33, -1.33), Vector2(1.33, -1.33)])
 	free = [Vector2(0.88, -0.99), Vector2(0.99, -0.88), Vector2(-0.88, -0.99), Vector2(-0.99, -0.88)]
