@@ -7,6 +7,9 @@ const PLANNED := Color("ffe2a0")
 const COMING := Color("ffb49c")
 ## Above the life total, so that both can be read.
 const UP := 0.2
+## What the list of the steps covers at the left of the screen, and how near to another edge the words may come, in pixels.
+const LIST := 142.0
+const EDGE := 10.0
 
 var _labels := {}  # target: [Label3D, where it stands]
 
@@ -29,8 +32,29 @@ func show_for(sums: Dictionary, planned: bool, place_of: Callable) -> void:
 
 
 func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	for one: Array in _labels.values():
-		one[0].position = one[1].call() + Vector3(0, UP, 0)
+		var at: Vector3 = one[1].call() + Vector3(0, UP, 0)
+		one[0].position = in_sight(camera, at, size_of(one[0])) if camera else at
+
+
+## How large these words are, in metres.
+static func size_of(label: Label3D) -> Vector2:
+	return (label.font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size) + Vector2.ONE * label.outline_size) * label.pixel_size
+
+
+## Moves words of this size so far that they lie neither under the list of the steps nor over the edge of the screen. Where
+## we don't look, they stay where they are.
+static func in_sight(camera: Camera3D, at: Vector3, size: Vector2) -> Vector3:
+	var screen := camera.get_viewport().get_visible_rect().size
+	if camera.is_position_behind(at) or not Rect2(Vector2.ZERO, screen).has_point(camera.unproject_position(at)):
+		return at
+	var now := camera.unproject_position(at)
+	var metre := camera.unproject_position(at + camera.global_basis.x).x - now.x
+	var half := size * metre / 2
+	var goal := now.clamp(Vector2(LIST, EDGE) + half, (screen - Vector2.ONE * EDGE - half).max(Vector2(LIST, EDGE) + half))
+	var by := (goal - now) / metre
+	return at + camera.global_basis.x * by.x - camera.global_basis.y * by.y
 
 
 static func _new_label() -> Label3D:
