@@ -49,6 +49,9 @@ inside, which `tools/licences.py` collects.
   for user files, so a newer version of the table still has them, and a list from somewhere else can be put there as well.
 - **Each opponent has a deck of their own choice**: a ready one, one you saved, the same as yours, or something different each
   time. In a room with others, each free seat has this choice beside **Add a bot**.
+- **Find cards for my deck**, below **My own list**, opens all cards with pictures: look for names, types or words on them, and
+  choose colours, types and costs. Only cards that the format allows are there, unless you want the others. A click puts a card
+  into the deck, the right mouse button takes it out, and the list at the side says what is still missing.
 - Lists from other programs and websites work as they are, with set codes, foil marks and categories. Above the field, the table
   says what it read. From Archidekt and MTGTop8, which allow it, the table gets the deck itself: put the link to the deck there
   and press **Load**. For other sites, such as Moxfield, export the deck there, copy the list and paste it.
@@ -248,6 +251,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/keywords.gd` | What the short words on cards mean | Put the words of your own cards there, or leave it out with `Hud._explain` |
 | `game/guide.gd` | The hints of the first game | Change them in `HINTS` |
 | `view/board_page.gd` | One player's cards, flat and large | |
+| `view/card_finder.gd`, `packs/deck_builder.gd` | The window to find cards for a deck, and what a click does to the deck. The engine does the searching | Leave out the button `Find` in `start_screen.tscn` |
 | `game/stops.gd` | The steps where the player wants to be asked | |
 | `game/answers.gd` | What the player always answers to a triggered ability | |
 | `online/` | The connection to a game server, a `TableGame` that the server plays, and mouths that follow a voice | Change it in `clients/godot/online` of openmagic-stack-online, and copy it here |
