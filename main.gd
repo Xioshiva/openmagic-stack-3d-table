@@ -350,6 +350,7 @@ func play(wish: Dictionary, short := false) -> void:
 	_shortcuts = Shortcuts.new(view)
 	_shortcuts.changed.connect(_use_settings)
 	view.add_child(_shortcuts)
+	view.add_child(FloatingMana.new(view))
 	if _board:
 		_board.around.show_cards(false)
 	view.attention.moving = [_dice.held_at]

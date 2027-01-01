@@ -5,7 +5,6 @@ extends PanelContainer
 
 signal picked
 
-const MANA := ["W", "U", "B", "R", "G", "C"]
 
 ## Whether it is to be seen. It fades in and out.
 var wanted := false
@@ -56,11 +55,6 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 			facts.append("%s %d" % [kind, p.counters[kind]])
 	if commander_damage:
 		facts.append("commander damage %d" % commander_damage)
-	var mana := ""
-	for i in mini(p.mana.size(), MANA.size()):
-		mana += "{%s}" % MANA[i] if p.mana[i] == 1 else "%d{%s}" % [p.mana[i], MANA[i]] if p.mana[i] else ""
-	if mana:
-		facts.append("mana " + Signs.text(mana))
 	_show_facts("   ".join(facts))
 
 

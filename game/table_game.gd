@@ -33,6 +33,10 @@ var problem := ""
 var skip := {}
 ## Everything is asked, except how to pay mana. Off when a game begins.
 var full_control := false
+## Whether the player tapped something for mana in this step, before there was anything to pay.
+var _tapped := false
+## The mana of each seat that has outlasted a step.
+var _staying := {}
 var running := false
 var closed := false
 ## What the player plans while they have to say who attacks or blocks.
@@ -202,7 +206,9 @@ func ask(request: Dictionary, tell := true) -> bool:
 		problem = answer.get("message", engine.problem)
 		return false
 	problem = ""
+	var before: Dictionary = state.get("view", {})
 	state = answer
+	_watch_mana(before)
 	_seen = answer.seen
 	var visible := false
 	for e: Dictionary in answer.events:
@@ -213,6 +219,61 @@ func ask(request: Dictionary, tell := true) -> bool:
 	if tell:
 		changed.emit(answer.events)
 	return visible
+
+
+## Mana goes away when a step ends. The engine does not say which mana stays, so what has outlasted a step counts as staying.
+func _watch_mana(before: Dictionary) -> void:
+	var view: Dictionary = state.view
+	var same: bool = before.get("turn") == view.get("turn") and before.get("step") == view.get("step")
+	if not same:
+		_tapped = false
+	for p: Dictionary in view.get("players", []):
+		var old: Array = before.players[p.id].get("mana", []) if before.has("players") else []
+		var most: Array = _staying.get(p.id, []) if same else old
+		var now: Array = p.get("mana", [])
+		_staying[p.id] = range(now.size()).map(func(i: int) -> int: return mini(most[i], now[i]) if i < most.size() else 0)
+
+
+## The mana of whoever decides that will be gone when this step ends, in the order W U B R G C, or nothing.
+func fleeting_mana() -> Array:
+	for p: Dictionary in state.view.get("players", []):
+		if p.id == whose():
+			var out: Array = range(p.get("mana", []).size()).map(func(i: int) -> int: return p.mana[i] - _staying[p.id][i])
+			return out if out.any(func(n: int) -> bool: return n > 0) else []
+	return []
+
+
+## The permanents that give mana for nothing but being tapped: {id: options}, with more than one option if the player can
+## choose what mana. Without creatures, which may have to fight.
+func free_mana() -> Dictionary:
+	var out := {}
+	if not my_turn_to_choose() or kind_of(state.decision) != "priority":
+		return out
+	for o: Dictionary in state.decision.options:
+		# The engine's words begin with "Use" if there is something else to pay.
+		if choice_of(o) == "tap_for_mana" and o.text.begins_with("Tap ") and not " lose " in o.text:
+			var card := permanent(object_of(o))
+			if card and "creature" not in card.now.types:
+				out.get_or_add(card.id, []).append(o)
+	return out
+
+
+## Taps all of these for which there is nothing to choose, at once.
+func float_all() -> void:
+	var events := []
+	while true:
+		var single: Array = free_mana().values().filter(func(ways: Array) -> bool: return ways.size() == 1)
+		if single.is_empty():
+			break
+		skip = {}
+		ask({"type": "choose", "revision": state.revision, "option": single[0][0].index}, false)
+		if problem:
+			break
+		_tapped = true
+		events.append_array(state.events)
+	if events or problem:
+		changed.emit(events)
+		await run()
 
 
 func _count(event: Dictionary) -> void:
@@ -233,7 +294,9 @@ func choose(option: Dictionary) -> void:
 	# Whoever fights on the way to somewhere else may want to use something after it.
 	if acts or choice_of(option) in ["attack", "block"] or _way_to_skip() == "there":
 		skip = {}
+	var taps := acts and choice_of(option) == "tap_for_mana"
 	ask({"type": "choose", "revision": state.revision, "option": option.index})
+	_tapped = _tapped or taps
 	await run()
 
 
@@ -429,9 +492,11 @@ func auto_choice() -> Variant:
 	# No step ends before everybody has passed on an empty stack, so this misses none.
 	if stop and top == null:
 		return null
+	# Mana that is lost at the end of the step should not go without a word.
+	var loses := top == null and can_act and not fleeting_mana().is_empty()
 	if skipping:
-		return null if theirs and can_act and not past_all else pass_on
-	if settings.stops == "always" or way == "there":
+		return null if (theirs and can_act or loses) and not past_all else pass_on
+	if settings.stops == "always" or way == "there" or loses or _tapped and fleeting_mana():
 		return null
 	if not can_act:
 		return pass_on
