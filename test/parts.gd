@@ -38,14 +38,14 @@ class Scrying extends RefCounted:
 	## Something else is asked between the two questions.
 	var interrupts := false
 
-	func begin(kind: String, ids: Array[int]) -> void:
+	func begin(kind: Variant, ids: Array[int]) -> void:
 		left = ids.duplicate()
 		heard.clear()
 		_ask(kind)
 
 	func _ask(kind: Variant) -> void:
 		var choices: Array = left.map(func(id: int) -> Variant: return {"object": id})
-		if kind != "order_top":
+		if TableGame.parts(kind)[0] != "order_top":
 			choices.append("done")
 		state = {
 			"type": "update", "seen": 0, "revision": state.get("revision", 0) + 1, "events": [], "can_take_back": false, "names": ["Ann", "Bo"],
@@ -61,7 +61,7 @@ class Scrying extends RefCounted:
 			return state
 		if request.revision != state.revision:
 			return {"type": "error", "message": "too late"}
-		var kind: String = state.decision.kind
+		var kind := TableGame.kind_of(state.decision)
 		var choice: Variant = state.decision.options[request.option].choice
 		if choice is Dictionary and kind != "something":
 			left.erase(choice.object)
@@ -73,18 +73,18 @@ class Scrying extends RefCounted:
 				if interrupts:
 					_ask("something")
 				elif left.size() > 1:
-					_ask("order_top")
+					_ask({"order_top": {"bottom": false}})
 				else:
 					_end()
 			else:
-				_ask(kind)
+				_ask(state.decision.kind)
 		elif kind == "something":
-			_ask("order_top")
+			_ask({"order_top": {"bottom": false}})
 		elif left.size() == 1:
 			heard.append(left.pop_back())
 			_end()
 		else:
-			_ask(kind)
+			_ask(state.decision.kind)
 		return state
 
 	func _end() -> void:
@@ -140,6 +140,7 @@ func _run() -> void:
 	await _test_picking()
 	await _test_pictures()
 	await _test_saved_decks()
+	await _test_deck_import()
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
 
@@ -149,6 +150,88 @@ func _check(good: bool, what: String) -> void:
 	if not good:
 		_failed = true
 		printerr("FAILED: ", what)
+
+
+# ---- Decks from elsewhere ----
+
+## Answers like a website, without asking one.
+class FromMemory extends DeckImport:
+	var asked := ""
+	var answer: PackedByteArray = []
+	func _get_file(address: String) -> PackedByteArray:
+		asked = address
+		await get_tree().process_frame
+		return answer
+
+
+func _test_deck_import() -> void:
+	for one: Array in [["https://www.mtgtop8.com/event?e=11068&d=263013&f=EDH", "MTGTop8", "https://mtgtop8.com/mtgo?d=263013"],
+		["mtgtop8.com/event?e=11068&f=EDH", "MTGTop8", ""], ["https://www.mtggoldfish.com/deck/12345", "MTGGoldfish", ""],
+		["https://archidekt.com/decks/7031486/buffs_by_hans", "Archidekt", "https://archidekt.com/api/decks/7031486/"], ["https://archidekt.com/search/decks", "Archidekt", ""],
+		["https://www.moxfield.com/decks/aB3-d_9", "Moxfield", ""], ["https://tappedout.net/mtg-decks/mine/", "TappedOut", ""],
+		["https://example.com/deck?d=12", "", ""], ["https://notmtgtop8.com/event?d=12", "", ""]]:
+		var site := DeckSites.of(one[0])
+		_check(site.name == one[1] and site.file == one[2] and site.copy, "knows what to do with %s: %s" % [one[0], site])
+	for text: String in ["", "4 Shock", "4 Shock\n20 Mountain", "Mountain", "Mr. Foxglove"]:
+		_check(DeckSites.of(text).is_empty(), "%s is no link" % text)
+	_check(DeckSites.list_from("1 J\u00f6tun Grunt".to_utf8_buffer()) == "1 J\u00f6tun Grunt" and DeckSites.list_from(PackedByteArray([0x4a, 0xf6, 0x74])) == "J\u00f6t", "reads accents in both ways")
+
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var box := VBoxContainer.new()
+	root.add_child(box)
+	var list := TextEdit.new()
+	var field := FromMemory.new(list, engine)
+	box.add_child(field)
+	box.add_child(list)
+	field.answer = "1 [A] Lim-D\u00fbl's Vault\r\n98 [A] Island\r\nSideboard\r\n1 [KTK] Oona, Queen of the Fae\r\n".to_utf8_buffer()
+	# A link in the field for the list is as good.
+	list.text = "https://mtgtop8.com/event?e=1&d=7&f=EDH"
+	list.text_changed.emit()
+	for i in 4:
+		await process_frame
+	_check(field.asked == "https://mtgtop8.com/mtgo?d=7" and list.text == "Commander\n1 Oona, Queen of the Fae\n\nDeck\n1 Lim-D\u00fbl's Vault\n98 Island\n", "gets a deck by its link: %s" % list.text)
+	_check(field._told.text.begins_with("100 cards, led by Oona, Queen of the Fae."), "says what it got: %s" % field._told.text)
+	_check(field._told.text.ends_with("From MTGTop8."), "says where it is from")
+
+	# Archidekt gives its decks in its own form.
+	var card := func(name: String, many: int, kind: Variant, more := {}) -> Dictionary: return {"card": {"oracleCard": {"name": name}}, "quantity": many, "categories": kind}.merged(more)
+	var deck := {"name": "Goblin\nparty", "categories": [{"name": "Leader", "isPremier": true, "includedInDeck": true}, {"name": "Maybeboard", "isPremier": false, "includedInDeck": false}, {"name": "Later", "isPremier": false, "includedInDeck": false}],
+		"cards": [card.call("Krenko, Mob Boss", 1, ["Leader"]), card.call("Mountain", 90, null), card.call("Shock", 1, ["Removal", "Maybeboard"]), card.call("Abrade", 1, ["Maybeboard", "Removal"]), card.call("Opt", 1, ["Later"]),
+			card.call("Fire // Ice", 1, ["Sideboard"]), card.call("Lurrus of the Dream-Den", 1, [], {"companion": true})]}
+	_check(DeckSites.list_from(JSON.stringify(deck).to_utf8_buffer(), "Archidekt") == "About\nName Goblin party\n\nCommander\n1 Krenko, Mob Boss\n\nDeck\n90 Mountain\n1 Shock\n\nSideboard\n1 Fire // Ice\n1 Lurrus of the Dream-Den", "reads a deck of Archidekt: %s" % DeckSites.list_from(JSON.stringify(deck).to_utf8_buffer(), "Archidekt"))
+	for broken: String in ["", "<html>", "[]", "{\"error\":\"Deck not found.\"}", "{\"cards\":[1,null,{\"card\":[],\"categories\":[null]}],\"categories\":{},\"name\":5}"]:
+		_check(DeckSites.list_from(broken.to_utf8_buffer(), "Archidekt") == "", "reads nothing in %s" % broken)
+	field.answer = JSON.stringify(deck).to_utf8_buffer()
+	field._link.text = "archidekt.com/decks/7/goblin_party"
+	field.read_link()
+	for i in 4:
+		await process_frame
+	_check(field.asked == "https://archidekt.com/api/decks/7/" and list.text.begins_with("About\nName Goblin party\n\nCommander\n1 Krenko, Mob Boss\n") and engine.import_deck(list.text).name == "Goblin party", "keeps the name of the deck: %s" % list.text)
+	list.text = "Commander\n1 Oona, Queen of the Fae"
+	field.answer = []
+	field.read_link()
+	for i in 4:
+		await process_frame
+	_check("did not give this deck" in field._told.text and list.text.begins_with("Commander") and not field._load.disabled, "says that it got nothing, and keeps the list")
+	list.text = "4 Shock (M21) 159 *F*\n1 No Such Card"
+	list.text_changed.emit()
+	_check(field._told.text == "5 cards.\nNot known here: No Such Card.", "says what is in a list: %s" % field._told.text)
+	box.free()
+
+	# The start screen gives the engine and the server the names and headings that they know.
+	var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
+	start.engine = engine
+	start.look = Look.new()
+	start.looks = [start.look]
+	start.options = OPTIONS.duplicate()
+	start.wish.merge({"deck": StartScreen.OWN, "list": "4x Shock (M21) 159 *F*\n56 mountain [Land]"}, true)
+	root.add_child(start)
+	_check(start.own_deck() == "4 Shock\n56 Mountain", "hands on a clean list: %s" % start.own_deck())
+	_check(start._import.visible, "offers links for a list of one's own")
+	start._change("deck", start._ready_made[0])
+	_check(not start._import.visible, "offers no links for a ready deck")
+	start.free()
 
 
 # ---- What is heard ----
@@ -1537,7 +1620,7 @@ func _test_choices() -> void:
 
 # ---- Putting cards into order ----
 
-func _scry(kind: String, ids: Array[int]) -> TableGame:
+func _scry(kind: Variant, ids: Array[int]) -> TableGame:
 	var engine := Scrying.new()
 	engine.begin(kind, ids)
 	return TableGame.new(engine, {"seats": [{"name": "Ann"}, {"name": "Bo", "bot": "rules"}]})
@@ -1583,12 +1666,18 @@ func _test_order() -> void:
 	_check(game.order.kind == "order_top" and game.order.top == [3, 2], "the order is forgotten in between: %s" % [game.order.top])
 
 	game = _scry("order_top", [5, 6, 7])
-	_check(game.order.is_on() and not game.order.has_two_sides() and game.order.surely_on_top, "cards cannot go back in any order")
+	_check(game.order.is_on() and not game.order.has_two_sides() and not game.order.to_the_bottom and "Top of your library" in Wording.order_sides(game.order, ""), "cards cannot go back in any order")
 	game.order.turn(7)
 	game.order.put(5, true, 0)
 	_check(game.order.top == [7, 5, 6], "a click does not put a card first: %s" % [game.order.top])
 	await game.confirm_order()
 	_check(game.engine.library == [7, 5, 6], "the cards go back in another order: %s" % [game.engine.library])
+
+	game = _scry({"order_top": {"bottom": true}}, [5, 6, 7])
+	_check(game.order.is_on() and game.order.to_the_bottom and Wording.order_sides(game.order, "") == PackedStringArray(["Bottom of your library"]) and Wording.order_place(game.order, 0, 3, false, true) == "Highest", "says that they go to the bottom")
+	game.order.turn(7)
+	await game.confirm_order()
+	_check(game.engine.library == [7, 5, 6], "the last one that the engine hears of lies highest at the bottom, too: %s" % [game.engine.library])
 
 	var hand := _scry("to_bottom", [1, 2])
 	hand.engine.state.view.looking_at = []
@@ -1848,7 +1937,7 @@ func _test_formats() -> void:
 			var problems := PackedStringArray()
 			var deck := start._deck(start._lists[named], named, problems)
 			_check(problems.is_empty() and deck.commanders.size() == 1, "%s" % problems)
-			_check(start._with_leader(start._lists[named], "") == start._lists[named] or start._read(start._with_leader(start._lists[named], ""), "", problems).commanders == deck.commanders, "the commander of %s stays" % named)
+			_check(start._with_leader(start._lists[named], "") == start._lists[named] or start._read(start._with_leader(start._lists[named], "")).commanders == deck.commanders, "the commander of %s stays" % named)
 	start._change("pack", 0)
 	# A list that does not say who leads it. The one that fits the other cards comes first.
 	var leader: OptionButton = start.get_node("%Leader")
@@ -1859,14 +1948,14 @@ func _test_formats() -> void:
 	_check(start.own_deck().begins_with("Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Llanowar Elves\n1 Ezuri, Renegade Leader\n96 Mountain\n1 Ajani"), "the likeliest one leads")
 	leader.select(1)
 	leader.item_selected.emit(1)
-	_check(start._read(start.own_deck(), "", PackedStringArray()).commanders == ["Ezuri, Renegade Leader"], "the player chose another one")
+	_check(start._read(start.own_deck()).commanders == ["Ezuri, Renegade Leader"], "the player chose another one")
 	# What the list says counts, until the player says something else.
 	start.wish.leader = ""
 	start.wish.list = "Commander\n1 Ezuri, Renegade Leader\n\nDeck\n98 Forest\n1 Krenko, Mob Boss"
 	start._fill()
-	_check(start._read(start.own_deck(), "", PackedStringArray()).commanders == ["Ezuri, Renegade Leader"], "the list names its commander")
+	_check(start._read(start.own_deck()).commanders == ["Ezuri, Renegade Leader"], "the list names its commander")
 	start.wish.leader = "Krenko, Mob Boss"
-	var turned := start._read(start.own_deck(), "", PackedStringArray())
+	var turned := start._read(start.own_deck())
 	_check(turned.commanders == ["Krenko, Mob Boss"] and turned.main == [["Forest", 98], ["Ezuri, Renegade Leader", 1]], "the old commander goes into the deck: %s" % turned)
 	start.wish.list = "60 Forest"
 	start._fill()
@@ -1891,9 +1980,9 @@ func _test_saved_decks() -> void:
 	_check(SavedDecks.write("what/IS: this?", "open", "", "9 Forest") and SavedDecks.all().size() == 2 and SavedDecks.find("What/is: this?").list == "9 Forest", "the same name takes its place")
 	_check(SavedDecks.write("con", "", "", "1 Forest", "What?is: this/") and SavedDecks.all().map(func(one: Dictionary) -> String: return one.name) == ["con", "what/IS: this?"], "gets another name")
 	var file := FileAccess.open(SavedDecks.folder.path_join("From a friend.txt"), FileAccess.WRITE)
-	file.store_string("4 Shock\r\n56 Mountain\r\n")
+	file.store_string("4 Shock (M21) 159 *F*\r\n56 Mountain\r\n")
 	file.close()
-	_check(SavedDecks.find("From a friend").list == "4 Shock\n56 Mountain" and SavedDecks.find("From a friend").format == "", "reads a list that somebody put there")
+	_check(SavedDecks.find("From a friend").list == "4 Shock (M21) 159 *F*\n56 Mountain" and SavedDecks.find("From a friend").format == "", "reads a list that somebody put there")
 	for name: String in ["con", "what/IS: this?"]:
 		SavedDecks.remove(name)
 
@@ -1921,6 +2010,16 @@ func _test_saved_decks() -> void:
 	var mine: OptionButton = start.get_node("%YourDeck")
 	var keep: Button = start.get_node("%Keep")
 	_check("From a friend" in offered.call(mine) and mine.get_item_metadata(mine.selected) == StartScreen.OWN and start.get_node("%KeepRow").visible and not start.get_node("%SavedRow").visible, "a deck without a format is for every format: %s" % [offered.call(mine)])
+	_check(start._ready_list("Saved: From a friend") == "4 Shock\n56 Mountain", "and hands it on without what only the other program knows")
+	start.wish.list = "About\nName Goblin party\n\nDeck\n1 Krenko, Mob Boss\n99 Mountain"
+	start._fill()
+	_check(start.get_node("%DeckName").placeholder_text == "Name (Goblin party)", "takes the name from the list: %s" % start.get_node("%DeckName").placeholder_text)
+	# Some cards have no cost, and some are two.
+	start.wish.list = "4 Ancestral Vision\n1 Fire\n1 Krenko, Mob Boss\n1 Island"
+	start._fill()
+	_check(start.get_node("%InDeck").text == "1 creature, 5 other spells, 1 land" and start._shown.get_children().filter(func(one: Node) -> bool: return not one.is_queued_for_deletion()).size() == 3, "says what is in every deck: %s" % start.get_node("%InDeck").text)
+	start.wish.list = "1 Krenko, Mob Boss\n99 Mountain"
+	start._fill()
 	_check(start.get_node("%DeckName").placeholder_text == "Name (Krenko, Mob Boss)", "proposes a name: %s" % start.get_node("%DeckName").placeholder_text)
 	keep.pressed.emit()
 	_check(start.wish.deck == "Saved: Krenko, Mob Boss" and start.wish.list == "" and start.get_node("%SavedRow").visible and not start.get_node("%OwnList").visible, "saves it, and plays it")

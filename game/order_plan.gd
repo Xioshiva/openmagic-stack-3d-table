@@ -12,8 +12,8 @@ var kind := ""
 var top: Array[int] = []
 ## Those for the bottom of the library or for the graveyard, in the order in which they go there.
 var away: Array[int] = []
-## Whether `top` surely ends up on top. With other effects the engine does not tell, and it may be the bottom.
-var surely_on_top := true
+## Whether `top` goes to the bottom of the library instead, still the highest first.
+var to_the_bottom := false
 
 var _revision := -1
 ## What the player confirmed last. Something may come between the two questions of one scry.
@@ -41,7 +41,7 @@ func follow(decision: Variant, view: Dictionary, revision: int) -> void:
 		return
 	kind = now
 	top = _wish.duplicate() if now == "order_top" and same(cards, _wish) else cards
-	surely_on_top = now != "order_top" or decision.options.all(func(o: Dictionary) -> bool: return TableGame.choice_of(o) != "done")
+	to_the_bottom = now == "order_top" and TableGame.details_of(decision).get("bottom", false)
 
 
 func is_on() -> bool:
