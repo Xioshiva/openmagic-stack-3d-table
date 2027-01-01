@@ -165,11 +165,11 @@ func _sit_down() -> bool:
 		await _until(func() -> bool: return _main.online.room.options.format == id, "the format " + id)
 		await process_frame
 		_check(_main.start.wish.format == id and not rules.disabled and _main.start._side.visible, "the host's start screen shows the format " + id)
-	await _main.online.ask({"type": "options", "options": {"format": "commander"}})
-	await process_frame
-	_check(_main.start.wish.format == "commander" and _main.start.own_deck() == DECK, "the start screen follows the room")
-	await _main.online.ask({"type": "options", "options": {"format": "open"}})
-	await process_frame
+	# The news of the room may come a little after the answer.
+	for id: String in ["commander", "open"]:
+		await _main.online.ask({"type": "options", "options": {"format": id}})
+		await _until(func() -> bool: return _main.start.wish.format == id, "the start screen follows the room to " + id)
+		_check(_main.start.own_deck() == DECK, "and the deck stays")
 	_check(not FileAccess.file_exists(OnlineSeat.file), "before a game, nothing is kept of the seat")
 	return true
 
@@ -332,6 +332,7 @@ func _go_and_come_back() -> void:
 	var answers: Dictionary = _main.game.answers.all.duplicate(true)
 	var seen: Dictionary = _main.game.journal.seen.duplicate(true)
 	var lines: Array = _main.game.journal.lines.map(func(line: Dictionary) -> String: return line.text)
+	var borders: Array = _main.game.journal.times.duplicate(true)
 	_main.leave()
 	_check(_main.start != null and not _main.online.is_open(), "back at the start")
 	await create_timer(0.5).timeout
@@ -346,6 +347,8 @@ func _go_and_come_back() -> void:
 		_check(seen and _main.game.journal.seen == seen, "and which cards it saw")
 		var now: Array = _main.game.journal.lines.slice(0, lines.size()).map(func(line: Dictionary) -> String: return line.text)
 		var other := range(mini(lines.size(), now.size())).filter(func(i: int) -> bool: return lines[i] != now[i])
+		var kept: Array = _main.game.journal.times.slice(0, borders.size())
+		_check(kept == borders, "it has the times again: %s and %s" % [borders, kept])
 		_check(now == lines, "so it says the same: %d and %d lines, %s" % [lines.size(), now.size(), other.slice(0, 3).map(func(i: int) -> String: return "%d: '%s', now '%s'" % [i, lines[i], now[i]])])
 
 

@@ -1878,8 +1878,14 @@ func _test_journal() -> void:
 
 	# What came bit by bit within a second has the same lines when all of it is read at once.
 	var quick := Journal.new(Names.new())
-	quick.clock = func() -> float: return 1000
-	var parts: Array = [lands + [moved.call(1, 3, 13, "hand", "stack")], tap.call(11), tap.call(12), [event.call("resolved", {"item": 13})], [moved.call(1, 13, 14, "stack", "battlefield")], [event.call("land_played", {"player": 0, "land": 12, "from": "hand"})], [moved.call(0, 2, 12, "hand", "battlefield")]]
+	# A new second may begin while it reads.
+	var ticks := [1000.0]
+	quick.clock = func() -> float:
+		ticks[0] += 0.4
+		return ticks[0]
+	var parts: Array = [lands + [moved.call(1, 3, 13, "hand", "stack")], tap.call(11), tap.call(12), [event.call("resolved", {"item": 13})], [moved.call(1, 13, 14, "stack", "battlefield")], [event.call("land_played", {"player": 0, "land": 12, "from": "hand"})], [moved.call(0, 2, 12, "hand", "battlefield")],
+		[moved.call(1, 18, 19, "hand", "stack"), event.call("spell_cast", {"player": 0, "spell": 19, "card": 1, "targets": []})], [event.call("resolved", {"item": 19}), moved.call(1, 19, 20, "stack", "battlefield")],
+		[moved.call(1, 20, 21, "battlefield", "hand")], [event.call("discarded", {"player": 0, "card": 21}), moved.call(1, 21, 22, "hand", "graveyard")]]
 	var so_far := 0
 	for part: Array in parts:
 		quick.read(part, so_far, view, func(_e: Dictionary) -> int: return 2)
@@ -1887,6 +1893,7 @@ func _test_journal() -> void:
 	var at_once := Journal.new(Names.new(), quick.times.duplicate(true), quick.seen.duplicate(true))
 	at_once.read(parts.reduce(func(all: Array, part: Array) -> Array: return all + part, []), 0, view, func(_e: Dictionary) -> int: return 2)
 	var words_of := func(of: Journal) -> Array: return of.lines.slice(0, quick.lines.size()).map(func(l: Dictionary) -> String: return l.text)
+	_check("Player 1's Bear enters the battlefield" in words_of.call(quick).slice(-3) and "Player 1's Bear goes to the hand" in words_of.call(quick), "a spell that becomes a creature is told once: %s" % [words_of.call(quick)])
 	_check(words_of.call(quick) == words_of.call(at_once) and quick.times.size() == parts.size(), "read again at once: %s and %s" % [words_of.call(quick), words_of.call(at_once)])
 
 	# A hand that went back into the library: no event names its cards, so a saved game keeps what was seen.

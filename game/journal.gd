@@ -41,8 +41,6 @@ var _turn := 0
 ## Whether these events are from before the game was saved.
 var _past := false
 var _place := 0
-## Where the batch began that is being read.
-var _from := 0
 ## What more of the same can go into: {key, at, names, line}. Empty if the last line is finished.
 var _open := {}
 
@@ -67,20 +65,17 @@ func _init(engine: RefCounted, old_times: Variant = null, old_seen: Variant = nu
 ## the table.
 func read(events: Array, from: int, view: Dictionary, turn_of: Callable) -> void:
 	_learn(events, view)
-	_open = {}
-	_from = from
+	if events and not _past:
+		times.append([from + events.size(), int(clock.call())])
+	# What comes back after a while is told in the same parts as it came at first, so that it says the same.
 	var i := 0
 	while i < events.size():
-		_turn = turn_of.call(events[i])
-		var at := _time_of(from + i)
-		var is_last: bool = i + 1 >= events.size() or _past and _place < times.size() and times[_place][0] == from + i + 1
-		if _tell(events[i], {"type": ""} if is_last else events[i + 1].event, at):
-			i += 1
-			turn_of.call(events[i])
-		i += 1
-	# The last line may have told two events.
-	if events and not _past:
-		times[-1][0] = from + events.size()
+		while _place < times.size() and times[_place][0] <= from + i:
+			_place += 1
+		var is_known := _place < times.size()
+		var end: int = mini(events.size(), times[_place][0] - from) if is_known else events.size()
+		_read_part(events.slice(i, end), int(times[_place][1]) if is_known else 0, turn_of)
+		i = end
 	for c: Dictionary in view.get("battlefield", []):
 		if _known.has(int(c.id)):
 			_known[int(c.id)][2] = int(c.now.controller)
@@ -122,21 +117,27 @@ static func _here(at: int) -> int:
 	return at + int(Time.get_time_zone_from_system().bias) * 60
 
 
-func _time_of(index: int) -> int:
-	while _place < times.size() and times[_place][0] <= index:
-		_place += 1
-		# What came later has lines of its own, as it had then.
-		_open = {}
-	if _place < times.size() and _past:
-		return int(times[_place][1])
-	if _past:
-		return 0
-	var now := int(clock.call())
-	if times and times[-1][1] == now and index > _from:
-		times[-1][0] = index + 1
-	else:
-		times.append([index + 1, now])
-	return now
+## Tells what came at once.
+func _read_part(events: Array, at: int, turn_of: Callable) -> void:
+	_open = {}
+	_said = {}
+	for e: Dictionary in events:
+		var about: Dictionary = e.event
+		match about.type:
+			"discarded", "milled", "cycled", "drew":
+				if about.card != null:
+					_said[int(about.card)] = true
+			"sacrificed", "destroyed":
+				_said[int(about.object)] = true
+			"land_played":
+				_said[int(about.land)] = true
+	var i := 0
+	while i < events.size():
+		_turn = turn_of.call(events[i])
+		if _tell(events[i], events[i + 1].event if i + 1 < events.size() else {"type": ""}, at):
+			i += 1
+			turn_of.call(events[i])
+		i += 1
 
 
 # ---- Names ----
@@ -147,7 +148,6 @@ func _learn(events: Array, view: Dictionary) -> void:
 	var same := not events.any(func(e: Dictionary) -> bool: return e.event.type in OTHER_GAME)
 	for p: Dictionary in view.get("players", []) if same else []:
 		_life[int(p.id)] = int(p.life)
-	_said = {}
 	var entered := {}
 	var first := {}
 	for e: Dictionary in events:
@@ -166,13 +166,6 @@ func _learn(events: Array, view: Dictionary) -> void:
 				_know(about.token, about.card, about.controller)
 			"spell_cast":
 				_know(about.spell, about.card, about.player)
-			"discarded", "milled", "cycled", "drew":
-				if about.card != null:
-					_said[int(about.card)] = true
-			"sacrificed", "destroyed":
-				_said[int(about.object)] = true
-			"land_played":
-				_said[int(about.land)] = true
 			# The engine only tells changes, so this finds out how much life everybody had before all this.
 			"life_gained" when same:
 				_life[int(about.player)] -= int(about.amount)
