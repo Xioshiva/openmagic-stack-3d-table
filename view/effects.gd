@@ -253,6 +253,7 @@ static func embers() -> GPUParticles3D:
 	how.emission_box_extents = Vector3(0.16, 0.02, 0.1)
 	var out := _particles(how, _paint(Color("ff8a2e"), 3.0, true), 14, 1.9, 0.011)
 	out.visibility_aabb = AABB(Vector3(-0.8, -0.4, -0.8), Vector3(1.6, 2.2, 1.6))
+	out.add_to_group(Calm.AIR)
 	return out
 
 
@@ -274,6 +275,7 @@ static func dust(color: Color) -> GPUParticles3D:
 	out.preprocess = 12
 	out.position = Vector3(0, Look.TABLE_HEIGHT + 0.75, 0)
 	out.visibility_aabb = AABB(Vector3(-2, -1.2, -2), Vector3(4, 2.4, 4))
+	out.add_to_group(Calm.AIR)
 	return out
 
 

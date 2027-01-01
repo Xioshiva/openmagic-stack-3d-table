@@ -86,15 +86,15 @@ var _burning := 0.0
 
 
 func _build() -> void:
-	var lake := Look._shader(LAVA, {"noise": smoke(), "pool": true})
+	var lake := Calm.shader(LAVA, {"noise": smoke(), "pool": true})
 	_paints.append(lake)
 	_glow(Shapes.turned([Vector2(0.084, 0.209), Vector2(0, 0.209)], 48), lake)
-	var river := Look._shader(LAVA, {"noise": smoke()})
+	var river := Calm.shader(LAVA, {"noise": smoke()})
 	_paints.append(river)
 	for one: Array in [[0.15, 0.08], [-1.3, 0.06], [1.4, 0.055]]:
 		_glow(_stream(one[0], 0.075, one[1], 0.55), river)
 	_bones()
-	var paint := Look._shader(FLAME, {"noise": smoke()})
+	var paint := Calm.shader(FLAME, {"noise": smoke()})
 	var sheet := QuadMesh.new()
 	sheet.size = Vector2(0.1, 0.13)
 	sheet.center_offset = Vector3(0, 0.06, 0)
@@ -163,6 +163,7 @@ func _plume() -> GPUParticles3D:
 	out.preprocess = 4.5
 	out.position.y = 0.24
 	out.visibility_aabb = AABB(Vector3(-0.5, -0.1, -0.5), Vector3(1, 1.4, 1))
+	out.add_to_group(Calm.AIR)
 	return out
 
 
@@ -199,7 +200,7 @@ func _stir(power: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	_time += delta * Calm.pace
 	awake = move_toward(awake, 0, delta * 0.35)
 	_flare = lerpf(_flare, 0, 1 - exp(-1.3 * delta))
 	_burning -= delta
@@ -207,6 +208,6 @@ func _process(delta: float) -> void:
 		_fountain.emitting = false
 	for i in _flames.size():
 		_flames[i].set_instance_shader_parameter("high", 1.0 + 0.1 * sin(_time * (3.1 + i) + i * 2) + _flare * 0.75)
-	_light.light_energy = 0.9 * (1 + 0.16 * sin(_time * 9.1) + 0.12 * sin(_time * 14.7 + 1)) + _flare * 1.6
+	_light.light_energy = (0.9 * (1 + 0.16 * sin(_time * 9.1) + 0.12 * sin(_time * 14.7 + 1)) + _flare * 1.6) * Calm.light
 	for one in _paints:
 		one.set_shader_parameter("hot", 0.4 + _flare)

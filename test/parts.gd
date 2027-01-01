@@ -116,6 +116,8 @@ func _run() -> void:
 	await _test_mana()
 	_test_interface()
 	_test_sickness()
+	_test_calm()
+	await _test_result()
 	_test_card_words()
 	_test_turns()
 	_test_stack()
@@ -1046,6 +1048,60 @@ func _test_cut_off() -> void:
 		DirAccess.remove_absolute(file)
 
 
+## While the result is open, the same buttons are not at the bottom too.
+func _test_result() -> void:
+	Style.theme()
+	var hud: Hud = load("res://view/hud.tscn").instantiate()
+	hud.game_settings = OPTIONS.duplicate()
+	root.add_child(hud)
+	var game := _game("end", 0, null, [])
+	game.state.view.players = range(3).map(func(i: int) -> Dictionary: return {"id": i, "life": 20 - i, "lost": i > 0})
+	game.state.view.result = {"won": 0}
+	hud.colors.assign([Color.RED, Color.GREEN, Color.BLUE])
+	hud.show_summary(game)
+	_check(not hud._prompt.visible, "the lower box shows the buttons of the result once more")
+	hud.show_summary(game)
+	await process_frame
+	await process_frame
+	_check(not hud._prompt.visible, "the lower box comes back when the result opens again")
+	hud.back()
+	await process_frame
+	await process_frame
+	_check(hud._prompt.visible, "the lower box does not come back after the result")
+	hud.free()
+
+
+## The scenery gets slow and dark while the player must look, does not flicker in between, and comes back.
+func _test_calm() -> void:
+	Calm.jump_to(false)
+	var lamp := OmniLight3D.new()
+	lamp.light_energy = 0.8
+	Calm.lamp(lamp)
+	root.add_child(lamp)
+	var air := Effects.embers()
+	root.add_child(air)
+	var after := func(seconds: float) -> void:
+		for i in roundi(seconds * 20):
+			Calm.go_on(0.05, self)
+	after.call(1.0)
+	_check(Calm.pace == 1 and Calm.light == 1 and is_equal_approx(lamp.light_energy, 0.8), "nobody has to look, and the scenery is calm")
+	Calm.want(true)
+	after.call(Calm.DOWN + 0.1)
+	_check(is_equal_approx(Calm.pace, Calm.PACE) and is_equal_approx(Calm.light, Calm.LIGHT), "the scenery does not get calm")
+	_check(is_equal_approx(lamp.light_energy, 0.8 * Calm.LIGHT) and is_equal_approx(air.speed_scale, Calm.PACE), "lamps and particles do not get calm")
+	Calm.want(false)
+	after.call(Calm.STAYS * 0.5)
+	_check(is_equal_approx(Calm.pace, Calm.PACE), "it flickers between two questions")
+	after.call(Calm.STAYS + Calm.UP)
+	_check(Calm.pace == 1 and is_equal_approx(lamp.light_energy, 0.8) and air.transparency == 0, "it does not come back")
+	lamp.free()
+	air.free()
+	for code: String in [Around.CARD, Around.SPECK, Around.RING, Crystals.CODE, Dragon.BODY, Volcano.FLAME, Island.CODE, Heavens.CLOUDS, Lagoon.WATER]:
+		var quiet := Calm.quiet(code)
+		_check(not RegEx.create_from_string("\\bTIME\\b").search(quiet), "a shader of the scenery has its own clock")
+		_check(quiet.count("*= scenery_light") + quiet.count("scenery_light, 0.5") >= 1 and quiet.count("{") == quiet.count("}"), "a shader of the scenery does not get darker")
+
+
 func _test_sickness() -> void:
 	var card := Card3D.new()
 	root.add_child(card)
@@ -1054,10 +1110,20 @@ func _test_sickness() -> void:
 		about.now.keywords = change.get("keywords", [])
 		about.now.types = change.get("types", ["creature"])
 		about.sick = change.get("sick", true)
+		card.pointed_at = false
 		card.write(about, on_battlefield, "1/1", count)
-		var words := "Summoning" in card._notes.text
-		_check(words == (card._zzz != null and card._zzz.visible), "letters rise exactly where the words are: %s" % change)
-		return words
+		var letters: bool = card._zzz != null and card._zzz.visible
+		_check("Summoning" not in card._notes.text, "the letters are enough: %s" % change)
+		card.pointed_at = true
+		_check(letters == ("Summoning" in card._notes.text), "under the mouse it says so in words too: %s" % change)
+		Zzz.show_all(false)
+		card.pointed_at = false
+		card.write(about, on_battlefield, "1/1", count)
+		_check(letters == ("Summoning" in card._notes.text), "without letters there are words: %s" % change)
+		Zzz.show_all(true)
+		_check(Wording.has_summoning_sickness(about) == ("Summoning" in " ".join(Wording.about(about, ["Ann"], 0, [], "", true))), "the large card tells what it means: %s" % change)
+		_check(Wording.about(about, ["Ann"], 0).is_empty(), "and not for a card in a hand: %s" % change)
+		return letters
 	_check(not says.call({"sick": false}), "a creature that was here before is awake")
 	_check(says.call({}), "a new creature has summoning sickness")
 	_check(not says.call({"keywords": ["haste"]}), "haste wakes it")
@@ -1105,6 +1171,18 @@ func _test_card_words() -> void:
 			var at := card._badge.position
 			_check(absf(at.x) < Card3D.WIDTH / 2 and absf(at.z) < Card3D.HEIGHT / 2 and at.x > 0 and at.z > 0, "the strength stays in its corner, seen from side %d" % look)
 	Card3D.facing = 0.0
+	# From far away they are larger, but stay on the card.
+	Card3D.pixels = 1000.0
+	Card3D.eye = card.global_position + Vector3(0, 0.5, 0)
+	card.turn_words()
+	var near := card._badge.global_basis.x.length()
+	Card3D.eye = card.global_position + Vector3(0, 2.2, 0)
+	card.turn_words()
+	_check(card._badge.global_basis.x.length() > near * 1.5, "far strengths are as small as near ones")
+	var edge := card._badge.position.abs() + (card._badge.basis.x * (card._badge_plate.mesh as PlaneMesh).size.x / 2).abs() + (card._badge.basis.y * (card._badge_plate.mesh as PlaneMesh).size.y / 2).abs()
+	_check(edge.x < Card3D.WIDTH / 2 + 0.004 and edge.z < Card3D.HEIGHT / 2 + 0.004, "a large strength hangs over the card: %s" % edge)
+	_check(Card3D.enlarged(1, 0.01) == 1 and Card3D.enlarged(1, 100) == Card3D.MOST, "words grow without an end")
+	Card3D.pixels = 0.0
 	card.free()
 
 
@@ -1966,7 +2044,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false, "microphone": false}
+const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "calm": true, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.

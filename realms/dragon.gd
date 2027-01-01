@@ -128,7 +128,7 @@ var _breath: GPUParticles3D
 
 func _init(land: Island) -> void:
 	_land = land
-	_paint = Look._shader(BODY, {"thick": THICK})
+	_paint = Calm.shader(BODY, {"thick": THICK})
 	var body := Look._shape(self, _body(), _paint)
 	body.custom_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 2, 4))
 	body.layers = 2
@@ -222,7 +222,7 @@ func _circle() -> Vector3:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
-	_time += delta
+	_time += delta * Calm.pace
 	_roar = move_toward(_roar, 0, delta * 0.8)
 	if _road:
 		_speed = lerpf(_speed, 0.95, 1 - exp(-2.5 * delta))
@@ -236,7 +236,8 @@ func _process(delta: float) -> void:
 	else:
 		_speed = lerpf(_speed, 0.6 if _goal != _world else 0.17 + 0.05 * sin(_time * 0.5), 1 - exp(-1.5 * delta))
 		var before := _angle
-		_angle -= _speed / _circle().x * delta
+		# It is never late for the next turn.
+		_angle -= _speed / _circle().x * delta * (Calm.pace if _goal == _world else 1.0)
 		_head_at = _head_at.lerp(_circling(_angle, _time), 1 - exp(-6 * delta))
 		if _goal != _world:
 			# Leaves where the way to the next world begins.
@@ -426,7 +427,7 @@ func _build_head() -> void:
 			if i < 5:
 				Look._shape(_jaw, Shapes.horn([Vector3(side * (0.0088 - i * 0.0005), 0.0005, at - 0.001), Vector3(side * (0.0090 - i * 0.0005), 0.0052, at)], 0.0011), horn)
 		# Eyes under a heavy brow
-		var eye := Look._shape(_head, Realm._ball(0.0052), Look._shader(EYE), Vector3(side * 0.0140, 0.0085, 0.0130))
+		var eye := Look._shape(_head, Realm._ball(0.0052), Calm.shader(EYE), Vector3(side * 0.0140, 0.0085, 0.0130))
 		eye.basis = Basis(Vector3.UP, 0.0 if side > 0 else PI) * Basis(Vector3.UP, -0.45) * Basis(Vector3.BACK, 0.2)
 		Look._shape(_head, Shapes.horn([Vector3(side * 0.0095, 0.0120, 0.0225), Vector3(side * 0.0155, 0.0155, 0.0130), Vector3(side * 0.0185, 0.0185, -0.0010), Vector3(side * 0.0205, 0.0235, -0.0120)], 0.0036), skin)
 		Look._shape(_head, Realm._ball(0.0016), red, Vector3(side * 0.0048, 0.0062, 0.0525))

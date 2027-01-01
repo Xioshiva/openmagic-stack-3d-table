@@ -165,9 +165,9 @@ func _init(land: Island) -> void:
 	_land = land
 	var sheet := PlaneMesh.new()
 	sheet.size = Vector2.ONE * 4.3
-	ring = Look._shader(RING)
+	ring = Calm.shader(RING)
 	_shine(sheet, ring, Vector3(0, 0.016, 0))
-	_belt.assign([Look._shader(CARD), Look._shader(SPECK)])
+	_belt.assign([Calm.shader(CARD), Calm.shader(SPECK)])
 	var card := QuadMesh.new()
 	card.size = Vector2(0.1, 0.14) * 0.62
 	_cards = _fly(card, _belt[0], CARDS, 3)
@@ -182,9 +182,9 @@ func _init(land: Island) -> void:
 	wall.cap_bottom = false
 	wall.radial_segments = 64
 	wall.rings = 1
-	_curtain = Look._shader(AURORA, {"noise": Realm.smoke()})
+	_curtain = Calm.shader(AURORA, {"noise": Realm.smoke()})
 	_shine(wall, _curtain, Vector3(0, 1.72, 0))
-	_shine(_constellations(), Look._shader(LINES), Vector3.ZERO)
+	_shine(_constellations(), Calm.shader(LINES), Vector3.ZERO)
 	for part: Node3D in [_whale, _ship]:
 		add_child(part)
 	for one in _islets:
@@ -291,7 +291,7 @@ func way(a: float) -> Vector3:
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	_time += delta * Calm.pace
 	_flare = _flare.lerp(Color.BLACK, 1 - exp(-1.1 * delta))
 	var a := -TAU * _time / ROUND + 2.6
 	_send(_whale, a, 0.05 * sin(_time * 0.6))

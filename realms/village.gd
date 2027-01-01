@@ -32,7 +32,7 @@ func _init(places: Array[Transform3D], mill: Variant = null) -> void:
 		_house(places[i], Color(WALLS[i % 4]), Color(ROOFS[(i * 3 + i / 4) % 4]), 1.0 + 0.5 * (i % 3), float(i))
 	if mill != null:
 		_mill(mill)
-	Look._shape(self, _tool.commit(), Look._shader(CODE)).layers = 2
+	Look._shape(self, _tool.commit(), Calm.shader(CODE)).layers = 2
 	if mill == null:
 		return
 	var wings := SurfaceTool.new()
@@ -41,7 +41,7 @@ func _init(places: Array[Transform3D], mill: Variant = null) -> void:
 		var turned := Basis(Vector3.BACK, i * PI / 2)
 		_block(wings, Transform3D(turned, turned * Vector3(0, 0.030, 0)), Vector3(0.0016, 0.060, 0.0016), Color("5a3a26"))
 		_block(wings, Transform3D(turned * Basis(Vector3.UP, 0.25), turned * Vector3(0.0065, 0.035, 0)), Vector3(0.012, 0.044, 0.0008), Color("f4ecd9"))
-	var blades := Look._shape(_sails, wings.commit(), Look._shader(CODE))
+	var blades := Look._shape(_sails, wings.commit(), Calm.shader(CODE))
 	blades.layers = 2
 	_sails.transform = mill * Transform3D(Basis.IDENTITY, Vector3(0, 0.077, 0.025))
 	add_child(_sails)
@@ -49,7 +49,7 @@ func _init(places: Array[Transform3D], mill: Variant = null) -> void:
 
 func _process(delta: float) -> void:
 	if _sails.is_inside_tree():
-		_sails.rotate_object_local(Vector3.BACK, delta * 0.7)
+		_sails.rotate_object_local(Vector3.BACK, delta * 0.7 * Calm.pace)
 
 
 func _house(at: Transform3D, wall: Color, roof: Color, long: float, own: float) -> void:

@@ -36,6 +36,13 @@ var shape: TableShape
 var quick := false
 ## Held a little over the table, for the card under the mouse.
 var raised := 0.0
+## Whether the mouse is on it. Then it says in words what letters or colours only hint at.
+var pointed_at := false:
+	set(now):
+		if pointed_at != now:
+			pointed_at = now
+			if data:
+				write(data, _write_like[0], _write_like[1], _write_like[2])
 var glow := "none"
 var faded := false
 
@@ -43,6 +50,14 @@ var _body: MeshInstance3D
 var _glow: MeshInstance3D
 ## How far around the table we look from, in radians. All words on cards can be read from there, see `turn_words`.
 static var facing := 0.0
+## From where we look, and how many pixels of the screen something takes that is one metre high and one metre away.
+## Words on cards that are far away get larger by this, up to MOST times, so that they stay readable.
+static var eye := Vector3.ZERO
+static var pixels := 0.0
+## How high, in pixels, the letters of the strength should at least be, and how high they are on a card of size 1, in metres.
+const READABLE := 12.0
+const LETTERS := 0.0157
+const MOST := 1.9
 
 var _badge: Label3D
 var _notes: Label3D
@@ -50,6 +65,8 @@ var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
 var _shade: MeshInstance3D
 var _zzz: Zzz
+## How it was written the last time: whether on the battlefield, its printed strength, and how many lie there.
+var _write_like := [false, "", 1]
 ## What is written on it now: strength, color, notes, whether it is sick, whether it is a wide card.
 var _written := []
 var _tag: StackTag
@@ -162,13 +179,21 @@ func _fit_plate(plate: MeshInstance3D, label: Label3D) -> void:
 		plate.set_instance_shader_parameter("border", label.modulate)
 
 
+## How much larger words have to be on a card of this size that lies so far away.
+static func enlarged(size: float, far: float) -> float:
+	return clampf(READABLE * far / maxf(LETTERS * size * pixels, 0.001), 1.0, MOST) if pixels else 1.0
+
+
 ## Turns the words to where we look from, however the card lies, and keeps their plates inside its corner.
 func turn_words() -> void:
 	if not (_badge.text or _notes.text) or global_basis.y.normalized().y < 0.95:
 		return
-	var upright := (Basis(Vector3.UP, facing) * Basis(Vector3.RIGHT, -PI / 2)).scaled(Vector3.ONE * global_basis.x.length())
-	_badge.global_basis = upright
-	_notes.global_basis = upright
+	var size := global_basis.x.length()
+	var upright := (Basis(Vector3.UP, facing) * Basis(Vector3.RIGHT, -PI / 2)).scaled(Vector3.ONE * size)
+	var larger := enlarged(size, global_position.distance_to(eye))
+	_badge.global_basis = upright * larger
+	# Not wider than the card.
+	_notes.global_basis = upright * clampf(WIDTH / maxf((_notes_plate.mesh as PlaneMesh).size.x, 0.001), 1.0, larger)
 	if _badge.text:
 		var half := (_badge_plate.mesh as PlaneMesh).size / 2
 		var along := (_badge.basis.x * half.x).abs() + (_badge.basis.y * half.y).abs()
@@ -282,6 +307,7 @@ func dress(front: Material, back: Material) -> void:
 ## a pile: 0 for one below the top.
 func write(card: Dictionary, on_battlefield: bool, printed_strength: String, count := 1) -> void:
 	data = card
+	_write_like = [on_battlefield, printed_strength, count]
 	if card.is_empty() or not on_battlefield or count == 0:
 		_show_words("", Color.WHITE, "", false)
 		return
@@ -292,7 +318,8 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 		notes.append("×%d" % count)
 	notes.append_array(Wording.notes(card))
 	var sick := Wording.has_summoning_sickness(card)
-	if sick:
+	# The letters above it say so already, and words would cover the picture of every new creature.
+	if sick and (pointed_at or not Zzz.are_shown):
 		notes.append("Summoning\nsickness")
 	_show_words(strength, Color("ff8a70") if hurt else Color.WHITE if strength == printed_strength else Color("9df0a8"), "\n".join(notes), sick)
 

@@ -67,7 +67,7 @@ static func lighthouse() -> Islet:
 	out._beams.position = top + Vector3(0, 0.02, 0)
 	out.add_child(out._beams)
 	for side: int in [0, 1]:
-		var beam := out._add(_beam(0.55, 0.075), Look._shader(BEAM), Vector3.ZERO, out._beams)
+		var beam := out._add(_beam(0.55, 0.075), Calm.shader(BEAM), Vector3.ZERO, out._beams)
 		beam.rotation.y = side * PI
 		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var light := OmniLight3D.new()
@@ -76,6 +76,7 @@ static func lighthouse() -> Islet:
 	light.light_energy = 0.5
 	light.position = top + Vector3(0, 0.05, 0.05)
 	Quality.only(light, "light")
+	Calm.lamp(light)
 	out.add_child(light)
 	out.add_child(Village.new([Transform3D(Basis(Vector3.UP, 0.7).scaled(Vector3.ONE * 1.35), Vector3(0.075, 0.018, 0.045)), Transform3D(Basis(Vector3.UP, -0.5).scaled(Vector3.ONE * 1.1), Vector3(-0.085, 0.016, 0.075))]))
 	out.size = 0.86
@@ -89,7 +90,7 @@ static func castle() -> Islet:
 	var stone := Realm._matte(Color("b9b3c4"), 0.8)
 	var roof := Realm._matte(Color("33408f"), 0.45)
 	var panes: Array[Transform3D] = []
-	var flags := Look._shader(FLAG)
+	var flags := Calm.shader(FLAG)
 	# Each tower: where, how wide and how high.
 	var towers: Array = [[Vector2(0, -0.045), 0.036, 0.23], [Vector2(-0.085, 0.030), 0.024, 0.135], [Vector2(0.085, 0.030), 0.024, 0.15], [Vector2(-0.065, -0.095), 0.021, 0.17], [Vector2(0.068, -0.090), 0.020, 0.125], [Vector2(0.026, -0.025), 0.014, 0.275]]
 	for i in towers.size():
@@ -177,7 +178,7 @@ static func _beam(long: float, wide: float) -> ArrayMesh:
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	_time += delta * Calm.pace
 	position.y = _high + 0.012 * sin(_time * 0.6 + _own)
 	if _beams:
 		_beams.rotation.y = _time * 0.8

@@ -77,6 +77,7 @@ func _init(cloth: Material, players := 4) -> void:
 	glow.omni_range = 1.7
 	glow.light_energy = 0.9
 	Quality.only(glow, "light")
+	Calm.lamp(glow)
 	add_child(glow)
 
 
@@ -98,7 +99,7 @@ func _piece(i: int) -> void:
 	var under := Shapes.turned(PackedVector2Array(points.map(func(p: Vector2) -> Vector2: return p * size)), 9)
 	Look._shape(out, under, rock)
 	Look._shape(out, Shapes.stone(Vector3(1.0, 0.16, 1.0) * size, i + 80, 0.5), Realm._matte(Color("4f7a2a").lerp(Color("5a6fae"), 0.4 * (i % 3))), Vector3(0, 0.02 * size, 0))
-	var glass := Look._shader(Crystals.CODE, {"color": Color(Crystals.PAINTS[i % 3][0]), "deep": Color(Crystals.PAINTS[i % 3][1]), "noise": Realm.smoke()})
+	var glass := Calm.shader(Crystals.CODE, {"color": Color(Crystals.PAINTS[i % 3][0]), "deep": Color(Crystals.PAINTS[i % 3][1]), "noise": Realm.smoke()})
 	for k in 3:
 		var stone := Look._shape(out, Shapes.crystal(size * 0.11, size * (0.85 - 0.22 * k)), glass, Vector3(0.28 * (k - 0.6), 0.08, 0.2 * (k % 2)) * size)
 		stone.rotation = Vector3(0.25 * (k % 2), k, -0.3 * (k - 0.6))
@@ -185,7 +186,13 @@ func _burst(at: Vector3) -> void:
 		(world[0] as Realm)._sparks.sparks((world[0] as Realm).to_local(dragon.to_global(at)), Dragon.GLOWS[dragon.at_home()], 18, 0.45, 0.009)
 
 
+func _exit_tree() -> void:
+	Calm.jump_to(false)
+
+
 func _process(delta: float) -> void:
+	Calm.go_on(delta, get_tree())
+	delta *= Calm.pace
 	_time += delta
 	for i in _pieces.size():
 		_pieces[i].position.y = _pieces[i].get_meta("high") + 0.02 * sin(_time * (0.5 + 0.07 * (i % 4)) + i * 2)

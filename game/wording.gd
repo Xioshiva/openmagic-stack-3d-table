@@ -387,9 +387,12 @@ static func sticker_offer(sticker: Dictionary) -> String:
 
 
 ## What is special about a permanent now, beyond its own words. `me` is the seat that reads it, `band` holds
-## the names of those it attacks with, and `partner_name` that of the creature it is paired with.
-static func about(card: Dictionary, names: Array, me: int, band := [], partner_name := "") -> PackedStringArray:
+## the names of those it attacks with, and `partner_name` that of the creature it is paired with. `lies` if it is on the
+## battlefield: the engine calls cards in a hand sick too.
+static func about(card: Dictionary, names: Array, me: int, band := [], partner_name := "", lies := false) -> PackedStringArray:
 	var out := PackedStringArray()
+	if lies and has_summoning_sickness(card):
+		out.append("Summoning sickness: it came this turn, so it cannot attack or tap for its own abilities yet.")
 	if band:
 		out.append("In a band with %s: whoever blocks one of them blocks them all." % " and ".join(band))
 	if partner_name:
@@ -419,7 +422,7 @@ static func all_about(game: TableGame, card: Dictionary, me: int) -> String:
 		lines.append(now.name if now.name else "A face-down card")
 		var strong := strength(card)
 		lines.append(type_line(now, card.token) + ("   " + strong if strong else ""))
-		lines.append_array(about(card, game.state.names if game else [], me, mates(game, card.get("id", -1)) if game else [], partner(game, card) if game else ""))
+		lines.append_array(about(card, game.state.names if game else [], me, mates(game, card.get("id", -1)) if game else [], partner(game, card) if game else "", game and card in game.state.view.battlefield))
 		if card.text:
 			lines.append(rules(card.text))
 	for kind: String in card.counters:

@@ -96,7 +96,7 @@ var _wait := 2.0
 
 
 func _build() -> void:
-	_cloud = Look._shader(CLOUDS, {"noise": smoke()})
+	_cloud = Calm.shader(CLOUDS, {"noise": smoke()})
 	var sheet := Shapes.turned([Vector2(0.36, 0), Vector2(0, 0)], 48)
 	for i in LAYERS:
 		var level := float(i) / (LAYERS - 1)
@@ -105,7 +105,7 @@ func _build() -> void:
 		one.sorting_offset = level
 		if i % 2:
 			Quality.only(one, "scenery")
-	_sun = Look._shader("
+	_sun = Calm.shader("
 shader_type spatial;
 render_mode unshaded;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -131,7 +131,7 @@ void fragment() {
 		_ways.append(way)
 		var disc := PlaneMesh.new()
 		disc.size = Vector2.ONE * (one[0] * 2 + 0.02)
-		_glow(disc, Look._shader(WAY, {"far": one[0]}), Vector3.ZERO, way)
+		_glow(disc, Calm.shader(WAY, {"far": one[0]}), Vector3.ZERO, way)
 		var arm := Node3D.new()
 		arm.rotation.y = i * 2.3
 		way.add_child(arm)
@@ -147,7 +147,7 @@ void fragment() {
 			_part(_ball(0.005), _matte(Color("dcdce4")), Vector3(0.0275, 0.004, 0), _moon)
 			arm.add_child(_moon)
 	_raise_gate()
-	_bolt_paint = Look._shader(BOLT)
+	_bolt_paint = Calm.shader(BOLT)
 	_bolt.material_override = _bolt_paint
 	_bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_bolt.layers = 2
@@ -183,7 +183,7 @@ func _raise_gate() -> void:
 		part.rotation.z = angle
 	for side: int in [-1, 1]:
 		Look._shape(gate, Shapes.stone(Vector3(0.034, 0.016, 0.026), 60 + side, 0.3), stone, Vector3(side * 0.047, 0.006, 0))
-	_way_out = Look._shader(GATE, {"noise": smoke()})
+	_way_out = Calm.shader(GATE, {"noise": smoke()})
 	var sheet := QuadMesh.new()
 	sheet.size = Vector2.ONE * 0.15
 	_glow(sheet, _way_out, Vector3(0, HIGH, 0), gate)
@@ -197,7 +197,7 @@ func _raise_gate() -> void:
 
 ## Bands or spots, and a thin shine at its edge.
 static func _planet(color: Color, number: int) -> ShaderMaterial:
-	return Look._shader("
+	return Calm.shader("
 shader_type spatial;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec3 color : source_color;
@@ -216,7 +216,7 @@ void fragment() {
 
 
 static func _belt() -> ShaderMaterial:
-	return Look._shader("
+	return Calm.shader("
 shader_type spatial;
 render_mode cull_disabled;
 varying float far;
@@ -275,13 +275,13 @@ func _stir(power: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	_time += delta * Calm.pace
 	awake = move_toward(awake, 0, delta * 0.35)
 	_speed = lerpf(_speed, USUAL, 1 - exp(-0.9 * delta))
 	for i in _arms.size():
-		_arms[i].rotation.y += delta * _speed * ALL[i][3]
-	_moon.rotation.y += delta * _speed * 5
-	_wait -= delta
+		_arms[i].rotation.y += delta * Calm.pace * _speed * ALL[i][3]
+	_moon.rotation.y += delta * Calm.pace * _speed * 5
+	_wait -= delta * Calm.pace
 	if _wait < 0:
 		if awake > 0.1:
 			_strike()
@@ -298,4 +298,4 @@ func _process(delta: float) -> void:
 	_way_out.set_shader_parameter("wild", awake)
 	if _flash < 0.05:
 		_bolt.hide()
-	_light.light_energy = 0.4 + _flash * 1.0
+	_light.light_energy = (0.4 + _flash * 1.0) * Calm.light
