@@ -118,22 +118,25 @@ func _card(id: int, card: Dictionary, faces: CardFaces) -> Button:
 
 ## It is heard before the button makes a click of it. While the mouse is pressed, all its movements go to this card.
 func _on_card_input(event: InputEvent, id: int) -> void:
+	if not event is InputEventMouse:
+		return
+	var point: Vector2 = _cards[id].position + event.position
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_pressed = id
-			_from = _area.get_local_mouse_position()
-			_grip = _from - (_cards[id] as Button).position
+			_from = point
+			_grip = event.position
 		else:
 			_was_dragged = _held > 0
 			set_deferred("_was_dragged", false)
 			_pressed = 0
 			_let_go()
 	elif event is InputEventMouseMotion and _pressed == id:
-		move_held(id, _area.get_local_mouse_position())
+		_move_held(id, point)
 
 
 ## The mouse is at this point of the area with a card that it holds. The others make room at once.
-func move_held(id: int, point: Vector2) -> void:
+func _move_held(id: int, point: Vector2) -> void:
 	if not _held:
 		if point.distance_to(_from) < TableInput.DRAG:
 			return

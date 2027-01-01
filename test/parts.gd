@@ -1592,15 +1592,19 @@ func _test_order_view() -> void:
 	var order := hud._order
 	var middle := func(id: int) -> Vector2: return order._goal(id) + OrderView.CARD / 2
 	var hold := func(id: int, from: Vector2, to: Vector2) -> void:
+		# The cards are still on their way from the last time.
+		for one: int in order._cards:
+			order._cards[one].position = order._goal(one)
 		for down: bool in [true, false]:
 			var e := InputEventMouseButton.new()
 			e.button_index = MOUSE_BUTTON_LEFT
 			e.pressed = down
+			e.position = (from if down else to) - order._cards[id].position
 			if down:
 				order._on_card_input(e, id)
-				order._from = from
-				order._grip = from - order._goal(id)
-				order.move_held(id, to)
+				var move := InputEventMouseMotion.new()
+				move.position = to - order._cards[id].position
+				order._on_card_input(move, id)
 			else:
 				order._on_card_input(e, id)
 				# The button says that it was pressed after every drag.

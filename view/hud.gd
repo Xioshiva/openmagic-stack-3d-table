@@ -669,7 +669,8 @@ func _show_order(game: TableGame, cards: Dictionary) -> void:
 	var owner: int = cards.values()[0].get("owner", game.seat)
 	_order = ORDER_VIEW.instantiate()
 	_order.confirmed.connect(order_confirmed.emit)
-	_order.pointed_at.connect(func(card: Dictionary) -> void: preview(card))
+	# At the right, because this is wider than a list and the left edge has the steps of the turn.
+	_order.pointed_at.connect(func(card: Dictionary) -> void: preview(card, true))
 	_order.hide_wanted.connect(func() -> void:
 		_order.hide()
 		preview({})
