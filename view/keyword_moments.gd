@@ -16,7 +16,7 @@ const TEARS := 0.3
 const CUTS := 0.16
 const REACHES := 0.18
 ## How far a creature with haste leaps.
-const LEAP := 0.12
+const LEAP := 0.06
 
 const NOISE := "
 float chance(vec2 p) {
@@ -181,7 +181,7 @@ instance uniform float fade = 1.0;
 instance uniform float seed = 0.0;
 " + NOISE + "
 void fragment() {
-	float across = UV.y * 9.0;
+	float across = UV.y * 7.0;
 	float cell = floor(across);
 	float n = chance(vec2(cell, seed));
 	float x = UV.x * size.x;
@@ -255,7 +255,15 @@ vec3 comb(vec2 p) {
 	vec2 c = dot(a, a) < dot(b, b) ? a : b;
 	return vec3(0.5 - max(abs(c.x) * 0.5 + abs(c.y) * 0.8660254, abs(c.x)), p - c);
 }
-void vertex() { at = VERTEX; }
+void vertex() {
+	at = VERTEX;
+	// Not round, but in the shape of the card
+	float far = length(at.xz);
+	if (far > 0.0001) {
+		vec2 way = pow(abs(at.xz) / far, vec2(6.0));
+		VERTEX.xz *= pow(way.x + way.y, -1.0 / 6.0);
+	}
+}
 void fragment() {
 	// As if it lay flat, so that the cells at the side are not drawn out.
 	vec2 p = normalize(at.xz + vec2(0.00001)) * acos(clamp(at.y, 0.0, 1.0)) / 1.5707963;
@@ -277,6 +285,8 @@ void fragment() {
 	color = mix(color, vec3(0.45, 1.9, 1.6) * (0.75 + 0.8 * flash), border);
 	ALBEDO = color + vec3(0.9, 1.3, 1.2) * gloss * 0.6;
 	ALPHA = clamp(0.09 + 0.10 * n + 0.45 * rim + 0.55 * flash + border * 0.75 + dark * 0.15 + gloss * 0.3, 0.0, 0.95) * here * fade;
+	// The words below can still be read.
+	ALPHA *= mix(0.30, 1.0, smoothstep(0.35, 0.92, length(at.xz)));
 }"
 
 ## Three rings of letters that nobody can read rise around a card, and each turns its own way. `UV2.x` is the ring.
@@ -300,13 +310,13 @@ float letter(vec2 p, float n) {
 void vertex() {
 	ring = UV2.x;
 	float up = smoothstep(0.05 * ring, 0.3 + 0.1 * ring, t);
-	float turn = (ring == 1.0 ? -1.0 : 1.0) * (1.0 - up) * 1.6 + TIME * (ring == 1.0 ? -0.5 : 0.4);
-	VERTEX.xz = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * VERTEX.xz * mix(0.55, 1.0, up) * (1.0 + 0.35 * (1.0 - fade));
-	VERTEX.y = 0.002 + up * ring * 0.021;
+	VERTEX.xz *= mix(0.94, 1.0, up) * (1.0 + 0.05 * (1.0 - fade));
+	VERTEX.y = 0.002 + up * ring * 0.008;
 }
 void fragment() {
-	float many = 22.0 - 4.0 * ring;
-	float along = UV.x * many;
+	// They wander around the card, each ring its own way.
+	float many = 54.0;
+	float along = (UV.x + (ring == 1.0 ? -1.0 : 1.0) * (0.25 * smoothstep(0.0, 0.5, t) + TIME * 0.05)) * many;
 	vec2 p = vec2(fract(along), (UV.y - 0.2) / 0.6);
 	float ink = letter(p, mod(floor(along), many) + seed + ring * 31.0);
 	float inside = step(0.0, p.y) * step(p.y, 1.0);
@@ -339,7 +349,7 @@ vec2 zigzag(float s) {
 	float b = s * 23.0;
 	vec2 big = mix(vec2(corner_of(floor(a), 0.0), corner_of(floor(a), 5.0)), vec2(corner_of(floor(a) + 1.0, 0.0), corner_of(floor(a) + 1.0, 5.0)), fract(a));
 	vec2 small = mix(vec2(corner_of(floor(b), 2.0), corner_of(floor(b), 7.0)), vec2(corner_of(floor(b) + 1.0, 2.0), corner_of(floor(b) + 1.0, 7.0)), fract(b));
-	return (big * 0.13 + small * 0.045) * smoothstep(0.0, 0.1, s) * smoothstep(1.0, 0.9, s);
+	return (big * 0.07 + small * 0.025) * smoothstep(0.0, 0.1, s) * smoothstep(1.0, 0.9, s);
 }
 vec3 way(float s) {
 	vec3 along = to - from;
@@ -360,9 +370,9 @@ vec3 way(float s) {
 	}
 	// Threads hang a little, spread, and swing until they are tight.
 	float tight = smoothstep(0.9, 1.0, t);
-	float spread = (strand - 1.0) * (0.014 * sin(s * 3.14159) + 0.040 * s);
-	float swing = sin(s * 9.0 + TIME * 30.0 + strand * 2.0) * 0.012 * (1.0 - tight) * ends;
-	return out_ + side * (spread + swing) + vec3(0.0, sin(s * 3.14159) * mix(0.12, 0.05, tight), 0.0);
+	float spread = (strand - 1.0) * (0.006 * sin(s * 3.14159) + 0.016 * s);
+	float swing = sin(s * 9.0 + TIME * 30.0 + strand * 2.0) * 0.006 * (1.0 - tight) * ends;
+	return out_ + side * (spread + swing) + vec3(0.0, sin(s * 3.14159) * mix(0.07, 0.025, tight), 0.0);
 }
 void vertex() {
 	strand = UV2.x;
@@ -370,7 +380,7 @@ void vertex() {
 	vec3 here = (VIEW_MATRIX * vec4(way(x), 1.0)).xyz;
 	vec3 there = (VIEW_MATRIX * vec4(way(x + 0.01), 1.0)).xyz;
 	vec2 along = normalize(there.xy - here.xy + vec2(0.00001, 0.0));
-	float wide = kind == 0 ? (strand == 0.0 ? 0.012 * (1.0 - 0.3 * x) : 0.008 * (1.0 - x)) : 0.0058;
+	float wide = kind == 0 ? (strand == 0.0 ? 0.0055 * (1.0 - 0.3 * x) : 0.0035 * (1.0 - x)) : 0.0028;
 	VERTEX = here + vec3(vec2(-along.y, along.x) * (UV.y * 2.0 - 1.0) * wide, 0.0);
 }
 void fragment() {
@@ -409,8 +419,8 @@ void fragment() {
 	float out_ = smoothstep(t * 2.1, t * 2.1 - 0.06, far);
 	vec2 beyond = abs(p) - vec2(1.0, 1.4) + 0.1;
 	float inside = smoothstep(0.024, -0.024, length(max(beyond, 0.0)) - 0.1);
-	ALBEDO = mix(vec3(1.25, 1.25, 1.0), vec3(0.05, 0.05, 0.02), smoothstep(0.014, 0.030, line));
-	ALPHA = smoothstep(0.052, 0.034, line) * out_ * inside * fade * 0.95;
+	ALBEDO = mix(vec3(1.25, 1.25, 1.0), vec3(0.05, 0.05, 0.02), smoothstep(0.008, 0.016, line));
+	ALPHA = smoothstep(0.028, 0.018, line) * out_ * inside * fade * 0.85;
 }"
 
 ## It turns to steel for a moment, from where it was hit, and a gleam runs over it.
@@ -425,21 +435,19 @@ instance uniform float seed = 0.0;
 void fragment() {
 	vec2 p = (UV - 0.5) * vec2(1.0, 1.4);
 	float far = length(p - hit);
-	float edge = smoothstep(0.0, 0.34, t) * 1.5 - far;
-	float covered = smoothstep(0.0, 0.05, edge);
-	float front = exp(-pow((edge - 0.02) / 0.05, 2.0)) * (1.0 - smoothstep(0.25, 0.4, t));
+	// Only where the wave is now, so that the card is never covered as a whole.
+	float edge = smoothstep(0.0, 1.0, t) * 1.85 - far;
+	float covered = smoothstep(0.0, 0.05, edge) * smoothstep(0.50, 0.26, edge);
+	float front = exp(-pow((edge - 0.02) / 0.035, 2.0)) * (1.0 - smoothstep(0.75, 1.0, t));
 	// Brushed along the card, with the faces of a cut stone below
 	float brushed = cloud(vec2(p.x * 5.0 + seed, p.y * 190.0)) * 0.5 + cloud(vec2(p.x * 13.0, p.y * 430.0 + seed)) * 0.5;
 	float face = abs(p.x) * 1.4 + abs(p.y);
 	float faces = face < 0.42 ? 0.62 : (p.x * p.y > 0.0 ? 0.36 : 0.50);
 	float groove = smoothstep(0.016, 0.005, min(abs(face - 0.42), face > 0.42 ? min(abs(p.x), abs(p.y)) : 1.0));
-	float run = mix(-1.3, 1.5, smoothstep(0.30, 0.95, t));
-	float gleam = exp(-pow((p.x * 0.8 + p.y - run) / 0.13, 2.0)) + 0.5 * exp(-pow((p.x * 0.8 + p.y - run + 0.32) / 0.05, 2.0));
+	float gleam = exp(-pow((edge - 0.22) / 0.05, 2.0)) * 0.7;
 	vec3 color = mix(vec3(0.012, 0.020, 0.036), vec3(0.20, 0.28, 0.42), pow(faces * (0.55 + 0.75 * brushed), 1.5));
 	color = mix(color, vec3(0.004, 0.008, 0.016), groove * 0.85);
-	// The wave that the blow leaves
-	float wave = exp(-pow((far - t * 1.9) / 0.05, 2.0)) * (1.0 - smoothstep(0.0, 0.6, t));
-	color += vec3(0.9, 1.2, 1.6) * (gleam * 0.95 + wave * 0.8);
+	color += vec3(0.9, 1.2, 1.6) * gleam * (0.5 + 0.5 * brushed);
 	color = mix(color, vec3(1.3, 1.8, 2.4), front);
 	vec2 beyond = abs(p) - vec2(0.5, 0.7) + 0.05;
 	float inside = smoothstep(0.012, -0.012, length(max(beyond, 0.0)) - 0.05);
@@ -447,43 +455,42 @@ void fragment() {
 	ALPHA = clamp(covered * 0.94 + front, 0.0, 1.0) * inside * fade;
 }"
 
-## Jaws that close around a card, below it: teeth before and behind it.
+## Jaws that close around a card, below it: small teeth look out before and behind it.
 const JAWS := "
 shader_type spatial;
 render_mode unshaded, shadows_disabled, depth_draw_never;
+// Half of the card, as it lies there
+instance uniform vec2 room = vec2(0.07, 0.05);
 instance uniform float t = 0.0;
 instance uniform float fade = 1.0;
 instance uniform float seed = 0.0;
 " + NOISE + "
 void fragment() {
-	// In halves of a card
-	vec2 p = (UV - 0.5) * vec2(3.2, 4.4);
-	// Open wide, and then shut with a snap that springs back a little
+	vec2 p = (UV - 0.5) * (room * 2.0 + vec2(0.03, 0.05));
+	// Open, and then shut with a snap that springs back a little
 	float shut = smoothstep(0.34, 0.50, t) * (1.0 + 0.3 * exp(-pow((t - 0.54) / 0.05, 2.0)));
 	float grown = smoothstep(0.0, 0.25, t);
-	float gum = mix(1.95, 1.52, shut) * mix(0.75, 1.0, grown) - 0.24 * p.x * p.x;
+	float curve = p.x / room.x;
+	float gum = room.y + mix(0.0165, 0.0105, shut) * grown - 0.0055 * curve * curve;
 	float off = abs(p.y);
-	float ends = smoothstep(1.52, 1.38, abs(p.x));
-	float n = cloud(p * 5.0 + seed);
+	float ends = smoothstep(0.011, 0.008, abs(p.x) - room.x);
+	float n = cloud(p * 120.0 + seed);
 	// The dark inside
-	float mouth = smoothstep(0.02, -0.04, off - gum) * ends;
+	float mouth = smoothstep(0.0006, -0.0012, off - gum) * ends;
 	// Teeth of uneven length, each bent a little
-	float cell = p.x * 2.7 + (p.y > 0.0 ? 0.5 : 0.0);
-	float high = (0.42 + 0.22 * chance(vec2(floor(cell), seed + sign(p.y)))) * grown * (1.0 - 0.25 * p.x * p.x);
-	float up = (gum - off) / max(high, 0.001);
+	float cell = p.x / 0.0125 + (p.y > 0.0 ? 0.5 : 0.0);
+	float high = (0.0085 + 0.0035 * chance(vec2(floor(cell), seed + sign(p.y)))) * grown;
+	float up = (gum - off) / max(high, 0.0001);
 	float side = abs(fract(cell + 0.10 * up * up) - 0.5) * 2.0;
 	float tooth = up + pow(side, 1.3) * 1.08;
-	float is_tooth = smoothstep(1.0, 0.90, tooth) * step(0.0, up) * ends;
-	float lip = abs(off - gum - 0.07 - 0.03 * n) / 0.085;
-	float is_lip = smoothstep(1.0, 0.8, lip) * ends;
+	float is_tooth = smoothstep(1.0, 0.88, tooth) * step(0.0, up) * ends;
+	float lip = abs(off - gum - 0.0012) / (0.0018 + 0.0006 * n);
+	float is_lip = smoothstep(1.0, 0.7, lip) * ends;
 	vec3 color = mix(vec3(0.015, 0.0, 0.008), vec3(0.10, 0.004, 0.03), n * 0.6);
-	color = mix(color, mix(vec3(0.95, 0.88, 0.74), vec3(0.16, 0.03, 0.05), smoothstep(0.25, 1.0, side) * 0.8 + smoothstep(0.35, 0.0, up) * 0.6), is_tooth);
-	color = mix(color, mix(vec3(0.55, 0.03, 0.20), vec3(0.09, 0.004, 0.03), smoothstep(0.0, 0.7, lip)), is_lip);
-	// Breath in front of them
-	float glow = exp(-max(off - gum - 0.14, 0.0) * 7.0) * step(gum + 0.1, off) * ends * 0.5;
-	color = mix(color, vec3(0.45, 0.01, 0.16), step(0.001, glow) * (1.0 - max(is_lip, mouth)));
+	color = mix(color, mix(vec3(0.95, 0.88, 0.74), vec3(0.16, 0.03, 0.05), smoothstep(0.25, 1.0, side) * 0.7 + smoothstep(0.30, 0.0, up) * 0.5), is_tooth);
+	color = mix(color, mix(vec3(0.55, 0.03, 0.20), vec3(0.09, 0.004, 0.03), smoothstep(0.0, 0.8, lip)), is_lip);
 	ALBEDO = color;
-	ALPHA = clamp(max(max(mouth * 0.93, is_lip), glow), 0.0, 1.0) * smoothstep(0.0, 0.15, t) * fade;
+	ALPHA = clamp(max(mouth * 0.93, is_lip), 0.0, 1.0) * smoothstep(0.0, 0.15, t) * fade;
 }"
 
 ## Stones that come out of the cloth one after the other, and sink again. `UV2.x` is the number of the stone.
@@ -503,11 +510,11 @@ void vertex() {
 	float up = smoothstep(0.02 + comes, 0.14 + comes, t) * (1.0 + 0.16 * exp(-pow((t - 0.20 - comes) / 0.03, 2.0)));
 	float down = smoothstep(0.72 + goes, 0.90 + goes, t);
 	at = VERTEX;
-	VERTEX.y += (up - down - 1.0) * 0.085;
+	VERTEX.y += (up - down - 1.0) * 0.032;
 }
 void fragment() {
 	float n = chance(vec2(stone, seed + 4.0));
-	float rough = cloud(at.xy * 320.0 + stone * 7.0) * 0.6 + cloud((at.xz + at.yy) * 900.0) * 0.4;
+	float rough = cloud(at.xy * 700.0 + stone * 7.0) * 0.6 + cloud((at.xz + at.yy) * 1800.0) * 0.4;
 	ALBEDO = mix(vec3(0.05, 0.043, 0.04), vec3(0.25, 0.21, 0.18), rough * 0.6 + n * 0.4);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.2;
@@ -609,19 +616,19 @@ func tear(from: Vector3, to: Vector3, wait: float, cards: Array, seconds := TEAR
 
 
 ## A blade goes through what lies there. The second cut of two crosses the first one. It is through so many seconds after
-## `wait`: CUTS.
-func cut(at: Vector3, wait := 0.0, second := false) -> void:
+## `wait`: CUTS. `big` is the size of the card that it goes through.
+func cut(at: Vector3, wait := 0.0, second := false, big := 1.0) -> void:
 	if not may():
 		return
 	var out := _mesh("cut", CUT, _card_sheet(), self)
 	# Upright before the eyes of whoever looks, or it would be a thin line.
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_basis if camera else Basis.IDENTITY
-	out.position = at + Vector3(0, 0.03, 0) + eye.z * 0.07
-	var size := 0.42
+	out.position = at + (Vector3(0, 0.012, 0) + eye.z * 0.03) * big
+	var size := 0.17 * big
 	out.basis = Basis(eye.x, eye.z, -eye.y).rotated(eye.z, -0.6 if second else 0.6).scaled_local(Vector3(-size if second else size, 1, size))
 	_play(out, CUTS, wait, 0.16, 0.4)
-	_later(self, wait + CUTS * 0.5, func() -> void: effects.sparks(at, Color("cfe2ff"), 14, 0.5, 0.008))
+	_later(self, wait + CUTS * 0.5, func() -> void: effects.sparks(at, Color("cfe2ff"), 8, 0.35, 0.006))
 
 
 ## It is faster than it should be: streaks stay behind it on its way.
@@ -636,16 +643,17 @@ func rush(card: Card3D, wait := 0.0) -> void:
 		along = Vector3(-to.x * 0.2, 0, -to.z).normalized() * 0.02
 	var way := along.normalized()
 	# It leaps forward before it turns.
-	var there := card.strike(card.global_position + way * LEAP / 0.6, wait)
-	var far := LEAP + 0.34
+	var big := card.goal.basis.x.length()
+	var there := card.strike(card.global_position + way * LEAP * big / 0.6, wait)
+	var far := (LEAP + 0.11) * big
 	var out := _mesh("rush", RUSH, _card_sheet(), self)
 	# Below the cards
-	out.position = card.global_position + way * (LEAP - far / 2)
+	out.position = card.global_position + way * (LEAP * big - far / 2)
 	out.position.y = Look.TABLE_HEIGHT + 0.0011
-	out.basis = Basis(Vector3.UP, atan2(-way.z, way.x)).scaled_local(Vector3(far, 1, 0.13))
-	out.set_instance_shader_parameter("size", Vector2(far, 0.13))
+	out.basis = Basis(Vector3.UP, atan2(-way.z, way.x)).scaled_local(Vector3(far, 1, 0.08 * big))
+	out.set_instance_shader_parameter("size", Vector2(far, 0.08 * big))
 	_play(out, 0.75, there - 0.11, 0.0, 0.1)
-	_later(card, there, func() -> void: effects.sparks(card.global_position, Color("ffc24a"), 14, 0.45, 0.009))
+	_later(card, there, func() -> void: effects.sparks(card.global_position, Color("ffc24a"), 7, 0.3, 0.006))
 
 
 ## It stays awake: an eye opens on it, looks around and closes again. It moves with the card.
@@ -653,8 +661,9 @@ func watch(card: Card3D, wait := 0.0) -> void:
 	if not may():
 		return
 	var out := _mesh("eye", EYE, _card_sheet(), card)
-	out.position = Vector3(0, Card3D.THICKNESS + 0.004, -0.008)
-	out.scale = Vector3(0.118, 1, 0.118)
+	# On the picture of the card, so that its words stay free.
+	out.position = Vector3(0, Card3D.THICKNESS + 0.004, -0.024)
+	out.scale = Vector3(0.07, 1, 0.07)
 	_play(out, 1.15, wait, 0.0, 0.05)
 
 
@@ -663,9 +672,9 @@ func guard(card: Card3D, from: Vector3, wait := 0.0) -> void:
 	if not may():
 		return
 	var out := _mesh("shield", SHIELD, _half_ball(), card)
-	out.scale = Vector3(0.08, 0.05, 0.108)
+	out.scale = Vector3(0.0535, 0.014, 0.0735)
 	var side := card.global_transform.affine_inverse() * from
-	out.set_instance_shader_parameter("hit", Vector2(side.x / 0.08, side.z / 0.108).normalized() * 0.8)
+	out.set_instance_shader_parameter("hit", Vector2(side.x / 0.0535, side.z / 0.0735).normalized() * 0.8)
 	_play(out, 1.0, wait, 0.0, 0.1)
 
 
@@ -688,11 +697,11 @@ func refuse(from: Vector3, to: Vector3, wait := 0.0) -> void:
 func catch(card: Card3D, from: Vector3, wait := 0.0) -> void:
 	if not may():
 		return
-	_play(_bolt(from, card.global_position, 1), REACHES, wait, 0.65, 0.35)
+	_play(_bolt(from, card.global_position, 1), REACHES, wait, 0.45, 0.3)
 	var out := _mesh("net", NET, _card_sheet(), card)
 	out.position = Vector3(0, Card3D.THICKNESS + 0.0014, 0)
 	out.scale = Vector3(Card3D.WIDTH, 1, Card3D.HEIGHT)
-	_play(out, 0.25, wait + REACHES * 0.9, 0.7, 0.4)
+	_play(out, 0.25, wait + REACHES * 0.9, 0.45, 0.35)
 	_later(card, wait + REACHES, card.bump)
 
 
@@ -706,7 +715,7 @@ func withstand(card: Card3D, from: Vector3, wait := 0.0) -> void:
 	var side := card.global_transform.affine_inverse() * from
 	out.set_instance_shader_parameter("hit", Vector2(side.x, side.z).normalized() * 0.42)
 	_play(out, 0.85, wait, 0.0, 0.35)
-	_later(card, wait, func() -> void: effects.sparks(card.global_position, Color("d5ebff"), 22, 0.6, 0.009))
+	_later(card, wait, func() -> void: effects.sparks(card.global_position, Color("d5ebff"), 10, 0.4, 0.006))
 
 
 ## One alone cannot stand in its way: jaws close around it.
@@ -715,8 +724,9 @@ func threaten(card: Card3D, wait := 0.0) -> void:
 		return
 	var out := _mesh("jaws", JAWS, _card_sheet(), self)
 	# Before and behind it, also if it is tapped, and below the cards.
-	var half := Vector2(Card3D.HEIGHT, Card3D.WIDTH) / 2 if card.data.tapped else Vector2(Card3D.WIDTH, Card3D.HEIGHT) / 2
-	out.basis = card.goal.basis.rotated(Vector3.UP, PI / 2 if card.data.tapped else 0.0).scaled_local(Vector3(half.x * 3.2, 1, half.y * 4.4))
+	var room := Vector2(Card3D.HEIGHT, Card3D.WIDTH) / 2 if card.data.tapped else Vector2(Card3D.WIDTH, Card3D.HEIGHT) / 2
+	out.set_instance_shader_parameter("room", room)
+	out.basis = card.goal.basis.rotated(Vector3.UP, PI / 2 if card.data.tapped else 0.0).scaled_local(Vector3(room.x * 2 + 0.03, 1, room.y * 2 + 0.05))
 	out.position = Vector3(card.goal.origin.x, Look.TABLE_HEIGHT + 0.0012, card.goal.origin.z)
 	_play(out, 0.9, wait, 0.2, 0.35)
 
@@ -734,9 +744,9 @@ func wall(card: Card3D, wait := 0.0) -> void:
 	if way.dot(card.goal.origin) > 0:
 		way = -way
 	out.basis = Basis(Vector3.UP, atan2(way.x, way.z)).scaled(Vector3.ONE * big)
-	out.position = Vector3(card.goal.origin.x, Look.TABLE_HEIGHT, card.goal.origin.z) + way * (Card3D.HEIGHT / 2 + 0.014) * big
+	out.position = Vector3(card.goal.origin.x, Look.TABLE_HEIGHT, card.goal.origin.z) + way * (Card3D.HEIGHT / 2 + 0.010) * big
 	_play(out, 1.7, wait, 0.0, 0.01)
-	_later(out, wait + 0.15, func() -> void: effects.rubble(out.position))
+	_later(out, wait + 0.15, func() -> void: effects.puff(out.position, 0.02 * big, 0.3))
 
 
 ## Runs `t` from 0 to 1 after `wait`, stays, fades and is gone.
@@ -821,19 +831,28 @@ static func _half_ball() -> SphereMesh:
 ## Three rings with room for letters, each smaller than the one below it.
 static func _letter_rings() -> ArrayMesh:
 	if not _rings:
-		const PARTS := 48
+		# The edge of a card, as points at even distances, and which way is out there
+		var edge := Curve2D.new()
+		var middle := Vector2(Card3D.WIDTH, Card3D.HEIGHT) / 2 - Vector2.ONE * 0.006
+		for i in 29:
+			var out := Vector2.from_angle((i % 28) * TAU / 28 + TAU / 56)
+			edge.add_point(middle * out.sign() + out * 0.009)
+		const PARTS := 72
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for ring in 3:
 			for i in PARTS:
 				for corner: Vector2 in SQUARE:
-					var turn := (i + corner.x) / PARTS
-					tool.set_uv(Vector2(turn, corner.y))
+					var part := (i + corner.x) / PARTS
+					var at := edge.sample_baked(part * edge.get_baked_length())
+					var out := (at - at.clamp(-middle, middle)).normalized()
+					at += out * 0.0085 * (1 - corner.y)
+					tool.set_uv(Vector2(part, corner.y))
 					tool.set_uv2(Vector2(ring, 0))
-					tool.add_vertex(Vector3(cos(turn * TAU), 0, sin(turn * TAU)) * (0.112 - ring * 0.012 - 0.021 * corner.y))
+					tool.add_vertex(Vector3(at.x, 0, at.y))
 		_rings = tool.commit()
-		# They rise, and grow as they fade.
-		_rings.custom_aabb = AABB(Vector3(-0.16, 0, -0.16), Vector3(0.32, 0.06, 0.32))
+		# They rise, and grow a little as they fade.
+		_rings.custom_aabb = AABB(Vector3(-0.08, 0, -0.1), Vector3(0.16, 0.03, 0.2))
 	return _rings
 
 
@@ -858,25 +877,26 @@ static func _stone_wall() -> ArrayMesh:
 	if not _stones:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		const SIZE := Vector3(0.0255, 0.0205, 0.018)
+		# As wide as a card, and lower than the edge around its picture, seen from where we sit.
+		const SIZE := Vector3(0.0122, 0.0075, 0.008)
 		var number := 0
 		for row in 3:
-			for i in 5 if row != 1 else 6:
+			for i in 8 if row != 1 else 9:
 				if row == 2 and i % 2:
 					continue
-				var half := 0.5 if row == 1 and i in [0, 5] else 1.0
-				var x := (i - 2.0) * SIZE.x if row != 1 else clampf((i - 2.5) * SIZE.x, -2.25 * SIZE.x, 2.25 * SIZE.x)
+				var half := 0.5 if row == 1 and i in [0, 8] else 1.0
+				var x := (i - 3.5) * SIZE.x if row != 1 else clampf((i - 4) * SIZE.x, -3.75 * SIZE.x, 3.75 * SIZE.x)
 				_stone(tool, Vector3(x, (row + 0.5) * SIZE.y, 0), SIZE * Vector3(half, 1, 1) * 0.475, number, row)
 				number += 1
 		_stones = tool.commit()
-		_stones.custom_aabb = AABB(Vector3(-0.08, -0.09, -0.02), Vector3(0.16, 0.17, 0.04))
+		_stones.custom_aabb = AABB(Vector3(-0.06, -0.04, -0.01), Vector3(0.12, 0.08, 0.02))
 	return _stones
 
 
 ## A block with edges that are cut off, so that they catch the light.
 static func _stone(tool: SurfaceTool, at: Vector3, half: Vector3, number: int, row: int) -> void:
 	tool.set_uv2(Vector2(number, row))
-	const CUT_OFF := 0.0016
+	const CUT_OFF := 0.0006
 	for axis in 3:
 		for side: float in [-1.0, 1.0]:
 			var out := Vector3.ZERO

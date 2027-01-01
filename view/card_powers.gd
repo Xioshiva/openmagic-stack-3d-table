@@ -17,6 +17,13 @@ const BITS := {
 ## The others are about fights, and mean nothing on a permanent that is no creature now, such as a Vehicle without a crew.
 const OF_ALL := HEXPROOF | WARD | INDESTRUCTIBLE
 
+## These two always show, because they say what cannot be aimed at. All others wait until they matter.
+const ALWAYS := HEXPROOF | WARD
+const FOR_FIGHTS := FLYING | TRAMPLE | DEATHTOUCH | LIFELINK | FIRST_STRIKE | DOUBLE_STRIKE | VIGILANCE | MENACE | REACH | DEFENDER
+const FIGHTS: Array[String] = ["begin_combat", "declare_attackers", "declare_blockers", "first_strike_damage", "combat_damage", "end_combat"]
+## Until then a creature that came this turn can still go to attack.
+const BEFORE_ATTACKS: Array[String] = ["upkeep", "draw", "precombat_main", "begin_combat", "declare_attackers"]
+
 
 static func of(card: Dictionary) -> int:
 	var all: Array = card.now.get("keywords", [])
@@ -29,3 +36,16 @@ static func of(card: Dictionary) -> int:
 	if out & DOUBLE_STRIKE:
 		out &= ~FIRST_STRIKE
 	return out if "creature" in card.now.types else out & OF_ALL
+
+
+## Which keywords of this card matter in this step of the turn of `active`. `in_danger` is whether something aims at it, it
+## fights, or it is damaged.
+static func that_matter(card: Dictionary, step: String, active: int, in_danger: bool) -> int:
+	var out := ALWAYS
+	if step in FIGHTS:
+		out |= FOR_FIGHTS
+	if card.sick and card.now.controller == active and step in BEFORE_ATTACKS:
+		out |= HASTE
+	if in_danger:
+		out |= INDESTRUCTIBLE
+	return out

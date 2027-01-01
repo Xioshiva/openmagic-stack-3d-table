@@ -1,8 +1,9 @@
 class_name KeywordSigns
 extends MeshInstance3D
-## What a card on the battlefield shows of its keywords all the time: small wings if it flies, a round sign at its left edge
-## for each other one, and a little light, mist or cracks around it. All of this is nearly still and dark, so that nobody
-## has to look at it, and only comes to life for a moment when it matters, with `stir` and `open_wings`.
+## What a card on the battlefield shows of its keywords: small wings if it flies, a round sign at its left edge for each
+## other one, and a little light, mist or cracks around it. Most of it only shows while it matters, see `allow` and
+## CardPowers.that_matter, and all of it while somebody points at the card. It is nearly still and dark, so that nobody has
+## to look at it, and only comes to life for a moment when something happens, with `stir` and `open_wings`.
 ## Everything is one mesh that the graphics card moves and draws by itself, without a picture and without a script that runs,
 ## like Zzz. So a full board of them costs the processor nothing.
 ##
@@ -18,14 +19,19 @@ uniform float facing = 0.0;
 uniform int level = 1;
 // Off for whoever wants no moving effects.
 uniform float moves = 1.0;
-// The bits of CardPowers, and the numbers of the signs from the top on, five bits for each.
-instance uniform int powers = 0;
+// The bits of CardPowers that are to be seen now, and those that were before. `change` goes from 0 to 1 between them.
+instance uniform int shown = 0;
+instance uniform int was = 0;
+instance uniform float change = 1.0;
+// The numbers of the signs from the top on, five bits for each.
 instance uniform int signs = 0;
 instance uniform float own = 0.0;
 instance uniform float seen = 1.0;
 // From 0 to 1: how far the wings are open, and how much everything glows, because it matters now.
 instance uniform float spread = 0.0;
 instance uniform float stir = 0.0;
+// The bits of what it matters for.
+instance uniform int about = 0;
 
 const int AROUND = 0;
 const int SIGN = 1;
@@ -49,6 +55,8 @@ varying flat int which;
 varying vec2 at;
 varying float fade;
 
+float shows(int power) { return mix(float((was & power) != 0), float((shown & power) != 0), change); }
+float lit(int power) { return (about & (was | shown) & power) != 0 ? stir : 0.0; }
 float chance(float n) { return fract(sin(n * 91.17) * 43758.5453); }
 float chance2(vec2 p) {
 	// Without a sine, which is not the same at both sides of a border on every graphics card.
@@ -70,6 +78,7 @@ void vertex() {
 	at = UV;
 	fade = 1.0;
 	float time = TIME * moves;
+	int powers = was | shown;
 	float card = length(MODEL_MATRIX[0].xyz);
 	vec3 place = VERTEX;
 	vec3 beside = vec3(0.0);
@@ -80,11 +89,12 @@ void vertex() {
 		there = level > 1 && ((powers & ALWAYS) != 0 || max(stir, spread) > 0.01);
 	} else if (part == SIGN) {
 		which = (signs >> (which * 5)) & 31;
-		there = which > 0 && level > 0;
+		int power = 1 << max(which - 1, 0);
+		there = which > 0 && level > 0 && (powers & power) != 0;
 		// Upright for whoever looks, however the card lies.
 		vec3 right = vec3(cos(facing), 0.0, -sin(facing));
 		vec3 down = vec3(sin(facing), 0.0, cos(facing));
-		beside = (right * corner.x + down * corner.y) * 0.0092 * card * (1.0 + 0.45 * stir);
+		beside = (right * corner.x + down * corner.y) * 0.0092 * card * (0.7 + 0.3 * shows(power)) * (1.0 + 0.25 * lit(power));
 	} else if (part == WING) {
 		there = (powers & FLYING) != 0 && level > 0;
 		// Folded and nearly still, or wide open and beating. They are at the left and the right for whoever looks, also
@@ -95,7 +105,7 @@ void vertex() {
 		float beat = mix(0.05 * sin(time * 1.2 + own * 6.28), 0.7 * sin(time * 12.5 + own), spread);
 		float along = UV.x;
 		float turn = mix(0.95, 0.42, spread) + beat * (0.35 + 0.65 * along) - 0.5 * along;
-		float span = mix(0.027, 0.112, spread) * along;
+		float span = mix(0.027, 0.112, spread) * along * mix(0.3, 1.0, shows(FLYING));
 		float side = which == 0 ? -1.0 : 1.0;
 		float back = mix(0.012, 0.05, spread) * along * along;
 		vec2 there_ = vec2(side * (reach.x + cos(turn) * span), back + UV.y * mix(0.04, 0.085, spread) - reach.y);
@@ -103,7 +113,7 @@ void vertex() {
 	} else {
 		// Only while it matters, so that the table is calm while somebody thinks.
 		bool poison = which < 4;
-		there = level > 1 && stir > 0.01 && (powers & (poison ? DEATHTOUCH : LIFELINK)) != 0;
+		there = level > 1 && lit(poison ? DEATHTOUCH : LIFELINK) > 0.01;
 		// Each rises from another place at the edge every time.
 		float t = time * (poison ? 0.23 : 0.31) + chance(float(which) + own * 13.0);
 		float turn = chance(floor(t) + float(which) * 3.7 + own * 11.0) * 6.2831853;
@@ -237,6 +247,12 @@ vec4 over(vec4 below, vec3 color, float much) {
 	return vec4((color * much + below.rgb * below.a * (1.0 - much)) / max(all, 0.0001), all);
 }
 
+// On the way from the first one to the second one
+vec4 between(vec4 a, vec4 b, float much) {
+	float all = mix(a.a, b.a, much);
+	return vec4(mix(a.rgb * a.a, b.rgb * b.a, much) / max(all, 0.0001), all);
+}
+
 // How far this point is from the border of its cell in a honeycomb, and which cell it is.
 vec3 comb(vec2 p) {
 	const vec2 STEP = vec2(1.0, 1.7320508);
@@ -261,83 +277,113 @@ vec4 around(float time) {
 	vec2 beyond = abs(at) - vec2(0.05, 0.07) + 0.006;
 	float far = length(max(beyond, 0.0)) + min(max(beyond.x, beyond.y), 0.0) - 0.006;
 	vec4 out_ = vec4(0.0);
+	int powers = was | shown;
 	if (far < -0.002) {
 		return out_;
 	}
 	far = max(far, 0.0);
 	if ((powers & TRAMPLE) != 0) {
+		float hot = lit(TRAMPLE);
+		vec4 before = out_;
 		// The cloth breaks before the card, and it is hot in the cracks.
 		float along = atan(at.x, 0.012 - at.y) * 6.4 + own * 9.0;
 		float cell = floor(along);
 		float bend = (cloud(vec2(far * 330.0, cell * 7.3)) - 0.5) * 0.62 * smoothstep(0.0, 0.005, far);
 		float off = abs(fract(along) - 0.5 - 0.3 * (chance(cell + own) - 0.5) - bend);
-		float reach = (0.006 + 0.011 * chance(cell * 3.1 + own * 5.0)) * (1.0 + 0.6 * stir);
+		float reach = (0.006 + 0.011 * chance(cell * 3.1 + own * 5.0)) * (1.0 + 0.6 * hot);
 		float left = clamp(1.0 - far / reach, 0.0, 1.0) * smoothstep(0.012, -0.03, at.y);
-		float heat = 0.42 + 0.08 * sin(time * 0.8 + cell * 2.0) + stir;
+		float heat = 0.42 + 0.08 * sin(time * 0.8 + cell * 2.0) + hot;
 		out_ = over(out_, vec3(0.045, 0.016, 0.01), smoothstep(0.34, 0.16, off / max(left, 0.001)) * step(0.02, left) * 0.85);
 		out_ = over(out_, vec3(1.5, 0.62, 0.16) * heat, smoothstep(0.15, 0.04, off / max(left, 0.001)) * step(0.02, left));
+		out_ = between(before, out_, shows(TRAMPLE));
 	}
 	if ((powers & DEATHTOUCH) != 0) {
+		float hot = lit(DEATHTOUCH);
+		vec4 before = out_;
 		// Poisonous mist creeps out from under it.
 		float n = smoke(at * 70.0 + vec2(own * 31.0, own * 17.0) + vec2(sin(time * 0.21), cos(time * 0.17)) * 3.0);
-		float reach = 0.002 + 0.0135 * n * (1.0 + 0.9 * stir);
+		float reach = 0.002 + 0.0135 * n * (1.0 + 0.9 * hot);
 		float deep = far / reach;
-		vec3 color = mix(vec3(0.012, 0.035, 0.012), mix(vec3(0.07, 0.20, 0.03), vec3(0.45, 1.1, 0.15), stir), smoothstep(0.3, 0.95, deep) * (0.4 + 0.6 * n));
+		vec3 color = mix(vec3(0.012, 0.035, 0.012), mix(vec3(0.07, 0.20, 0.03), vec3(0.45, 1.1, 0.15), hot), smoothstep(0.3, 0.95, deep) * (0.4 + 0.6 * n));
 		out_ = over(out_, color, smoothstep(1.0, 0.55, deep) * 0.8);
+		out_ = between(before, out_, shows(DEATHTOUCH));
 	}
 	if ((powers & LIFELINK) != 0) {
+		float hot = lit(LIFELINK);
+		vec4 before = out_;
 		// Two beats and a rest, like a heart.
 		float t = fract(time * 0.6 + own);
 		float beat = exp(-pow((t - 0.12) * 13.0, 2.0)) + 0.7 * exp(-pow((t - 0.34) * 11.0, 2.0));
-		float wave = exp(-pow((far - 0.002 - 0.02 * t) / 0.0022, 2.0)) * (1.0 - t) * stir;
-		float light = pow(clamp(1.0 - far / 0.012, 0.0, 1.0), 2.0) * (0.5 + 0.08 * beat + stir);
+		float wave = exp(-pow((far - 0.002 - 0.02 * t) / 0.0022, 2.0)) * (1.0 - t) * hot;
+		float light = pow(clamp(1.0 - far / 0.012, 0.0, 1.0), 2.0) * (0.5 + 0.08 * beat + hot);
 		// Not red, which means an attack, and not gold, which means that it can be used.
-		out_ = over(out_, mix(vec3(0.62, 0.34, 0.42), vec3(1.1, 0.72, 0.81), stir), light * 0.7 + wave * 0.55);
+		out_ = over(out_, mix(vec3(0.62, 0.34, 0.42), vec3(1.1, 0.72, 0.81), hot), light * 0.7 + wave * 0.55);
+		out_ = between(before, out_, shows(LIFELINK));
 	}
 	if ((powers & FLYING) != 0) {
+		float hot = lit(FLYING);
+		vec4 before = out_;
 		// Wind that runs around it, when it takes off.
 		float turn = atan(at.y / 0.07, at.x / 0.05) / 6.2831853;
 		for (int i = 0; i < 2; i++) {
 			float f = float(i);
 			float tail = fract(turn - time * (0.16 + 0.05 * f) + 0.5 * f + own);
 			float line = exp(-pow((far - 0.008 - 0.006 * f - 0.0025 * sin(turn * 25.0 + time + f * 2.0)) / 0.0011, 2.0));
-			out_ = over(out_, vec3(0.75, 0.9, 1.0) * 1.15, line * pow(tail, 2.5) * 0.9 * max(stir, spread));
+			out_ = over(out_, vec3(0.75, 0.9, 1.0) * 1.15, line * pow(tail, 2.5) * 0.9 * max(hot, spread));
 		}
+		out_ = between(before, out_, shows(FLYING));
 	}
-	if ((powers & VIGILANCE) != 0 && stir > 0.01) {
+	if (lit(VIGILANCE) > 0.01) {
+		float hot = lit(VIGILANCE);
+		vec4 before = out_;
 		float turn = atan(at.y, at.x);
 		float ray = pow(0.5 + 0.5 * sin(turn * 28.0 + time * 0.8) * sin(turn * 11.0 - time * 0.5), 3.0);
-		out_ = over(out_, vec3(1.3, 0.72, 0.20), max(exp(-far / 0.0018), 0.55 * exp(-far / (0.0015 + 0.011 * ray))) * 0.85 * stir);
+		out_ = over(out_, vec3(1.3, 0.72, 0.20), max(exp(-far / 0.0018), 0.55 * exp(-far / (0.001 + 0.006 * ray))) * 0.85 * hot);
+		out_ = between(before, out_, shows(VIGILANCE));
 	}
-	if ((powers & HASTE) != 0 && stir > 0.01) {
-		out_ = over(out_, vec3(1.7, 0.85, 0.15), 0.8 * exp(-far / 0.0035) * stir);
+	if (lit(HASTE) > 0.01) {
+		float hot = lit(HASTE);
+		vec4 before = out_;
+		out_ = over(out_, vec3(1.7, 0.85, 0.15), 0.8 * exp(-far / 0.0035) * hot);
+		out_ = between(before, out_, shows(HASTE));
 	}
 	if ((powers & HEXPROOF) != 0) {
+		float hot = lit(HEXPROOF);
+		vec4 before = out_;
 		// Honeycombs that get thinner towards the outside
-		vec3 cell = comb(at * 185.0);
-		float here = smoothstep(0.016 + 0.007 * stir, 0.001, far + 0.006 * chance2(cell.yz + own));
+		vec3 cell = comb(at * 270.0);
+		float here = smoothstep(0.0095 + 0.003 * hot, 0.001, far + 0.003 * chance2(cell.yz + own));
 		float border = smoothstep(0.13, 0.05, cell.x);
-		out_ = over(out_, vec3(0.03, 0.17, 0.15) * (1.0 + 2.0 * stir), here * 0.5);
-		out_ = over(out_, mix(vec3(0.07, 0.36, 0.31), vec3(0.3, 1.5, 1.25), stir), border * here * 0.85);
+		out_ = over(out_, vec3(0.03, 0.17, 0.15) * (1.0 + 2.0 * hot), here * 0.5);
+		out_ = over(out_, mix(vec3(0.07, 0.36, 0.31), vec3(0.3, 1.5, 1.25), hot), border * here * 0.85);
+		out_ = between(before, out_, shows(HEXPROOF));
 	}
 	if ((powers & WARD) != 0) {
+		float hot = lit(WARD);
+		vec4 before = out_;
 		// A line, and letters that wander around the card very slowly
 		float turn = atan(at.y / 0.07, at.x / 0.05) / 6.2831853;
-		float along = (turn + time * 0.003) * 26.0;
-		vec2 p = vec2(fract(along), (0.0195 - far) / 0.0085);
-		float ink = smoothstep(0.17, 0.07, letter(p, floor(mod(along, 26.0)) + floor(own * 50.0))) * step(0.0, p.y) * step(p.y, 1.0);
-		float ring = exp(-pow((far - 0.0085) / 0.0008, 2.0));
-		out_ = over(out_, vec3(0.05, 0.02, 0.10), smoothstep(0.022, 0.012, far) * (0.30 + 0.2 * stir));
-		out_ = over(out_, mix(vec3(0.15, 0.09, 0.28), vec3(1.1, 0.72, 1.9), stir), max(ink, ring) * (0.75 + 0.2 * stir));
+		float along = (turn + time * 0.003) * 44.0;
+		vec2 p = vec2(fract(along), (0.0108 - far) / 0.0055);
+		float ink = smoothstep(0.17, 0.07, letter(p, floor(mod(along, 44.0)) + floor(own * 50.0))) * step(0.0, p.y) * step(p.y, 1.0);
+		float ring = exp(-pow((far - 0.0035) / 0.0006, 2.0));
+		out_ = over(out_, vec3(0.05, 0.02, 0.10), smoothstep(0.0125, 0.008, far) * (0.30 + 0.2 * hot));
+		out_ = over(out_, mix(vec3(0.15, 0.09, 0.28), vec3(1.1, 0.72, 1.9), hot), max(ink, ring) * (0.75 + 0.2 * hot));
+		out_ = between(before, out_, shows(WARD));
 	}
-	if ((powers & STRIKES) != 0 && stir > 0.01) {
+	if (lit(STRIKES) > 0.01) {
+		float hot = lit(STRIKES);
+		vec4 before = out_;
 		// Light that runs along a blade, twice for who strikes twice
 		float turn = atan(at.y / 0.07, at.x / 0.05) / 6.2831853;
 		float many = (powers & 32) != 0 ? 2.0 : 1.0;
 		float tail = pow(fract(turn * many - time * 1.1), 5.0);
-		out_ = over(out_, vec3(1.3, 1.5, 1.9), exp(-pow((far - 0.0022) / 0.0011, 2.0)) * (0.25 + tail) * stir);
+		out_ = over(out_, vec3(1.3, 1.5, 1.9), exp(-pow((far - 0.0022) / 0.0011, 2.0)) * (0.25 + tail) * hot);
+		out_ = between(before, out_, shows(STRIKES));
 	}
 	if ((powers & INDESTRUCTIBLE) != 0) {
+		float hot = lit(INDESTRUCTIBLE);
+		vec4 before = out_;
 		// A frame of dark steel, broader at the corners
 		vec2 corner = abs(at) - vec2(0.05, 0.07);
 		float wide = 0.0022 + 0.0026 * smoothstep(-0.0172, -0.0164, min(corner.x, corner.y));
@@ -345,8 +391,9 @@ vec4 around(float time) {
 		float shine = 0.5 + 0.5 * sin((at.x - at.y) * 62.0 + 1.0);
 		vec3 steel = mix(vec3(0.014, 0.022, 0.036), vec3(0.10, 0.15, 0.23), shine * shine * (1.0 - in_ * 0.6));
 		float gleam = exp(-pow((fract((at.x + at.y) * 2.2 - time * 0.9) - 0.5) / 0.09, 2.0));
-		steel = mix(steel, vec3(1.3, 1.6, 2.0), smoothstep(0.22, 0.05, abs(in_ - 0.5)) * (0.05 + 0.5 * stir) + gleam * stir * 0.8);
+		steel = mix(steel, vec3(1.3, 1.6, 2.0), smoothstep(0.22, 0.05, abs(in_ - 0.5)) * (0.05 + 0.5 * hot) + gleam * hot * 0.8);
 		out_ = over(out_, steel, smoothstep(1.0, 0.9, in_));
+		out_ = between(before, out_, shows(INDESTRUCTIBLE));
 	}
 	out_.a *= smoothstep(0.0255, 0.018, far);
 	return out_;
@@ -357,13 +404,15 @@ vec4 sign_now() {
 	float far = length(p);
 	float soft = max(fwidth(far), 0.004);
 	vec3 color = color_of(which);
+	int power = 1 << max(which - 1, 0);
+	float hot = lit(power);
 	float shape = icon(which, p / 0.84) * 0.84;
 	float border = smoothstep(0.76 - soft, 0.76 + soft, far);
-	vec3 inside = mix(vec3(0.075, 0.055, 0.10), vec3(0.02, 0.014, 0.03), 0.5 - p.y * 0.5) + color * (0.10 + 0.5 * stir) * (1.0 - far);
-	inside = mix(inside, mix(color, vec3(1.0), 0.45) * (1.0 + stir), smoothstep(soft, -soft, shape));
+	vec3 inside = mix(vec3(0.075, 0.055, 0.10), vec3(0.02, 0.014, 0.03), 0.5 - p.y * 0.5) + color * (0.10 + 0.5 * hot) * (1.0 - far);
+	inside = mix(inside, mix(color, vec3(1.0), 0.45) * (1.0 + hot), smoothstep(soft, -soft, shape));
 	// Dark again outside the ring, so that it is seen on white cards too.
-	vec3 ring = mix(color * (0.72 + 0.28 * p.y + stir), vec3(0.03, 0.02, 0.05), smoothstep(0.90 - soft, 0.90 + soft, far) * 0.85);
-	return vec4(mix(inside, ring, border), smoothstep(1.0, 1.0 - 2.0 * soft, far));
+	vec3 ring = mix(color * (0.72 + 0.28 * p.y + hot), vec3(0.03, 0.02, 0.05), smoothstep(0.90 - soft, 0.90 + soft, far) * 0.85);
+	return vec4(mix(inside, ring, border), smoothstep(1.0, 1.0 - 2.0 * soft, far) * shows(power));
 }
 
 // Feathers in a row: `at.x` from the shoulder to the tip, `at.y` from the front to the back.
@@ -383,7 +432,7 @@ vec4 wing() {
 	vec3 color = mix(vec3(0.22, 0.38, 0.72) * (1.15 - 0.45 * from_middle), vec3(0.50, 0.66, 0.90), upper);
 	color = mix(color, vec3(0.92, 0.97, 1.0), smoothstep(0.22, 0.0, deep)) * (1.0 + 0.4 * stir);
 	float much = mix(0.62, 0.9, upper) * mix(0.8, 1.0, spread) * (1.0 - 0.75 * gap);
-	return vec4(color, shape * much);
+	return vec4(color, shape * much * shows(FLYING));
 }
 
 vec4 mote() {
@@ -421,9 +470,19 @@ const AROUND := 0.026
 static var _mesh: ArrayMesh
 static var _paint: ShaderMaterial
 
+## How long it waits before signs come and go, so that nothing flickers while steps without a decision pass by.
+const WAITS := 0.3
+
+## All keywords of the card, those that may show in this step, those that matter for a moment, and those that are to be seen.
 var _powers := 0
+var _allowed := CardPowers.ALWAYS
+var _about := 0
+var _shown := 0
+var _pointed := false
 var _opened: Tween
 var _stirred: Tween
+var _waiting: Tween
+var _changing: Tween
 
 
 func _init() -> void:
@@ -448,30 +507,76 @@ static func face(turn: float) -> void:
 	_material().set_shader_parameter("facing", turn)
 
 
-## Shows the signs of these keywords, see CardPowers.
+## The keywords of the card, see CardPowers. Each sign keeps its place while others come and go.
 func show_for(powers: int) -> void:
-	visible = powers != 0
 	if powers == _powers:
 		return
 	_powers = powers
 	var signs := 0
-	# The wings say that it flies, and the highest place is theirs.
+	# The wings say that it flies, and the highest place is theirs. Then what always shows, and then all others.
 	var count := 1 if powers & CardPowers.FLYING else 0
-	for number in range(2, CardPowers.BITS.size() + 1):
-		if powers & (1 << (number - 1)) and count < MOST:
-			signs |= number << (count * 5)
-			count += 1
-	set_instance_shader_parameter("powers", powers)
+	for first: bool in [true, false]:
+		for number in range(2, CardPowers.BITS.size() + 1):
+			var power := 1 << (number - 1)
+			if powers & power and (power & CardPowers.ALWAYS != 0) == first and count < MOST:
+				signs |= number << (count * 5)
+				count += 1
 	set_instance_shader_parameter("signs", signs)
+	_turn()
+
+
+## Which keywords may show in this step of the game.
+func allow(powers: int) -> void:
+	if powers == _allowed:
+		return
+	_allowed = powers
+	if _waiting:
+		_waiting.kill()
+	if not is_inside_tree():
+		_turn()
+		return
+	_waiting = create_tween()
+	_waiting.tween_callback(_turn).set_delay(WAITS)
+
+
+## While somebody points at the card, it shows all that it has.
+func point(on: bool) -> void:
+	_pointed = on
+	_turn()
+
+
+## Lets signs come and go, if others are to be seen now.
+func _turn() -> void:
+	var now := _powers if _pointed else _powers & (_allowed | _about)
+	visible = now | _shown != 0 and _powers != 0
+	if now == _shown:
+		return
+	set_instance_shader_parameter("was", _shown & _powers)
+	set_instance_shader_parameter("shown", now)
+	_shown = now
+	if _changing:
+		_changing.kill()
+	if not is_inside_tree():
+		set_instance_shader_parameter("change", 1.0)
+		return
+	_changing = create_tween()
+	_changing.tween_method(func(much: float) -> void: set_instance_shader_parameter("change", much), 0.0, 1.0, 0.25)
+	_changing.tween_callback(func() -> void: visible = _shown != 0)
 
 
 func fade(on: bool) -> void:
 	set_instance_shader_parameter("seen", 0.4 if on else 1.0)
 
 
-## It matters now: everything glows for a moment.
-func stir(wait := 0.0) -> void:
+## These keywords matter now: their signs glow for a moment, also if they do not show otherwise.
+func stir(powers: int, wait := 0.0) -> void:
+	_about |= powers & _powers
+	set_instance_shader_parameter("about", _about)
+	_turn()
 	_stirred = _swell(_stirred, "stir", wait, 0.12, 0.25, 0.7)
+	_stirred.tween_callback(func() -> void:
+		_about = 0
+		_turn())
 
 
 ## The wings open wide, beat a few times and fold again.

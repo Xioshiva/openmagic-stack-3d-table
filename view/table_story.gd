@@ -183,6 +183,7 @@ func tell(events: Array) -> void:
 		else:
 			view.show_life(p.id)
 	_show_who_is_safe()
+	_show_what_matters()
 	var result: Variant = view.game.state.view.result
 	if result != null and not _over:
 		_over = true
@@ -230,28 +231,45 @@ func _set_out(attackers: Array) -> void:
 			view.moments.take_wing(card, wait)
 		if card.powers & CardPowers.HASTE and card.data.sick:
 			view.moments.rush(card, wait)
-			_stir(card, wait)
+			_stir(card, CardPowers.HASTE, wait)
 		if card.powers & CardPowers.VIGILANCE and not card.data.tapped:
 			view.moments.watch(card, wait + 0.3)
-			_stir(card, wait + 0.3)
+			_stir(card, CardPowers.VIGILANCE, wait + 0.3)
 		if card.powers & CardPowers.MENACE:
 			view.moments.threaten(card, wait + 0.15)
-			_stir(card, wait + 0.4)
+			_stir(card, CardPowers.MENACE, wait + 0.4)
 		if card.powers:
 			before += 1
 
 
-## The signs of this card light up for a moment.
-func _stir(card: Card3D, wait := 0.0) -> void:
+## The signs of these keywords of a card light up for a moment.
+func _stir(card: Card3D, powers: int, wait := 0.0) -> void:
 	if card.signs and view.effects.strong:
-		card.signs.stir(wait)
+		card.signs.stir(powers, wait)
+
+
+## The step of the turn and what goes on decide which signs the cards show.
+func _show_what_matters() -> void:
+	var now: Dictionary = view.game.state.view
+	var in_danger := {}
+	for item: Dictionary in now.stack:
+		for target: Dictionary in item.targets:
+			if target.has("object"):
+				in_danger[target.object] = true
+	for attack: Dictionary in now.combat:
+		in_danger[attack.attacker] = true
+		for id: int in attack.blockers:
+			in_danger[id] = true
+	for card: Card3D in view.cards.values():
+		if card.signs and card.data:
+			card.signs.allow(CardPowers.that_matter(card.data, now.step, now.active, in_danger.has(card.id) or card.data.damage > 0))
 
 
 ## What has haste says so when it comes, because it can attack at once.
 func _arrive(id: int) -> void:
 	var card := view.card_of(id)
 	if card and card.powers & CardPowers.HASTE:
-		_stir(card, 0.45)
+		_stir(card, CardPowers.HASTE, 0.45)
 
 
 ## Something that flies is caught from the ground, or a wall stands in the way.
@@ -262,10 +280,10 @@ func _stop(about: Dictionary) -> void:
 		return
 	if by.powers & CardPowers.REACH and whom.powers & CardPowers.FLYING and not by.powers & CardPowers.FLYING:
 		view.moments.catch(whom, by.goal.origin, 0.3)
-		_stir(by, 0.25)
+		_stir(by, CardPowers.REACH, 0.25)
 	if by.powers & CardPowers.DEFENDER:
 		view.moments.wall(by, 0.25)
-		_stir(by, 0.25)
+		_stir(by, CardPowers.DEFENDER, 0.25)
 
 
 ## Somebody else aims at a creature with ward, and that is what its ability is about.
@@ -277,7 +295,7 @@ func _warn(about: Dictionary) -> void:
 	_aimed.erase(about.source)
 	_warded[aimed.item] = about.source
 	view.moments.warn(card)
-	_stir(card)
+	_stir(card, CardPowers.WARD)
 
 
 ## When you begin to choose a target: what belongs to others and is safe from you because of hexproof shows its shield.
@@ -294,7 +312,7 @@ func _show_who_is_safe() -> void:
 	for id: int in view.cards:
 		if is_safe(id):
 			view.moments.guard(view.cards[id], view.life_point(game.seat), before * 0.07)
-			_stir(view.cards[id], before * 0.07)
+			_stir(view.cards[id], CardPowers.HEXPROOF, before * 0.07)
 			before += 1
 
 
@@ -334,7 +352,7 @@ func refuse(id: int) -> bool:
 	if not is_safe(id):
 		return false
 	view.moments.guard(view.cards[id], view.life_point(view.game.seat))
-	_stir(view.cards[id])
+	_stir(view.cards[id], CardPowers.HEXPROOF)
 	return true
 
 
@@ -366,7 +384,7 @@ func _show_keywords(about: Dictionary, wait: float) -> void:
 		# First the poison covers it, and then it turns out that this is not enough.
 		var later := KeywordMoments.POISONED if by and by.powers & CardPowers.DEATHTOUCH else 0.0
 		view.moments.withstand(target, by.goal.origin if by else target.goal.origin + Vector3.FORWARD, wait + later)
-		_stir(target, wait + later)
+		_stir(target, CardPowers.INDESTRUCTIBLE, wait + later)
 	if not by or not by.powers:
 		return
 	if by.powers & CardPowers.DEATHTOUCH and target and target.data and "creature" in target.data.now.types and view.effects.strong:
@@ -378,9 +396,9 @@ func _show_keywords(about: Dictionary, wait: float) -> void:
 		_gives = {"seat": by.data.now.controller, "from": target.global_position if target else view.life_point(about.to.player), "wait": wait}
 	if about.combat and _strikes_now(by):
 		var at := target.global_position if target else view.life_point(about.to.player)
-		view.moments.cut(at, maxf(wait - KeywordMoments.CUTS, 0), _step != "first_strike_damage")
+		view.moments.cut(at, maxf(wait - KeywordMoments.CUTS, 0), _step != "first_strike_damage", target.goal.basis.x.length() if target else 1.0)
 	if by.signs and view.effects.strong:
-		by.signs.stir(maxf(wait - 0.2, 0))
+		by.signs.stir(CardPowers.DEATHTOUCH | CardPowers.LIFELINK | (CardPowers.FOR_FIGHTS if about.combat else 0), maxf(wait - 0.2, 0))
 		if by.powers & CardPowers.FLYING:
 			by.signs.open_wings(maxf(wait - 0.25, 0), 0.2)
 

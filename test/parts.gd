@@ -119,7 +119,7 @@ func _run() -> void:
 	_test_sickness()
 	_test_calm()
 	await _test_result()
-	_test_powers()
+	await _test_powers()
 	await _test_bursts()
 	_test_card_words()
 	await _test_resting()
@@ -1538,7 +1538,7 @@ func _test_powers() -> void:
 	_check(card.signs == null, "nothing is made for a card without keywords")
 	card.write(about, true, "1/1")
 	_check(card.signs != null and card.signs.visible, "a card shows its keywords")
-	_check(card.signs.get_instance_shader_parameter("signs") == (2 << 5 | 8 << 10 | 10 << 15), "the highest place is for the wings")
+	_check(card.signs.get_instance_shader_parameter("signs") == (10 << 5 | 2 << 10 | 8 << 15), "the highest place is for the wings, and then comes what always shows")
 	var nurse := _permanent(1, 0, "creature")
 	nurse.now.keywords = ["lifelink", "trample"]
 	card.write(nurse, true, "1/1")
@@ -1548,6 +1548,29 @@ func _test_powers() -> void:
 	card.write(hero, true, "1/1")
 	var signs: int = card.signs.get_instance_shader_parameter("signs")
 	_check(signs >> (5 * KeywordSigns.MOST) == 0 and signs >> (5 * (KeywordSigns.MOST - 1)) > 0, "no more signs than fit on a card: %x" % signs)
+	var seen := func() -> int: return card.signs.get_instance_shader_parameter("shown")
+	_check(seen.call() == CardPowers.ALWAYS, "hexproof and ward show all the time, and nothing else")
+	card.pointed_at = true
+	_check(seen.call() == CardPowers.of(hero), "whoever points at a card sees all of its keywords")
+	card.pointed_at = false
+	card.signs.stir(CardPowers.INDESTRUCTIBLE)
+	_check(seen.call() == CardPowers.ALWAYS | CardPowers.INDESTRUCTIBLE, "what matters for a moment shows")
+	await create_timer(1.4).timeout
+	_check(seen.call() == CardPowers.ALWAYS, "and goes again")
+	card.signs.allow(CardPowers.ALWAYS | CardPowers.FOR_FIGHTS)
+	card.signs.allow(CardPowers.ALWAYS)
+	await create_timer(KeywordSigns.WAITS + 0.2).timeout
+	_check(seen.call() == CardPowers.ALWAYS, "steps that pass by at once change nothing")
+	card.signs.allow(CardPowers.ALWAYS | CardPowers.FOR_FIGHTS)
+	await create_timer(KeywordSigns.WAITS + 0.2).timeout
+	_check(seen.call() == (CardPowers.ALWAYS | CardPowers.FOR_FIGHTS) & CardPowers.of(hero), "in a fight, its words show")
+	var matter := func(step: String, active := 0, in_danger := false) -> int: return CardPowers.that_matter(hero, step, active, in_danger)
+	_check(matter.call("postcombat_main") == CardPowers.ALWAYS, "after the fight all is calm")
+	_check(matter.call("declare_blockers") & CardPowers.DEFENDER and not matter.call("precombat_main") & CardPowers.DEFENDER, "defender only matters in a fight")
+	_check(matter.call("end", 0, true) & CardPowers.INDESTRUCTIBLE, "in danger it says that it cannot be destroyed")
+	_check(not matter.call("precombat_main") & CardPowers.HASTE, "haste does not matter for who has been here for long")
+	hero.sick = true
+	_check(matter.call("precombat_main") & CardPowers.HASTE and not matter.call("postcombat_main") & CardPowers.HASTE and not matter.call("precombat_main", 1) & CardPowers.HASTE, "but for who came this turn and can still attack")
 	card.write(about, true, "1/1", 0)
 	_check(not card.signs.visible, "but not below the top of a pile")
 	card.write(about, true, "1/1")
