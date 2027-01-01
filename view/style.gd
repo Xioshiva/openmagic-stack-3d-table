@@ -117,7 +117,12 @@ static func follow(face: TextureRect, card: Dictionary, faces: CardFaces) -> voi
 		if changed == key and is_instance_valid(face):
 			face.texture = faces.picture(card)
 	faces.changed.connect(update)
-	face.tree_exiting.connect(func() -> void: faces.changed.disconnect(update))
+	# Other cards bring other faces, and the old ones may be gone before this is.
+	var from: WeakRef = weakref(faces)
+	face.tree_exiting.connect(func() -> void:
+		var still: CardFaces = from.get_ref()
+		if still:
+			still.changed.disconnect(update))
 
 
 ## Shows whether this button is the one that was chosen.
