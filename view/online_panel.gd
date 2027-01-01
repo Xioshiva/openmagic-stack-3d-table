@@ -194,4 +194,8 @@ func _format_of_room() -> String:
 ## The host chose another format at the left.
 func _send_format() -> void:
 	if client.status == OnlineClient.Status.SEATED and client.room and client.room.host == client.seat and start.wish.format != _format_of_room():
+		if _busy:
+			# The server is still answering something else, so the format stays.
+			_fill.call_deferred()
+			return
 		_ask({"type": "options", "options": {"format": start.wish.format}})
