@@ -31,6 +31,12 @@ func find(name: String) -> int:
 	return _names.find(name)
 
 
+## The definition of the card with this name, or {}.
+func called(name: String) -> Dictionary:
+	var at := find(name)
+	return definition(at) if at >= 0 else {}
+
+
 ## Every card that can be seen of these decks: [[its definition, whether it is a token]], with both sides of each card and
 ## the tokens that they can make. `decks` are in the shape of the engine.
 func all_in(decks: Array) -> Array:

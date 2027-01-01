@@ -405,6 +405,13 @@ func _test_pictures() -> void:
 		before[Pictures.file_of(one[0], one[1])] = true
 	var late := noting.files.keys().filter(func(file: String) -> bool: return not before.has(file)).map(func(file: String) -> String: return noting.files[file])
 	_check(noting.files.size() > 20 and late.is_empty(), "%d pictures, and these were not expected: %s" % [noting.files.size(), late])
+	# A creature that became a copy of another card has the picture of that card, whatever its colours are.
+	faces.called = book.called
+	var copy := CardBook.as_card(book.called("Shock"), book.find("Shock"))
+	copy.now.merge({"name": "Krenko, Mob Boss", "colors": []}, true)
+	noting.files.clear()
+	faces.front(copy)
+	_check(noting.files.keys() == [Pictures.file_of(all[0][0], false)], "a copy asks for a picture of its own: %s" % noting.files)
 	faces.free()
 
 	var pictures := Unanswered.new()
@@ -553,7 +560,10 @@ func _test_sounds() -> void:
 	slider.value = 3
 	root.add_child(slider)
 	_check(heard.is_empty(), "a slider is silent until somebody moves it")
-	await create_timer(Sounds.APART / 1000.0 + 0.02).timeout
+	# By the same clock as the sounds: a timer may end early after a slow picture.
+	var later := Time.get_ticks_msec() + Sounds.APART + 20
+	while Time.get_ticks_msec() < later:
+		await process_frame
 	slider.value = 4
 	_check(heard == ["hover"], "then it ticks: %s" % [heard])
 	slider.free()
@@ -1865,6 +1875,19 @@ func _test_journal() -> void:
 	var old: Journal = told.call([lands, bear], [])
 	_check(old.lines[0].at == 0 and Journal.time_of(0) == "--:--:--" and old.lines[-1].at > 9000 and old.times[0] == [3, 0], "an older one does not know")
 	_check(Journal.time_of(1798765058).length() == 8 and " 20" in Journal.day_of(1798765058), "time in words")
+
+	# What came bit by bit within a second has the same lines when all of it is read at once.
+	var quick := Journal.new(Names.new())
+	quick.clock = func() -> float: return 1000
+	var parts: Array = [lands + [moved.call(1, 3, 13, "hand", "stack")], tap.call(11), tap.call(12), [event.call("resolved", {"item": 13})], [moved.call(1, 13, 14, "stack", "battlefield")], [event.call("land_played", {"player": 0, "land": 12, "from": "hand"})], [moved.call(0, 2, 12, "hand", "battlefield")]]
+	var so_far := 0
+	for part: Array in parts:
+		quick.read(part, so_far, view, func(_e: Dictionary) -> int: return 2)
+		so_far += part.size()
+	var at_once := Journal.new(Names.new(), quick.times.duplicate(true), quick.seen.duplicate(true))
+	at_once.read(parts.reduce(func(all: Array, part: Array) -> Array: return all + part, []), 0, view, func(_e: Dictionary) -> int: return 2)
+	var words_of := func(of: Journal) -> Array: return of.lines.slice(0, quick.lines.size()).map(func(l: Dictionary) -> String: return l.text)
+	_check(words_of.call(quick) == words_of.call(at_once) and quick.times.size() == parts.size(), "read again at once: %s and %s" % [words_of.call(quick), words_of.call(at_once)])
 
 	# A hand that went back into the library: no event names its cards, so a saved game keeps what was seen.
 	var opening := [moved.call(null, null, 50, "library", "hand"), event.call("drew", {"player": 0, "card": 50}), moved.call(null, 50, 60, "hand", "library"), moved.call(null, null, 61, "library", "hand"), event.call("drew", {"player": 0, "card": 61})]

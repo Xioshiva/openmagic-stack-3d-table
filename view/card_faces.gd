@@ -11,6 +11,8 @@ var back: Texture2D
 var pictures: Pictures
 ## Finds the engine's definition for a card number.
 var definition: Callable
+## The same for the name of a card, or {} if there is none. It may be left out.
+var called: Callable
 
 var _materials := {}
 ## Pictures of cards that are printed sideways, turned for reading.
@@ -79,7 +81,11 @@ func front(card: Dictionary) -> StandardMaterial3D:
 			# A copy of another card has that card's name and picture. A word that is stuck on changes only the name.
 			var stuck: Array = card.get("stickers", [])
 			var same := plain_name(printed.get("name", ""), []) == plain_name(card.now.name, stuck)
-			var known := printed if same else {"name": card.now.name, "colors": card.now.colors}
+			var known := printed
+			if not same:
+				known = called.call(card.now.name) if called.is_valid() else {}
+				if not known:
+					known = {"name": card.now.name, "colors": card.now.colors}
 			is_here = pictures.want(key, known, card.get("token", false))
 		if is_here:
 			_drafts[key] = draft

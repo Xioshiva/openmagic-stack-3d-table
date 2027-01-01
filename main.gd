@@ -280,6 +280,7 @@ func faces_of(pack: CardPack3D) -> CardFaces:
 	_book = CardBook.new(engine)
 	_faces = CardFaces.new()
 	_faces.definition = _book.definition
+	_faces.called = _book.called
 	_faces.back = look.card_back()
 	if pack.has_pictures and Pictures.allowed:
 		_faces.pictures = Pictures.new()

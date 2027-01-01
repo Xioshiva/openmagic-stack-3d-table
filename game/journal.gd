@@ -14,8 +14,8 @@ const KINDS: Array[String] = ["cards", "fight", "life", "mana", "game", "turn"]
 ## cards: {name: the number of the card, see CardBook};
 ## seats: whom it is about.
 var lines: Array[Dictionary] = []
-## When the engine's events happened: [how many there were, second]. A saved game keeps this, because the engine only
-## repeats the events.
+## When the engine's events happened: [how many there were, second], at least one for each batch. A saved game keeps this,
+## because the engine only repeats the events, all in one batch.
 var times: Array = []
 ## Cards that were only seen, and that no event names: {id: [name, number of the card, seat]}. A hand that went back
 ## into the library is one. A saved game keeps this as well, or it could only count those cards later.
@@ -41,6 +41,8 @@ var _turn := 0
 ## Whether these events are from before the game was saved.
 var _past := false
 var _place := 0
+## Where the batch began that is being read.
+var _from := 0
 ## What more of the same can go into: {key, at, names, line}. Empty if the last line is finished.
 var _open := {}
 
@@ -66,14 +68,19 @@ func _init(engine: RefCounted, old_times: Variant = null, old_seen: Variant = nu
 func read(events: Array, from: int, view: Dictionary, turn_of: Callable) -> void:
 	_learn(events, view)
 	_open = {}
+	_from = from
 	var i := 0
 	while i < events.size():
 		_turn = turn_of.call(events[i])
-		var next: Dictionary = events[i + 1].event if i + 1 < events.size() else {"type": ""}
-		if _tell(events[i], next, _time_of(from + i)):
+		var at := _time_of(from + i)
+		var is_last: bool = i + 1 >= events.size() or _past and _place < times.size() and times[_place][0] == from + i + 1
+		if _tell(events[i], {"type": ""} if is_last else events[i + 1].event, at):
 			i += 1
 			turn_of.call(events[i])
 		i += 1
+	# The last line may have told two events.
+	if events and not _past:
+		times[-1][0] = from + events.size()
 	for c: Dictionary in view.get("battlefield", []):
 		if _known.has(int(c.id)):
 			_known[int(c.id)][2] = int(c.now.controller)
@@ -118,12 +125,14 @@ static func _here(at: int) -> int:
 func _time_of(index: int) -> int:
 	while _place < times.size() and times[_place][0] <= index:
 		_place += 1
+		# What came later has lines of its own, as it had then.
+		_open = {}
 	if _place < times.size() and _past:
 		return int(times[_place][1])
 	if _past:
 		return 0
 	var now := int(clock.call())
-	if times and times[-1][1] == now:
+	if times and times[-1][1] == now and index > _from:
 		times[-1][0] = index + 1
 	else:
 		times.append([index + 1, now])
