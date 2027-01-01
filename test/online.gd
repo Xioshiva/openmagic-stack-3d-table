@@ -130,6 +130,15 @@ func _sit_down() -> bool:
 		await _other.ask({"type": "say", "text": ("%d [b] a long line " % i).repeat(16)})
 	await create_timer(0.1).timeout
 	_check_places(_main.start.get_node("%Side"))
+	# Each free seat has a deck for its bot, which is the same choice as for that opponent alone.
+	var panel: Node = _main.start.find_children("*", "OnlinePanel", true, false)[0]
+	var choices := func() -> Array: return panel.find_children("*", "OptionButton", true, false).filter(func(one: OptionButton) -> bool: return one.item_count > 1 and one.get_item_metadata(0) == StartScreen.SURPRISE)
+	_check(choices.call().size() == 4, "four free seats, four decks")
+	var plays: OptionButton = choices.call()[0]
+	plays.select(3)
+	plays.item_selected.emit(3)
+	var named: String = plays.get_item_metadata(3)
+	_check(_main.start.wish.bot_decks[1] == named and _main.start.deck_of(1) == _main.start._lists[named], "the bot in the third seat plays %s" % named)
 	for free: int in [4, 3]:
 		_press("Add a bot", free)
 		await _until(func() -> bool: return _free_seats() == free - 1, "a bot")
