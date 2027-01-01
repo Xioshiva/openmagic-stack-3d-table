@@ -80,6 +80,8 @@ void vertex() {
 	vec2 along = normalize(there.xy - here.xy + vec2(0.00001, 0.0));
 	vec2 across = vec2(-along.y, along.x);
 	float size = (0.015 + 0.011 * chance(n)) * smoothstep(0.0, 0.12, s) * smoothstep(1.0, 0.94, s);
+	// It swells before it leaves.
+	size *= 1.0 + 0.7 * exp(-pow((s - 0.13) / 0.07, 2.0));
 	size *= step(n, many - 0.5);
 	float tall = 1.0 + 2.6 * sin(s * 3.14159);
 	vec2 corner = UV * 2.0 - 1.0;
@@ -90,9 +92,11 @@ void fragment() {
 	// A drop with its head where it goes
 	float wide = mix(0.12, 0.75, smoothstep(-1.0, 0.7, p.y));
 	float light = clamp(1.0 - abs(p.x) / wide, 0.0, 1.0) * smoothstep(-1.0, 0.4, p.y) * smoothstep(1.0, 0.72, p.y);
-	vec3 color = mix(vec3(1.0, 0.10, 0.13), vec3(1.0, 0.70, 0.28), smoothstep(0.35, 0.95, s));
-	ALBEDO = mix(color * 1.9, vec3(2.2, 1.5, 1.2), pow(light, 4.0) * 0.6);
-	ALPHA = pow(light, 1.3);
+	vec3 color = mix(vec3(1.0, 0.07, 0.12), vec3(1.0, 0.62, 0.22), smoothstep(0.7, 1.0, s));
+	// Bright inside and dark at the edge, so that it is seen over white cards as well as over the dark cloth.
+	vec3 inside = mix(color * 1.9, vec3(2.2, 1.5, 1.2), pow(light, 3.0) * 0.55);
+	ALBEDO = mix(vec3(0.16, 0.0, 0.02), inside, smoothstep(0.16, 0.42, light));
+	ALPHA = smoothstep(0.03, 0.22, light);
 }"
 const DROPS := 32
 

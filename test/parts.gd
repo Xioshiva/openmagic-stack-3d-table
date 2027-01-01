@@ -1167,6 +1167,7 @@ func _test_powers() -> void:
 func _test_bursts() -> void:
 	var effects := Effects.new()
 	root.add_child(effects)
+	var before := effects.get_child_count()
 	for i in Effects.MOST + 3:
 		effects.sparks(Vector3.ZERO, Color.WHITE, 4, 0.2)
 	_check(effects._bursts == Effects.MOST, "no more than so many at once: %d" % effects._bursts)
@@ -1175,6 +1176,8 @@ func _test_bursts() -> void:
 			break
 		await create_timer(0.05).timeout
 	_check(effects._bursts == 0, "bursts come to an end: %d are left" % effects._bursts)
+	await process_frame
+	_check(effects.get_child_count() == before, "and nothing of them stays: %d" % effects.get_child_count())
 	effects.free()
 
 
