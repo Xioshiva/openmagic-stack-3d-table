@@ -398,7 +398,12 @@ func _show_keywords(about: Dictionary, wait: float) -> void:
 		var at := target.global_position if target else view.life_point(about.to.player)
 		view.moments.cut(at, maxf(wait - KeywordMoments.CUTS, 0), _step != "first_strike_damage", target.goal.basis.x.length() if target else 1.0)
 	if by.signs and view.effects.strong:
-		by.signs.stir(CardPowers.DEATHTOUCH | CardPowers.LIFELINK | (CardPowers.FOR_FIGHTS if about.combat else 0), maxf(wait - 0.2, 0))
+		var adds := CardPowers.DEATHTOUCH | CardPowers.LIFELINK
+		if about.combat:
+			adds |= CardPowers.FLYING | CardPowers.TRAMPLE
+		if about.combat and _strikes_now(by):
+			adds |= CardPowers.FIRST_STRIKE | CardPowers.DOUBLE_STRIKE
+		by.signs.stir(adds, maxf(wait - 0.2, 0))
 		if by.powers & CardPowers.FLYING:
 			by.signs.open_wings(maxf(wait - 0.25, 0), 0.2)
 

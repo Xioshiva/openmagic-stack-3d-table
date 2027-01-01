@@ -148,7 +148,10 @@ inside, which `tools/licences.py` collects.
 - Cards show their keywords: what flies hovers over the cloth on small wings, and at the left edge of the card are a
   bull for trample, a skull for deathtouch, a heart for lifelink, a sword for first strike and two for double strike, a
   flash for haste, an eye for vigilance, a shield for hexproof, a star in a ring for ward, a diamond for indestructible,
-  an angry face for menace, a bow for reach and a tower for defender. More happens when they matter: wings open, a
+  an angry face for menace, a bow for reach and a tower for defender. They show while they matter: what is for fights
+  from the beginning of combat to its end, haste for who came this turn until the attack, indestructible for who fights,
+  is damaged or aimed at, and hexproof and ward always. Point at a card to see all that it has. More happens at the
+  moment itself: wings open, a
   creature that tramples tears the ground as far as the player behind the blocker, poison runs over what was touched,
   life flows to whoever gains it, a blade cuts before the others strike, streaks stay behind who attacks on the turn it
   came, an eye opens on who attacks without tapping, jaws close around what one alone cannot block, a net catches what
@@ -242,7 +245,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
 | `view/view_menu.gd` | The menu that folds open to the views of the table | Add one in `offer`, and what it does to `look_from` in `table_view.gd` |
 | `view/zzz.gd` | Letters that rise from creatures with summoning sickness | Change its shader, or leave it out in `card_3d.gd` |
-| `view/card_powers.gd` | Which keywords the table shows with signs and effects, read from what the engine says about a card | Add one to `BITS` |
+| `view/card_powers.gd` | Which keywords the table shows with signs and effects, read from what the engine says about a card, and in which steps they matter | Add one to `BITS`, and to `FOR_FIGHTS` if it is for fights |
 | `view/keyword_signs.gd` | The signs at the edge of a card, its wings, and the mist, light and cracks around it, all drawn by one shader | Add a colour, a shape in `icon` and, if it has any, something in `around` for each new one, or leave it out in `card_3d.gd` |
 | `view/keyword_moments.gd` | What happens when a keyword matters: wings open, poison runs over a card, a blade cuts, an eye opens, a shield closes, and one more for each of the others | Change the shaders, or leave out the calls in `table_story.gd` |
 | `view/card_drawer.gd` | Draws cards as text, with an own sign for each type | Change the drawing |
