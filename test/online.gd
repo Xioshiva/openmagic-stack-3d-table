@@ -179,6 +179,9 @@ func _begin(players: int) -> bool:
 	if not await _until(func() -> bool: return _main.online.room.seats[0].ready and _main.online.room.seats[1].ready, "both are ready"):
 		printerr(_main.start.find_children("*", "OnlinePanel", true, false)[0]._problem.text)
 		return false
+	# The news that somebody is ready can be here before the answer, and until then the buttons do nothing.
+	var panel: OnlinePanel = _main.start.find_children("*", "OnlinePanel", true, false)[0]
+	await _until(func() -> bool: return not panel._busy, "the answer")
 	await process_frame
 	var game: int = _main.online.room.game + 1
 	_press("Begin")
