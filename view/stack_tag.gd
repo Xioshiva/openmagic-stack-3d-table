@@ -8,6 +8,12 @@ const WORDS := {
 	Forecast.COUNTERED: ["countered", Color("ff8a78")], Forecast.NO_TARGET: ["no target", Color("d2c8d8")],
 }
 const SIZE := 42
+const OUTLINE := 14
+## How large a point of the letters is on the card, in metres. Words that are too long get less.
+const POINT := 0.0004
+## How much of the strip that a covered card shows stays free beside a name, so that neighbours do not run together.
+## The numbers above them are short and far apart anyway.
+const FREE := 0.18
 
 const COVER := "
 shader_type spatial;
@@ -25,11 +31,15 @@ void fragment() {
 }"
 
 static var _cover_paint: ShaderMaterial
+static var _plate_paint: StandardMaterial3D
 
 var _order: Label3D
 var _who: Label3D
 var _fate: Label3D
 var _cover := MeshInstance3D.new()
+## Behind the name and what becomes of the card, so that they can be read over whatever lies below, and so that the
+## words of neighbours stay apart.
+var _plate := MeshInstance3D.new()
 
 
 func _init() -> void:
@@ -44,6 +54,17 @@ func _init() -> void:
 	_cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cover.position.y = Card3D.THICKNESS + 0.0006
 	add_child(_cover)
+	if not _plate_paint:
+		_plate_paint = StandardMaterial3D.new()
+		_plate_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_plate_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_plate_paint.albedo_color = Color(0.05, 0.035, 0.08, 0.9)
+		_plate_paint.no_depth_test = true
+		_plate_paint.render_priority = 3
+	_plate.mesh = PlaneMesh.new()
+	_plate.material_override = _plate_paint
+	_plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_plate)
 	_order = _label()
 	_who = _label()
 	_fate = _label()
@@ -52,10 +73,10 @@ func _init() -> void:
 func _label() -> Label3D:
 	var out := Label3D.new()
 	out.rotation.x = -PI / 2
-	out.pixel_size = 0.0004
+	out.pixel_size = POINT
 	out.font = Card3D.number_font()
 	out.font_size = SIZE
-	out.outline_size = 14
+	out.outline_size = OUTLINE
 	out.outline_modulate = Color("15121a")
 	out.render_priority = 5
 	out.outline_render_priority = 4
@@ -87,9 +108,23 @@ func write(order: int, who: String, color: Color, fate: int, seen: float, wide: 
 	_fate.text = WORDS[fate][0]
 	_fate.modulate = WORDS[fate][1]
 	_fate.position = Vector3(middle, above, half.y + 0.027)
+	var deep := 0.034 if _fate.text else 0.02
+	_plate.visible = who != ""
+	(_plate.mesh as PlaneMesh).size = Vector2(half.x * 2 * seen - 0.0015, deep)
+	_plate.position = Vector3(middle, above - 0.0003, half.y + 0.002 + deep / 2)
 	for one: Label3D in [_order, _who, _fate]:
-		var long := one.font.get_string_size(one.text, HORIZONTAL_ALIGNMENT_CENTER, -1, SIZE).x * 0.0004
-		one.pixel_size = 0.0004 * minf(1.0, (half.x * 2 * seen - 0.004) / maxf(long, 0.001))
+		one.pixel_size = POINT * minf(1.0, room(half.x * 2, seen, one != _order) / maxf(width(one.text), 0.001))
+
+
+## How wide these words are at their full size, in metres, with some room for the outline.
+static func width(text: String) -> float:
+	return (Card3D.number_font().get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, SIZE).x + OUTLINE / 2.0) * POINT
+
+
+## How wide something may be on a card of this width of which the next one leaves `seen` free. `words` are names and
+## what becomes of the card, not its number.
+static func room(card: float, seen: float, words: bool) -> float:
+	return card * seen - maxf(0.004, card * seen * FREE * float(words and seen < 1.0))
 
 
 static func ordinal(number: int) -> String:

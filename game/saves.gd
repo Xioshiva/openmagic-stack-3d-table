@@ -9,21 +9,22 @@ static var folder := "user://records"
 const LAST := "last"
 
 
-## `wish` is what StartScreen.begun says: {setup, pack, sitting}. `times` are those of the Journal, `answers` are Answers.all.
-static func write(name: String, wish: Dictionary, record: String, about: String, times := [], answers := {}) -> bool:
+## `wish` is what StartScreen.begun says: {setup, pack, sitting}. `times` and `seen` are those of the Journal, `answers`
+## are Answers.all.
+static func write(name: String, wish: Dictionary, record: String, about: String, times := [], answers := {}, seen := {}) -> bool:
 	DirAccess.make_dir_recursive_absolute(folder)
 	var path := folder.path_join(name + ".json")
 	# First beside the old one, so that a crash in between does not take both.
 	var file := FileAccess.open(path + ".new", FileAccess.WRITE)
 	if not file:
 		return false
-	var all := {"setup": wish.setup, "pack": wish.pack.name, "sitting": Array(wish.sitting), "record": record, "times": times, "answers": answers, "about": about, "when": Time.get_datetime_string_from_system(false, true)}
+	var all := {"setup": wish.setup, "pack": wish.pack.name, "sitting": Array(wish.sitting), "record": record, "times": times, "answers": answers, "seen": seen, "about": about, "when": Time.get_datetime_string_from_system(false, true)}
 	var done := file.store_string(JSON.stringify(JSON.from_native(all)))
 	file.close()
 	return done and DirAccess.rename_absolute(path + ".new", path) == OK
 
 
-## {name, about, when, setup, pack, sitting, record, times, answers}, or nothing if it is none of ours.
+## {name, about, when, setup, pack, sitting, record, times, answers, seen}, or nothing if it is none of ours.
 static func read(name: String) -> Dictionary:
 	var text := FileAccess.get_file_as_string(folder.path_join(name + ".json"))
 	var found: Variant = JSON.parse_string(text) if text else null
@@ -34,6 +35,7 @@ static func read(name: String) -> Dictionary:
 	# Older ones do not know these.
 	all.times = all.get("times", [])
 	all.answers = all.get("answers", {})
+	all.seen = all.get("seen", {})
 	all.sitting = Array(all.sitting, TYPE_INT, "", null)
 	return all
 

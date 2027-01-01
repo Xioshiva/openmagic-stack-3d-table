@@ -1143,6 +1143,17 @@ func _test_stack() -> void:
 				_check(at[i + 1].x > at[i].x and at[i + 1].z > at[i].z, "what comes later is further right and in front")
 	camera.free()
 	_check([1, 2, 3, 4, 11, 12, 13, 21, 22].map(StackTag.ordinal) == ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"], "numbers in words")
+	var tag := StackTag.new()
+	for seen: float in [1.0, 0.55, 0.3]:
+		tag.write(7, "A player with a long name", Color.WHITE, Forecast.COUNTERED, seen, false)
+		var strip := Card3D.WIDTH * seen
+		for one: Label3D in [tag._order, tag._who, tag._fate]:
+			var wide := StackTag.width(one.text) * one.pixel_size / StackTag.POINT
+			_check(wide <= strip - 0.004 + 0.00001 and (seen == 1.0 or one == tag._order or wide <= strip * (1 - StackTag.FREE) + 0.00001), "the words under a card on the stack reach the next ones: %s of %s, %s" % [wide, strip, one.text])
+		_check(is_equal_approx(tag._order.pixel_size, StackTag.POINT) or seen < 1.0, "a short number is made small without need")
+		_check(tag._order.pixel_size > tag._who.pixel_size, "the number is no larger than the name")
+		_check(tag._plate.mesh.size.x < strip, "the plate behind the name reaches the next one")
+	tag.free()
 
 
 ## Cards for the journal, by the numbers 0 to 3.
@@ -1202,6 +1213,25 @@ func _test_journal() -> void:
 	var old: Journal = told.call([lands, bear], [])
 	_check(old.lines[0].at == 0 and Journal.time_of(0) == "--:--:--" and old.lines[-1].at > 9000 and old.times[0] == [3, 0], "an older one does not know")
 	_check(Journal.time_of(1798765058).length() == 8 and " 20" in Journal.day_of(1798765058), "time in words")
+
+	# A hand that went back into the library: no event names its cards, so a saved game keeps what was seen.
+	var opening := [moved.call(null, null, 50, "library", "hand"), event.call("drew", {"player": 0, "card": 50}), moved.call(null, 50, 60, "hand", "library"), moved.call(null, null, 61, "library", "hand"), event.call("drew", {"player": 0, "card": 61})]
+	var turn := func(_e: Dictionary) -> int: return 1
+	var live := Journal.new(Names.new())
+	live.read(opening.slice(0, 2), 0, view, turn)
+	var later := view.merged({"hand": [{"id": 61, "card": 0, "owner": 0, "now": {"name": "Forest"}}]}, true)
+	live.read(opening.slice(2), 2, later, turn)
+	var first := ["Player 1 draws Zap", "Player 1 puts a card from the hand into the library", "Player 1 draws Forest"]
+	_check(live.lines.map(func(l: Dictionary) -> String: return l.text) == first, "a hand that is sent back: %s" % [live.lines.map(func(l: Dictionary) -> String: return l.text)])
+	_check(live.seen == {50: ["Zap", 2, 0], 61: ["Forest", 0, 0]}, "what the journal only saw: %s" % [live.seen])
+	for kept: Variant in [live.seen, null]:
+		var opened := Journal.new(Names.new(), live.times.duplicate(true), kept)
+		opened.read(opening, 0, later, turn)
+		var goes: Array = opened.lines.map(func(l: Dictionary) -> String: return l.text).slice(0, 3)
+		_check(goes == (first if kept else ["Player 1 draws a card"] + first.slice(1)), "a saved game names what was seen before: %s" % [goes])
+		_check(kept == null or opened.lines[0].cards == {"Zap": 2}, "and knows which card it was: %s" % [opened.lines[0].cards])
+	for nonsense: Variant in [3, [], {"a": ["Zap", 2, 0]}, {50: "Zap"}, {50: ["Zap", 2]}, {50: [2, "Zap", 0]}, {50: ["Zap", 2.5, 0]}]:
+		_check(Journal.new(Names.new(), [], nonsense).seen.is_empty(), "takes this for cards that were seen: %s" % [nonsense])
 
 	# The page.
 	var game := _game("upkeep", 0, "priority", ["pass"])
@@ -1389,6 +1419,10 @@ func _test_saves() -> void:
 	FileAccess.open(Saves.folder.path_join("other.json"), FileAccess.WRITE).store_string("{\"version\": 1}")
 	_check(Saves.list().size() == 1, "another file counts as a game")
 	_check(back.times == [[3, 1000], [9, 1005]], "the journal loses its times: %s" % [back.times])
+	_check(back.seen == {} and Saves.write("one", wish, "the record", "Turn 3", [], {}, {50: ["Zap", 2, 0], 7: ["", null, 1]}), "cannot write what was seen")
+	var seen: Dictionary = Saves.read("one").seen
+	_check(seen == {50: ["Zap", 2, 0], 7: ["", null, 1]} and typeof(seen.keys()[0]) == TYPE_INT and typeof(seen[50][1]) == TYPE_INT, "what the journal saw comes back different: %s" % [seen])
+	_check(Journal.new(null, [], seen).seen == seen, "the journal does not take it back")
 	var answers := Answers.new()
 	answers.read(back.answers)
 	_check(answers.of("a key") == "yes", "a saved game forgets the answers to triggers")

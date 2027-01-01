@@ -64,11 +64,11 @@ var _seen := 0
 var _hurried := false
 
 
-## `old_times` belong to a saved game, see Journal.times.
-func _init(with_engine: RefCounted, with_setup: Dictionary, old_times: Variant = null) -> void:
+## `old_times` and `old_seen` belong to a saved game, see Journal.times and Journal.seen.
+func _init(with_engine: RefCounted, with_setup: Dictionary, old_times: Variant = null, old_seen: Variant = null) -> void:
 	engine = with_engine
 	setup = with_setup
-	journal = Journal.new(engine, old_times)
+	journal = Journal.new(engine, old_times, old_seen)
 	for i in setup.seats.size():
 		tally.append({"spells": 0, "damage": 0, "out": ""})
 	ask({"type": "look"}, false)
