@@ -26,6 +26,7 @@ const NAME_PLATE := preload("res://view/name_plate.tscn")
 const SUMMARY := preload("res://view/summary.tscn")
 const CARD_LIST := preload("res://view/card_list.tscn")
 const GAME_MENU := preload("res://view/game_menu.tscn")
+const JOURNAL := preload("res://view/journal_page.tscn")
 ## The steps of a turn in the order of the buttons in the scene, with their signs.
 const PHASES := [
 	["Untap", "untap", "untap"], ["Upkeep", "upkeep", "upkeep"], ["Draw", "draw", "draw"], ["Main 1", "precombat_main", "sun"], ["Combat", "begin_combat", "combat"],
@@ -52,7 +53,6 @@ var game_settings := {}
 var by_keys := false
 
 var _main: Button
-var _log_lines := 0
 var _showcase_shows := {}
 var _showcase_until := 0
 var _showcase_on := false
@@ -85,8 +85,6 @@ var _me := 0
 @onready var _showcase: VBoxContainer = %Showcase
 @onready var _showcase_card: TextureRect = %ShowcaseCard
 @onready var _showcase_text: Label = %ShowcaseText
-@onready var _log_box: PanelContainer = %LogBox
-@onready var _log: RichTextLabel = %Log
 
 
 func _ready() -> void:
@@ -97,9 +95,7 @@ func _ready() -> void:
 	Style.sign(%LogButton, "log")
 	Style.sign(%OptionsButton, "options")
 	(_phases.get_child(-1) as Button).pressed.connect(func() -> void: skip_to.emit(""))
-	(%LogButton as Button).pressed.connect(func() -> void:
-		_log_box.visible = not _log_box.visible
-		Polish.appear(_log_box))
+	(%LogButton as Button).pressed.connect(open_journal)
 	(%OptionsButton as Button).pressed.connect(_open_options)
 	if faces:
 		faces.changed.connect(func(_key: String) -> void:
@@ -137,9 +133,8 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	_turn.text = "Turn %d\n%s" % [game.table_turn, game.state.names[view.active]] if view.turn else "Opening\nhands"
 	_show_question(game, plain, by_player)
 	_show_plates(game, by_player)
-	for i in range(_log_lines, game.log.size()):
-		_log.append_text(Signs.text(game.log[i]) + "\n")
-	_log_lines = game.log.size()
+	if _menu is JournalPage:
+		(_menu as JournalPage).follow()
 	_last_lines.text = Signs.text("\n".join(PackedStringArray(game.log.slice(-LAST_LINES))))
 	if view.result != null and not _over:
 		_over = true
@@ -169,7 +164,7 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 
 func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> void:
 	# The ways of another question would be taken for ways of this one.
-	if _menu and _menu is not GameMenu and _menu_of != game.state.revision:
+	if _menu and _menu is not GameMenu and _menu is not JournalPage and _menu_of != game.state.revision:
 		close_menu()
 	for b in _buttons.get_children():
 		b.queue_free()
@@ -265,15 +260,22 @@ func nudge() -> void:
 
 
 func show_summary(game: TableGame) -> void:
-	close_menu()
+	# Whoever reads the journal finds it behind that.
+	var reads := _menu is JournalPage
+	if not reads:
+		close_menu()
 	_close_tray()
 	if is_instance_valid(_summary):
 		_summary.queue_free()
 	_summary = SUMMARY.instantiate()
 	_summary.leave_wanted.connect(leave_wanted.emit)
 	_summary.again_wanted.connect(again_wanted.emit)
+	_summary.journal_wanted.connect(open_journal)
 	_root.add_child(_summary)
 	_summary.show_game(game, colors, portraits)
+	if reads:
+		_root.move_child(_menu, -1)
+		return
 	Polish.appear(_summary)
 	_enter(_summary)
 
@@ -625,7 +627,6 @@ func _close_tray() -> void:
 
 func _open_options() -> void:
 	close_menu()
-	_log_box.hide()
 	var menu: GameMenu = GAME_MENU.instantiate()
 	_menu = menu
 	menu.settings_changed.connect(settings_changed.emit)
@@ -640,6 +641,19 @@ func _open_options() -> void:
 	menu.always_asks(_fight != null and _fight.full_control)
 	Polish.appear(menu)
 	_enter(menu)
+
+
+## Everything that happened so far.
+func open_journal() -> void:
+	if not _fight:
+		return
+	close_menu()
+	var page: JournalPage = JOURNAL.instantiate()
+	_menu = page
+	page.close_wanted.connect(close_menu)
+	_root.add_child(page)
+	page.open(_fight, faces, colors)
+	Polish.appear(page)
 
 
 ## Big words over the table that fade by themselves.

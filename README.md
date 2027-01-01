@@ -101,6 +101,10 @@ inside, which `tools/licences.py` collects.
 - Cards face their owner, as on a real table, and numbers on them face you. **Options** can turn all cards to you.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
   drag over the table.
+- **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
+  tapped, cast, countered, attacked with and lost. Point at the name of a card to see it. You can search, leave out kinds
+  of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
+  only tells what you were allowed to see, and a saved game keeps it.
 - **Options** has three pages. **Gameplay** sets whether mana is paid for you (Auto tap), whether the steps of the turn
   are shown (also on L), whether everyone's cards face you, how often you are asked and the pace, and lists all keys, by
   the names that they have on your keyboard. **Audio** has the volume of everything, the music, the effects and the room,
@@ -115,8 +119,8 @@ inside, which `tools/licences.py` collects.
 ## Make it yours
 
 The screens are scenes that you can open in the Godot editor: `main.tscn` and, in `view/`, `hud.tscn` (everything flat
-while playing), `start_screen.tscn`, `name_plate.tscn`, `summary.tscn`, `card_list.tscn`, `game_menu.tscn` and
-`life_token.tscn`. Their colours, fonts and buttons are in `view/theme.tres`. The frames, buttons and signs in it
+while playing), `start_screen.tscn`, `name_plate.tscn`, `summary.tscn`, `card_list.tscn`, `game_menu.tscn`,
+`journal_page.tscn` and `life_token.tscn`. Their colours, fonts and buttons are in `view/theme.tres`. The frames, buttons and signs in it
 are drawings in `view/ui` (SVG), which stay sharp at every size: open them in any drawing program. `view/polish.gd` adds what
 moves: stars and a glint on the panels, gold on the titles, and buttons that rise. Parts with a `%` in front of their name are
 used by the scripts: move and restyle them, but keep their names. To use screens of your own, give them to the node
@@ -154,7 +158,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
 | `view/game_menu.gd`, `view/option_list.gd` | The options: the first page, and what is on the others | Add a line to a page, and its setting to `_settings` in `main.gd` |
 | `view/mana_pool.gd`, `view/floating_mana.gd` | The marbles of floating mana, and tapping for it with Q | Change the colors and the size at the top |
-| `view/shortcuts.gd` | The keys for passing, taking back and showing the steps | Change them under Input Map, or leave it out in `main.gd` |
+| `view/shortcuts.gd` | The keys for passing, taking back, showing the steps and the journal | Change them under Input Map, or leave it out in `main.gd` |
 | `view/stop_marks.gd` | The marks for stops and the switch for full control | Leave out `offer_stops` in `main.gd` |
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
 | `view/zzz.gd` | Letters that rise from creatures with summoning sickness | Change its shader, or leave it out in `card_3d.gd` |
@@ -163,6 +167,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `looks/model_loader.gd` | Reads glTF files while the program runs, with smaller pictures and simpler shapes for far away | Reuse it in any Godot project |
 | `view/` | Cards, camera, layout, buttons | Draw `TableGame.state` your own way |
 | `game/saves.gd` | Saved games on the disk | |
+| `game/journal.gd`, `view/journal_page.gd` | Puts the engine's events into words with their time, and the page that shows them | Change the words in `_tell`; the first one works without the page |
+| `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
 | `game/stops.gd` | The steps where the player wants to be asked | |
 | `game/table_game.gd` | Runs a game: messages, bots, when to ask the player | Reuse it; it knows nothing about the screen |
 | `engine/` | The engine as the Godot class `RulesEngine` | Reuse it in any Godot project |

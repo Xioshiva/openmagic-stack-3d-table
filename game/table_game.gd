@@ -28,6 +28,8 @@ var settings := {"stops": "useful", "auto_pay": true, "delay": 0.55}
 
 var state := {}
 var log: Array[String] = []
+## The same and all the rest, with the time.
+var journal: Journal
 var problem := ""
 ## {turn, step}: where the player wants to go on to. Without `step`, to the next turn.
 var skip := {}
@@ -59,9 +61,11 @@ var _seen := 0
 var _hurried := false
 
 
-func _init(with_engine: RefCounted, with_setup: Dictionary) -> void:
+## `old_times` belong to a saved game, see Journal.times.
+func _init(with_engine: RefCounted, with_setup: Dictionary, old_times: Variant = null) -> void:
 	engine = with_engine
 	setup = with_setup
+	journal = Journal.new(engine, old_times)
 	for i in setup.seats.size():
 		tally.append({"spells": 0, "damage": 0, "out": ""})
 	ask({"type": "look"}, false)
@@ -212,16 +216,19 @@ func ask(request: Dictionary, tell := true) -> bool:
 	state = answer
 	if before.get("turn") != state.view.get("turn") or before.get("step") != state.view.get("step"):
 		_tapped = false
+	journal.read(answer.events, _seen, answer.view, _follow)
 	_seen = answer.seen
-	var visible := false
-	for e: Dictionary in answer.events:
-		_count(e.event)
-		if e.text:
-			visible = true
-			log.append(_told(e))
 	if tell:
 		changed.emit(answer.events)
-	return visible
+	return answer.events.any(func(e: Dictionary) -> bool: return e.text != null and e.text != "")
+
+
+## Counts and logs an event. Returns the turn of the table.
+func _follow(e: Dictionary) -> int:
+	_count(e.event)
+	if e.text:
+		log.append(_told(e))
+	return table_turn
 
 
 ## An event in words, for the log.

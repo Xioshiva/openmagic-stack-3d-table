@@ -1,0 +1,154 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view/journal_page.gd" id="1"]
+[ext_resource type="Shader" path="res://view/ui/night.gdshader" id="2"]
+[ext_resource type="Texture2D" path="res://view/ui/rule.svg" id="3"]
+
+[sub_resource type="ShaderMaterial" id="Night"]
+shader = ExtResource("2")
+
+[node name="JournalPage" type="Control"]
+script = ExtResource("1")
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Night" type="ColorRect" parent="."]
+material = SubResource("Night")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Lines" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 30.0
+offset_top = 14.0
+offset_right = -30.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 6
+
+[node name="Title" type="Label" parent="Lines"]
+layout_mode = 2
+theme_type_variation = &"Title"
+theme_override_font_sizes/font_size = 54
+text = "Journal"
+horizontal_alignment = 1
+
+[node name="Rule" type="TextureRect" parent="Lines"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+texture = ExtResource("3")
+expand_mode = 1
+stretch_mode = 3
+clip_contents = true
+
+[node name="Sides" type="HBoxContainer" parent="Lines"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 30
+
+[node name="Choice" type="VBoxContainer" parent="Lines/Sides"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="Search" type="LineEdit" parent="Lines/Sides/Choice"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+placeholder_text = "Search"
+clear_button_enabled = true
+
+[node name="Kinds" type="VBoxContainer" parent="Lines/Sides/Choice"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Line" type="HSeparator" parent="Lines/Sides/Choice"]
+layout_mode = 2
+
+[node name="Players" type="VBoxContainer" parent="Lines/Sides/Choice"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Space" type="Control" parent="Lines/Sides/Choice"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Note" type="Label" parent="Lines/Sides/Choice"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Quiet"
+autowrap_mode = 3
+
+[node name="Copy" type="Button" parent="Lines/Sides/Choice"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "Copy all"
+
+[node name="Save" type="Button" parent="Lines/Sides/Choice"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "Save as a text file"
+
+[node name="Text" type="RichTextLabel" parent="Lines/Sides"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 2
+theme_override_colors/default_color = Color(0.9647059, 0.9254902, 0.8627451, 1)
+theme_override_font_sizes/normal_font_size = 18
+theme_override_font_sizes/bold_font_size = 18
+theme_override_constants/line_separation = 4
+bbcode_enabled = true
+scroll_following = true
+meta_underlined = false
+hint_underlined = false
+selection_enabled = true
+
+[node name="Card" type="VBoxContainer" parent="Lines/Sides"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(286, 0)
+layout_mode = 2
+
+[node name="Picture" type="TextureRect" parent="Lines/Sides/Card"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(286, 400)
+layout_mode = 2
+mouse_filter = 2
+texture_filter = 4
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Hint" type="Label" parent="Lines/Sides/Card"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Quiet"
+text = "Point at the name of a card to see it here."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Back" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 46)
+layout_mode = 0
+offset_left = 30.0
+offset_top = 26.0
+offset_right = 160.0
+offset_bottom = 72.0
+text = "Back"
