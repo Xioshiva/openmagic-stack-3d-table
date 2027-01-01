@@ -147,8 +147,11 @@ func _show_room() -> void:
 		var parts: Array = [Style.label(_words_for(one, i), 17, Style.CREAM if one.get("connected", true) else Color(Style.CREAM, 0.5))]
 		if host and i != client.seat:
 			if one.kind == "free" and bots:
+				# Everybody but the player is an opponent, and keeps their number here.
+				var opponent := i - int(i > client.seat)
+				parts.append(start.deck_choice(opponent))
 				parts.append(Style.button("Add a bot", func() -> void:
-					_ask({"type": "bot", "seat": i, "bot": bots[0], "list": start.deck_of_others(), "name": "Bot"})))
+					_ask({"type": "bot", "seat": i, "bot": bots[0], "list": start.deck_of(opponent), "name": "Bot"})))
 			elif one.kind != "free":
 				parts.append(Style.button("Free the seat", func() -> void: _ask({"type": "free", "seat": i})))
 		_add_line(parts)
@@ -172,7 +175,7 @@ func _words_for(one: Dictionary, at: int) -> String:
 func _be_ready(now: bool) -> void:
 	_busy_with(func() -> Dictionary:
 		if now:
-			var answer := await client.ask({"type": "deck", "list": start.own_deck(), "name": start.wish.deck})
+			var answer := await client.ask({"type": "deck", "list": start.own_deck(), "name": start.deck_name()})
 			if answer.type == "error":
 				return answer
 		return await client.ask({"type": "ready", "ready": now}))
