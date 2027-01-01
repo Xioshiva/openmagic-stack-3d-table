@@ -287,9 +287,9 @@ func _count_all() -> void:
 			var plate := Style.plate("×%d" % count, 22)
 			b.add_child(plate)
 			b.set_meta("plate", plate)
-			plate.set_anchors_preset(Control.PRESET_CENTER)
 			plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
 			plate.grow_vertical = Control.GROW_DIRECTION_BOTH
+			plate.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 
 
 ## The card that is read at the side. The last one stays there.

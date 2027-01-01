@@ -2146,12 +2146,19 @@ func _test_choices() -> void:
 	_check("1 of 2 blocked" in Wording.question(guard) and Wording.button(guard, guard.state.decision.options[0]) == "Block with 2", "does not count blocks: " + Wording.question(guard))
 	_check(guard.state.view.combat[1].blockers.is_empty(), "the plan changes what the engine said")
 	guard.state.view.battlefield[3].now.keywords = ["menace"]
-	_check(guard._blocked_alone() == 0, "two may block a creature with menace")
+	_check(guard._blocked_by_too_few() == 0, "two may block a creature with menace")
 	guard.fight.pick(3)
 	guard.fight.put_back()
-	_check(guard._blocked_alone() == 12, "one cannot block a creature with menace")
+	_check(guard._blocked_by_too_few() == 12, "one cannot block a creature with menace")
 	guard.confirm_fight()
 	_check(guard.fight.size() == 1 and "more creatures together" in Wording.question(guard), "does not say why it cannot be blocked: " + Wording.question(guard))
+	guard.state.view.combat[1].min_blockers = 3
+	guard.state.view.battlefield[3].now.keywords = []
+	guard.fight.pick(3)
+	guard.fight.aim({"object": 12})
+	_check(guard.fight.size() == 2 and guard._blocked_by_too_few() == 12, "two cannot block what takes three")
+	guard.confirm_fight()
+	_check("by 3 or more creatures together" in Wording.question(guard), "does not say how many it takes: " + Wording.question(guard))
 	_check(Wording.target(fight, {"object": 9}) == "Siege ▼4 (Cy)", "the button for a battle does not say who protects it")
 	_check(Wording.strength(siege) == "▼4", "a battle does not show its defense")
 	_check("Cy protects it" in " ".join(Wording.about(siege, ["Ann", "Bo", "Cy"], 0)), "does not say who protects a battle")
@@ -2600,6 +2607,10 @@ func _test_card_finder() -> void:
 	_check(search.call("llanowar elves")[0] == "Llanowar Elves", "finds a name")
 	words.text_submitted.emit(words.text)
 	_check(DeckBuilder.count(finder.deck, "Llanowar Elves") == 1 and said[-1] == "About\nName Elves\n\n1 Forest\n1 Llanowar Elves", "Enter adds it, and the deck keeps its name: %s" % said[-1].c_escape())
+	await process_frame
+	var found: Control = finder._room.get_child(0)
+	var plate: Control = found.get_meta("plate") if found.has_meta("plate") else null
+	_check(plate and found.get_global_rect().encloses(plate.get_global_rect()), "the number of copies stands on the card: %s on %s" % [plate.get_global_rect() if plate else Rect2(), found.get_global_rect()])
 	# Somebody has to lead the deck.
 	(finder.get_node("%Leads") as CheckBox).button_pressed = true
 	_check(search.call("ezuri")[0].begins_with("Ezuri") and not "Llanowar Elves" in search.call(""), "only cards that can be a commander")

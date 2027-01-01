@@ -347,10 +347,10 @@ func confirm_fight() -> void:
 	var plan := fight
 	if not plan.is_on():
 		return
-	var alone := _blocked_alone()
-	if alone:
-		# The engine would ask for a second one, but not take the first one back.
-		plan.note = Wording.needs_more(self, alone)
+	var hard_to_block := _blocked_by_too_few()
+	if hard_to_block:
+		# The engine would ask for another one, but not take the first one back.
+		plan.note = Wording.needs_more(self, hard_to_block)
 		changed.emit([])
 		return
 	var kind := plan.kind
@@ -382,12 +382,14 @@ func confirm_fight() -> void:
 	await run()
 
 
-## An attacker that has to be blocked by two together, while the plan is to block it with one, or 0.
-func _blocked_alone() -> int:
+## An attacker that the plan blocks with fewer creatures than it takes, or 0.
+func _blocked_by_too_few() -> int:
 	if fight.attacks():
 		return 0
 	for a: Dictionary in fight.combat(state.view.combat):
-		if a.blockers.size() == 1 and "menace" in permanent(a.attacker).get("now", {}).get("keywords", []):
+		# Older servers leave out how many it takes.
+		var least: int = a.get("min_blockers", 2 if "menace" in permanent(a.attacker).get("now", {}).get("keywords", []) else 1)
+		if a.blockers and a.blockers.size() < least:
 			return a.attacker
 	return 0
 
