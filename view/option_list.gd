@@ -63,6 +63,7 @@ func _gameplay(answers: Answers) -> void:
 	for one: Array in [
 			["auto_pay", "Auto tap", "Pays mana for you. Without it you choose what to tap for every cost"],
 			["end_turn", "Wait before my turn ends", "Your turn ends when you press End turn. Without it, it ends by itself when there is nothing left that you could use"],
+			["explain", "Explain words on cards", "What flying, trample and the other short words mean, under the large picture of a card"],
 			["phases", "Show phases", "The steps of the turn at the left, with their stops"],
 			["face_me", "Everyone's cards face me", "Cards of the others are turned to you, and not to their owner"],
 			["order_triggers", "Auto order triggered abilities", "Your triggers go on the stack by themselves, and what triggered first happens first. Without it you choose the order"]]:

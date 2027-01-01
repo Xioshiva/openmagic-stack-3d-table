@@ -121,6 +121,8 @@ func _run() -> void:
 	_test_stack()
 	_test_journal()
 	_test_board_page()
+	_test_keywords()
+	_test_guide()
 	_test_cut_off()
 	_test_volumes()
 	_test_signs()
@@ -1504,6 +1506,84 @@ func _test_journal() -> void:
 	page.free()
 
 
+## What the words on cards mean.
+func _test_keywords() -> void:
+	var card := _permanent(1, 0, "creature")
+	card.now.keywords = ["flying", {"ward": [{"mana": "{2}"}]}, "no_such_word"]
+	card.text = "Flying, ward {2}\nWhen it comes, scry 2. It fights target creature. Create a Food token. Flashback is no flash-light."
+	var words := Keywords.of(card).map(func(one: Array) -> String: return one[0])
+	_check(words == ["Flying", "Ward", "Scry", "Fights"], "explains other words: %s" % [words])
+	card.now.keywords = []
+	card.text = "Its flight is over, and its enemies retreat-haste. Reach!"
+	_check(Keywords.of(card).map(func(one: Array) -> String: return one[0]) == ["Reach"], "takes a part of a word for a word: %s" % [Keywords.of(card)])
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	Keywords.learn(engine)
+	card.now.keywords = ["exalted"]
+	_check(Keywords.of(card)[0][0] == "Exalted" and "attacks alone" in Keywords.of(card)[0][1], "the engine explains its own words: %s" % [Keywords.of(card)])
+	engine.use_real_cards()
+	var book := CardBook.new(engine)
+	var angel := CardBook.as_card(book.definition(book.find("Serra Angel")), 1)
+	_check(Keywords.of(angel).map(func(one: Array) -> String: return one[0]) == ["Flying", "Vigilance"], "a card that is not in play: %s" % [Keywords.of(angel)])
+	for list: Dictionary in [Keywords.ABILITIES, Keywords.ACTIONS, Keywords.THINGS, Keywords._more]:
+		for name: String in list:
+			_check(list[name].length() > 12 and list[name].length() < 420, "%s is not explained, or too long: %s" % [name, list[name]])
+
+
+## The hints in somebody's first game.
+func _test_guide() -> void:
+	var at := func(step: String, active: int, kind: Variant, choices: Array, mine := [], stack := []) -> TableGame:
+		var game := _game(step, active, kind, choices, stack)
+		game.state.view.battlefield = mine
+		return game
+	var bear := _permanent(1, 0, "creature")
+	bear.now.keywords = []
+	var new_bear := bear.merged({"sick": true}, true)
+	var spell := {"name": "Zap", "controller": 1}
+	for one: Array in [[at.call("upkeep", 0, {"mulligan": {"taken": 0}}, ["keep", "mulligan"]), "mulligan"],
+		[at.call("precombat_main", 0, "priority", ["pass", {"play_land": 5}, {"cast": 6}]), "land"],
+		[at.call("precombat_main", 0, "priority", ["pass", {"cast": 6}], [bear]), "cast"],
+		[at.call("precombat_main", 0, "priority", ["pass"], [new_bear]), "rest"],
+		[at.call("precombat_main", 0, "priority", ["pass"], [new_bear, bear]), "fight"],
+		[at.call("precombat_main", 0, "priority", ["pass"]), "look"],
+		[at.call("postcombat_main", 0, "priority", ["pass"]), "end"],
+		[at.call("end", 1, "priority", ["pass", {"cast": 6}]), "theirs"],
+		[at.call("precombat_main", 1, "priority", ["pass"], [], [spell]), "answer"],
+		[at.call("declare_attackers", 0, "declare_attackers", ["done"]), "attack"],
+		[at.call("declare_blockers", 1, "declare_blockers", ["done"]), "block"],
+		[at.call("precombat_main", 0, {"choose_target": {"source": 5, "index": 0}}, [{"object": 1}]), "target"]]:
+		var said := Guide.new().hint(one[0])
+		_check(said != "" and not "%" in said and said.begins_with(Guide.HINTS[one[1]].get_slice("%s", 0)), "another hint than %s: %s" % [one[1], said])
+	var guide := Guide.new()
+	var game: TableGame = at.call("precombat_main", 0, "priority", ["pass", {"play_land": 5}])
+	var heard := []
+	for turn: int in [1, 1, 3, 5, 7, 9]:
+		game.state.view.turn = turn
+		heard.append(guide.hint(game).left(12))
+	var land: String = Guide.HINTS.land.left(12)
+	var look: String = Guide.HINTS.look.left(12)
+	_check(heard == [land, land, land, look, look, ""], "a hint does not come twice and then stay away: %s" % [heard])
+
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	for list in Decks.FIRST:
+		var wrong: Array = engine.check_deck("sixty_card", engine.parse_deck(list))
+		_check(engine.problem == "" and wrong.is_empty(), "a deck for the first game is wrong: %s %s" % [engine.problem, wrong])
+	var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
+	start.engine = engine
+	start.look = Look.new()
+	start.looks = [start.look]
+	start.options = OPTIONS.duplicate()
+	root.add_child(start)
+	var begun := []
+	start.begun.connect(func(wish: Dictionary) -> void: begun.append(wish))
+	for who in start.look.characters().size():
+		start.wish.who = who
+		start._begin_first()
+		_check(begun[-1].guide and begun[-1].sitting[0] == who and begun[-1].sitting[1] != who and begun[-1].setup.seats[0].name != begun[-1].setup.seats[1].name, "the wrong players for a first game: %s" % [begun[-1].sitting])
+		_check(engine.start(begun[-1].setup), "the first game does not begin: %s" % engine.problem)
+	start.free()
+
+
 ## One player's cards, flat and large.
 func _test_board_page() -> void:
 	var before := INF
@@ -1886,7 +1966,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "end_turn": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false, "microphone": false}
+const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.

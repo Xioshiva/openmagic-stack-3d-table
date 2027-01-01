@@ -323,11 +323,14 @@ func _point_at(card: Dictionary) -> void:
 	%Hint.visible = card.is_empty()
 	%Picture.visible = not card.is_empty()
 	(%Words as Label).text = ""
+	(%Explained as Label).text = ""
 	if card.is_empty():
 		return
 	if faces:
 		(%Picture as TextureRect).texture = faces.large_picture(card)
 	(%Words as Label).text = Wording.all_about(game, card, game.seat)
+	if game.settings.get("explain", true):
+		(%Explained as Label).text = "\n".join(Keywords.lines(card))
 
 
 func _go_to(by: int) -> void:

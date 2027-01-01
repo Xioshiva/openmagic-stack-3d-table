@@ -279,6 +279,12 @@ theme_type_variation = &"MainButton"
 layout_mode = 2
 theme_override_constants/separation = 7
 
+[node name="First" type="Button" parent="Root/Panel/All/Others"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "First game"
+tooltip_text = "A game with easy cards and with hints for whoever is new to this"
+
 [node name="SavedGames" type="Button" parent="Root/Panel/All/Others"]
 unique_name_in_owner = true
 layout_mode = 2

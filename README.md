@@ -37,6 +37,8 @@ inside, which `tools/licences.py` collects.
 
 ## Playing
 
+- New to this? **First game** on the start screen deals two decks of easy cards, and a hint above the question says what you can
+  do and why, the first times that it comes up.
 - The **Format** on the start screen comes first: it decides how large a deck is, how many copies of a card and how much life, and
   which ready decks are offered to you and the bots. **My own list** takes any list, one card per line. In a format
   with commanders you choose below your list which of its cards leads it, unless the list already says so.
@@ -64,6 +66,8 @@ inside, which `tools/licences.py` collects.
 - **B** or the button **Cards** shows everything that one player has on the table, flat, upright and as large as it fits: first the
   player under the mouse, and the names at the top or the keys for the seats lead to the others. Cards that you can use or
   choose now can be clicked there too.
+- Under the large picture of a card you read what its short words mean, such as flying or scry. Whoever knows them can switch off
+  **Explain words on cards** in the options.
 - **Stops** are steps where the game always waits for you. Click the marks beside a step at the left, one for your
   own turns and one for your opponents'. A stop also interrupts going on to a later step or to the next turn. They
   stay for the next game.
@@ -225,6 +229,9 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/saved_decks.gd` | The player's own decks on the disk | |
 | `game/journal.gd`, `view/journal_page.gd` | Puts the engine's events into words with their time, and the page that shows them | Change the words in `_tell`; the first one works without the page |
 | `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
+| `game/keywords.gd` | What the short words on cards mean | Put the words of your own cards there, or leave it out with `Hud._explain` |
+| `game/guide.gd` | The hints of the first game | Change them in `HINTS` |
+| `view/board_page.gd` | One player's cards, flat and large | |
 | `game/stops.gd` | The steps where the player wants to be asked | |
 | `game/answers.gd` | What the player always answers to a triggered ability | |
 | `online/` | The connection to a game server, a `TableGame` that the server plays, and mouths that follow a voice | Change it in `clients/godot/online` of openmagic-stack-online, and copy it here |

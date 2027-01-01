@@ -176,12 +176,25 @@ theme_type_variation = &"NotePanel"
 layout_mode = 2
 mouse_filter = 2
 
-[node name="PreviewText" type="Label" parent="Root/Preview/Panel"]
+[node name="Lines" type="VBoxContainer" parent="Root/Preview/Panel"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PreviewText" type="Label" parent="Root/Preview/Panel/Lines"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(258, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Name\nWhat it is\nWhat it does"
+autowrap_mode = 3
+
+[node name="Explained" type="Label" parent="Root/Preview/Panel/Lines"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(258, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5607843, 0.8156863, 0.7411765, 1)
+theme_override_font_sizes/font_size = 14
+text = "What its words mean"
 autowrap_mode = 3
 
 [node name="Prompt" type="PanelContainer" parent="Root"]
@@ -203,6 +216,28 @@ custom_minimum_size = Vector2(300, 76)
 [node name="Inside" type="VBoxContainer" parent="Root/Prompt"]
 layout_mode = 2
 theme_override_constants/separation = 10
+
+[node name="Guide" type="VBoxContainer" parent="Root/Prompt/Inside"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Hint" type="Label" parent="Root/Prompt/Inside/Guide"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5607843, 0.8156863, 0.7411765, 1)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="NoHints" type="Button" parent="Root/Prompt/Inside/Guide"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 8
+focus_mode = 0
+theme_override_font_sizes/font_size = 14
+text = "No more hints"
+flat = true
 
 [node name="Question" type="Label" parent="Root/Prompt/Inside"]
 unique_name_in_owner = true

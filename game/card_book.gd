@@ -45,7 +45,8 @@ static func as_card(printed: Dictionary, number: int, item := {}) -> Dictionary:
 		"counters": {}, "damage": 0, "sick": false, "tapped": false,
 		"now": {
 			"name": printed.get("name", item.get("name", "")), "controller": item.get("controller", 0), "colors": colors, "types": printed.get("types", []),
-			"supertypes": printed.get("supertypes", []), "subtypes": printed.get("subtypes", []), "power": printed.get("power"), "toughness": printed.get("toughness"), "keywords": [],
+			"supertypes": printed.get("supertypes", []), "subtypes": printed.get("subtypes", []), "power": printed.get("power"), "toughness": printed.get("toughness"),
+			"keywords": printed.keywords if printed.get("keywords") and item.is_empty() else [],
 		},
 	}
 

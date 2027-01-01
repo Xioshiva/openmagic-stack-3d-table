@@ -54,6 +54,8 @@ var colors: Array[Color] = []
 var portraits: Array[Texture2D] = []
 
 var game_settings := {}
+## Gives hints above the question, or null.
+var guide: Guide
 ## What else there is to say about a player, for games with other people: func(seat: int) -> String.
 var note_about: Callable
 ## The player uses the keyboard or a gamepad now, not the mouse.
@@ -92,6 +94,7 @@ var _me := 0
 @onready var _preview_box: VBoxContainer = %Preview
 @onready var _preview: TextureRect = %PreviewCard
 @onready var _preview_text: Label = %PreviewText
+@onready var _explained: Label = %Explained
 @onready var _last_lines: Label = %LastLines
 @onready var _showcase: VBoxContainer = %Showcase
 @onready var _showcase_card: TextureRect = %ShowcaseCard
@@ -108,6 +111,9 @@ func _ready() -> void:
 	Style.sign(%OptionsButton, "options")
 	(_phases.get_child(-1) as Button).pressed.connect(func() -> void: skip_to.emit(""))
 	(%CardsButton as Button).pressed.connect(open_board)
+	(%NoHints as Button).pressed.connect(func() -> void:
+		guide = null
+		%Guide.hide())
 	(%LogButton as Button).pressed.connect(open_journal)
 	(%OptionsButton as Button).pressed.connect(_open_options)
 	if faces:
@@ -188,6 +194,8 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 	for b in _buttons.get_children():
 		b.queue_free()
 	_main = null
+	(%Hint as Label).text = guide.hint(game) if guide else ""
+	%Guide.visible = (%Hint as Label).text != ""
 	var view: Dictionary = game.state.view
 	if view.result != null:
 		_question.text = Wording.result(game)
@@ -510,6 +518,23 @@ func _refresh_preview() -> void:
 		return
 	_show_picture(_preview, _shown_card, PREVIEW)
 	_preview_text.text = Wording.all_about(_fight, _shown_card, _me)
+	_explain()
+
+
+## What the short words on the card mean, as far as there is room under it.
+func _explain() -> void:
+	var out := PackedStringArray()
+	if game_settings.get("explain", true):
+		var high := func(words: Label, text: String) -> float:
+			return words.get_theme_font("font").get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, _explained.custom_minimum_size.x, words.get_theme_font_size("font_size")).y + 4
+		# At the right, the question is below it.
+		var room: float = _root.size.y - _preview.custom_minimum_size.y - high.call(_preview_text, _preview_text.text) - (100.0 + _prompt.size.y if _preview_right else 70.0)
+		for line in Keywords.lines(_shown_card):
+			room -= high.call(_explained, line)
+			if room > 0:
+				out.append(line)
+	_explained.text = "\n".join(out)
+	_explained.visible = not out.is_empty()
 
 
 # ---- Lists ----
