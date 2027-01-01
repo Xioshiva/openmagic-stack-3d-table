@@ -623,6 +623,19 @@ func _test_interface() -> void:
 	_test_pages(menu)
 	menu.free()
 
+	var answers := Answers.new()
+	answers.give({"key": "a", "ways": ["yes", "no"], "name": "Healer", "text": "Gain 1 life."}, "no")
+	menu = load("res://view/game_menu.tscn").instantiate()
+	root.add_child(menu)
+	menu.open(OPTIONS.duplicate(), false, true, answers)
+	var given: OptionButton = menu.pages.gameplay.find_children("*", "OptionButton", true, false)[1]
+	_check(given.selected == 1 and given.item_count == 3, "the options do not show the answers to triggers")
+	given.item_selected.emit(0)
+	_check(answers.of("a") == "yes", "an answer cannot be changed in the options")
+	given.item_selected.emit(2)
+	_check(answers.of("a") == "", "an answer cannot be taken back in the options")
+	menu.free()
+
 
 ## The way through the pages of the options, and what is on them.
 func _test_pages(menu: GameMenu) -> void:
@@ -875,6 +888,62 @@ func _test_late_rules() -> void:
 func _taken(game: TableGame) -> String:
 	var option: Variant = game.auto_choice()
 	return TableGame.choice_of(option) if option != null else "ask"
+
+
+## Several triggers go on the stack by themselves, and the same ability need not ask twice.
+func _test_triggers() -> void:
+	var order := func() -> TableGame: return _game("upkeep", 0, "order_triggers", [{"trigger": {"source": 5, "index": 0}}, {"trigger": {"source": 6, "index": 1}}])
+	var both: TableGame = order.call()
+	_check(both.auto_choice() == both.state.decision.options[1], "what triggered first has to be on top of the stack")
+	both.settings.order_triggers = false
+	_check(_taken(both) == "ask", "does not ask for the order of triggers, although the player wants that")
+	both = order.call()
+	both.full_control = true
+	_check(_taken(both) == "ask", "does not ask for the order of triggers with full control")
+	both = order.call()
+	both.state.decision.acts_for = 1
+	_check(_taken(both) == "ask", "orders the triggers of somebody else for whom we decide")
+
+	var gain := [{"gain_life": {"amount": 1, "who": "you"}}]
+	var asks := func(source: int, effects: Array, triggered := true) -> TableGame:
+		var game := _game("precombat_main", 0, {"may": {"source": source, "effects": effects, "triggered": triggered}}, ["yes", "no"])
+		game.state.decision.question = "Use the effect of Healer?"
+		return game
+	var item := func(id: int, source: int, effects: Array, targets := []) -> Dictionary:
+		return {"id": id, "source": source, "kind": "triggered", "controller": 1, "name": "Healer", "own_text": "Gain 1 life.", "text": "Flying. Gain 1 life.", "targets": targets, "parts": [{"effects": effects}]}
+	var one: TableGame = asks.call(5, gain)
+	_check(_taken(one) == "ask" and one.asks_again().ways == ["yes", "no"], "the first time it asks, and offers to remember the answer")
+	_check(asks.call(5, gain, false).asks_again().is_empty(), "what is not triggered does not come again and again")
+	one.answers.follow([item.call(20, 5, gain)], [])
+	_check(one.asks_again().text == "Gain 1 life." and Wording.question(one) == "Use the effect of Healer?\nGain 1 life.", "does not say what the ability does: " + Wording.question(one))
+	for answer: String in ["yes", "no"]:
+		one.answers.give(one.asks_again(), answer)
+		_check(_taken(one) == answer, "does not remember the answer %s" % answer)
+		for other: Array in [[asks.call(9, gain), answer, "another copy of the card"], [asks.call(5, [{"draw": {}}]), "ask", "another ability of it"]]:
+			other[0].answers = one.answers
+			_check(_taken(other[0]) == other[1], "%s is mixed up" % other[2])
+	one.full_control = true
+	_check(_taken(one) == "ask", "full control asks nothing about an ability with an answer")
+	one.full_control = false
+	one.state.decision.acts_for = 1
+	_check(_taken(one) == "ask", "answers for somebody else as for oneself")
+	one.state.decision.erase("acts_for")
+	one.answers.give(one.asks_again(), "")
+	_check(_taken(one) == "ask" and one.answers.all.is_empty(), "the answer cannot be taken back")
+
+	var theirs := func(id: int, targets := []) -> TableGame: return _game("precombat_main", 1, "priority", ["pass", {"cast": 5}], [item.call(id, 7, gain, targets)])
+	var first: TableGame = theirs.call(30)
+	_check(first.asks_again().is_empty(), "offers to let a trigger pass that came only once")
+	first.answers.follow([], [item.call(31, 7, gain)])
+	_check(first.asks_again().ways == ["pass"], "does not offer it for one that came back")
+	first.answers.give(first.asks_again(), "pass")
+	_check(_taken(first) == "pass", "asks again about a trigger that may always pass")
+	var aimed: TableGame = theirs.call(32, [{"player": 0}])
+	aimed.answers = first.answers
+	_check(_taken(aimed) == "ask" and aimed.asks_again().is_empty(), "a trigger with a target can do something else every time")
+	var spell := _game("precombat_main", 1, "priority", ["pass", {"cast": 5}], [item.call(33, 7, gain), {"id": 34, "kind": "spell", "controller": 1, "name": "Shock", "targets": [], "parts": []}])
+	spell.answers = first.answers
+	_check(_taken(spell) == "ask", "a spell above it passes as well")
 
 
 ## A game in which we have the turn of Bo.
@@ -1173,6 +1242,7 @@ func _test_choices() -> void:
 	_check(apart.call(side_by_side, 1, 3) < apart.call(side_by_side, 1, 2), "a band does not lie side by side")
 	_check(Wording.about(_permanent(1, 0, "creature"), ["Ann"], 0).is_empty(), "says something about a plain card")
 	_test_acting_for()
+	_test_triggers()
 	await _test_late_rules()
 	_check("Phased out" in " ".join(Wording.about(_permanent(1, 0, "creature").merged({"phased_out": true}), ["Ann"], 0)), "does not say what is phased out")
 
@@ -1193,13 +1263,20 @@ func _test_saves() -> void:
 	var pack := CardPack3D.new()
 	pack.name = "Some cards"
 	var wish := {"setup": {"seed": 9007199254740993, "seats": [{"name": "Ann", "deck": {"main": [["Forest", 24]]}}]}, "pack": pack, "sitting": [2, 0] as Array[int]}
-	_check(Saves.write("one", wish, "the record", "Turn 3", [[3, 1000], [9, 1005]]), "cannot write")
+	_check(Saves.write("one", wish, "the record", "Turn 3", [[3, 1000], [9, 1005]], {"a key": {"answer": "yes", "ways": ["yes", "no"], "name": "A card", "text": ""}}), "cannot write")
 	var back := Saves.read("one")
 	_check(back.get("setup") == wish.setup and back.get("sitting") == [2, 0] and back.get("record") == "the record", "comes back different: %s" % back)
 	_check(typeof(back.setup.seats[0].deck.main[0][1]) == TYPE_INT, "whole numbers are no longer whole")
 	FileAccess.open(Saves.folder.path_join("other.json"), FileAccess.WRITE).store_string("{\"version\": 1}")
 	_check(Saves.list().size() == 1, "another file counts as a game")
 	_check(back.times == [[3, 1000], [9, 1005]], "the journal loses its times: %s" % [back.times])
+	var answers := Answers.new()
+	answers.read(back.answers)
+	_check(answers.of("a key") == "yes", "a saved game forgets the answers to triggers")
+	for nonsense: Variant in [null, 3, [], {"a": 1}, {"a": {"answer": "maybe", "ways": [], "name": "", "text": ""}}, {3: {}}]:
+		answers = Answers.new()
+		answers.read(nonsense)
+		_check(answers.all.is_empty(), "takes this for answers: %s" % [nonsense])
 	for file in DirAccess.get_files_at(Saves.folder):
 		DirAccess.remove_absolute(Saves.folder.path_join(file))
 	DirAccess.remove_absolute(Saves.folder)
@@ -1215,7 +1292,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "auto_pay": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false}
+const OPTIONS := {"stops": "useful", "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.

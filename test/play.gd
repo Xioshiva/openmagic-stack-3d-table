@@ -30,6 +30,8 @@ func _run() -> void:
 				await _play(engine, {"format": "sixty_card", "seed": 7 + i, "seats": seats}, {"stops": stops, "auto_pay": i % 2 == 0, "delay": 0.0})
 		await _play(engine, {"format": "open", "seed": 3, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(3)}, {"stops": "useful", "auto_pay": true, "delay": 0.0})
 		await _test_stops(engine, {"format": "sixty_card", "seed": 5, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(1)})
+		if pack.has_pictures:
+			await _test_triggers(engine)
 	_check(_attacks > 5, "too few attacks")
 	_check(_blocks > 5, "too few blocks: %d" % _blocks)
 	_end()
@@ -82,6 +84,46 @@ func _watch(engine: RefCounted, setup: Dictionary, stop_at: Dictionary, full: bo
 		_asked += 1
 	out.pop_back()
 	return out
+
+
+## Cards whose triggers ask again and again. Ann casts all she can, and says once what she always wants.
+func _test_triggers(engine: RefCounted) -> void:
+	var deck: Dictionary = engine.parse_deck("24 Plains\n12 Soul's Attendant\n12 Mentor of the Meek\n12 Soul Warden")
+	var setup := {"format": "open", "seed": 4, "seats": [{"name": "Ann", "deck": deck}, {"name": "Bo", "deck": deck, "bot": "rules"}]}
+	var counts := {}
+	for way: String in ["asks", "remembers"]:
+		if not engine.start(setup):
+			return _check(false, engine.problem)
+		var game := TableGame.new(engine, setup)
+		game.settings = {"stops": "useful", "auto_pay": true, "order_triggers": way == "remembers", "delay": 0.0}
+		var asked := {}
+		await game.run()
+		while not game.is_over() and game.my_turn_to_choose() and game.state.view.turn < 16 and not _failed:
+			var kind := TableGame.kind_of(game.state.decision)
+			asked[kind] = asked.get(kind, 0) + 1
+			_asked += 1
+			var ways: Array = game.asks_again().get("ways", [])
+			if ways:
+				_check(game.asks_again().text != "", "does not know what a trigger does: %s" % game.state.decision.question)
+				asked.again = asked.get("again", 0) + 1
+				_check(way == "asks" or game.answers.of(game.asks_again().key) == "", "asks about a trigger that has its answer")
+			if ways and way == "remembers":
+				await game.always(ways[0])
+				_check(game.problem == "", game.problem)
+				continue
+			# One land stays for triggers that want mana.
+			var lands: int = game.state.view.battlefield.filter(func(c: Dictionary) -> bool: return c.now.controller == 0 and "land" in c.now.types and not c.tapped).size()
+			var good: Array = game.state.decision.options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) in ["play_land", "auto_pay", "yes"] + (["cast"] if lands > 1 else []))
+			if good:
+				await game.choose(good[0])
+			else:
+				await _pass(game)
+			_check(game.problem == "", game.problem)
+		counts[way] = asked
+		if way == "remembers":
+			_check(game.state.view.players[0].life > 25, "nobody gained life: %d" % game.state.view.players[0].life)
+	_check(counts.asks.get("order_triggers", 0) > 3 and not counts.remembers.has("order_triggers"), "who orders the triggers: %s" % counts)
+	_check(counts.asks.get("again", 0) > 15 and counts.remembers.get("again", 0) in range(2, 6) and counts.asks.has("may_pay"), "how often triggers ask: %s" % counts)
 
 
 func _pass(game: TableGame) -> void:

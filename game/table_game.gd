@@ -23,8 +23,9 @@ var seat := 0
 ## stops: "useful", "possible" or "always", see auto_choice.
 ## stop_at: steps where the player always wants to be asked, see Stops.
 ## auto_pay: let the engine pay mana costs, unless it costs life.
+## order_triggers: several triggers of the player go on the stack by themselves.
 ## delay: the pause after each visible event, in seconds. At 0 there is still one picture for each.
-var settings := {"stops": "useful", "auto_pay": true, "delay": 0.55}
+var settings := {"stops": "useful", "auto_pay": true, "order_triggers": true, "delay": 0.55}
 
 var state := {}
 var log: Array[String] = []
@@ -35,6 +36,8 @@ var problem := ""
 var skip := {}
 ## Everything is asked, except how to pay mana. Off when a game begins.
 var full_control := false
+## To triggered abilities that ask again and again.
+var answers := Answers.new()
 ## Whether the player tapped something for mana in this step, before there was anything to pay.
 var _tapped := false
 var running := false
@@ -216,6 +219,7 @@ func ask(request: Dictionary, tell := true) -> bool:
 	state = answer
 	if before.get("turn") != state.view.get("turn") or before.get("step") != state.view.get("step"):
 		_tapped = false
+	answers.follow(before.get("stack", []), state.view.stack)
 	journal.read(answer.events, _seen, answer.view, _follow)
 	_seen = answer.seen
 	if tell:
@@ -409,6 +413,24 @@ func stops() -> Dictionary:
 	return settings.get_or_add("stop_at", Stops.none())
 
 
+## The triggered ability that asks now and can be answered for good, see Answers.about.
+func asks_again() -> Dictionary:
+	return answers.about(state.decision, state.view, whose()) if my_turn_to_choose() else {}
+
+
+## Gives this answer now, and whenever the same ability asks again. With "" it asks from now on.
+func always(answer: String) -> void:
+	var one := asks_again()
+	if one.is_empty():
+		return
+	answers.give(one, answer)
+	var option: Variant = _find(state.decision.options, answer)
+	if option != null:
+		await choose(option)
+	else:
+		changed.emit([])
+
+
 func concede() -> void:
 	ask({"type": "concede"})
 	await run()
@@ -491,11 +513,17 @@ func auto_choice() -> Variant:
 		return _find(options, "auto_pay") if settings.auto_pay and not costs_life else null
 	if full_control:
 		return null
+	if kind == "order_triggers" and whose() == seat and settings.get("order_triggers", true):
+		# The last one on the stack resolves first. So what triggered first also happens first.
+		return options[-1]
+	var always := answers.of(answers.about(decision, view, whose()).get("key", ""))
 	var past_all: bool = skipping and skip.get("whatever_happens", false)
 	var stop := not past_all and Stops.here(stops(), view, seat)
 	if kind == "declare_attackers" and skipping and not stop:
 		return _find(options, "done")
 	if kind != "priority":
+		if always:
+			return _find(options, always)
 		return options[0] if options.size() == 1 and choice_of(options[0]) == "done" else null
 
 	var pass_on: Variant = _find(options, "pass")
@@ -506,6 +534,8 @@ func auto_choice() -> Variant:
 	# No step ends before everybody has passed on an empty stack, so this misses none.
 	if stop and top == null:
 		return null
+	if always and not (_tapped and fleeting_mana()):
+		return pass_on
 	# Mana that is lost at the end of the step should not go without a word.
 	var loses := top == null and can_act and not fleeting_mana().is_empty()
 	if skipping:

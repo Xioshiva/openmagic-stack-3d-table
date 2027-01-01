@@ -38,13 +38,13 @@ var level: OptionButton
 var parts := {}
 
 
-func _init(of: Dictionary, page: String) -> void:
+func _init(of: Dictionary, page: String, answers: Answers = null) -> void:
 	values = of
 	custom_minimum_size.x = WIDE[page]
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	match page:
 		"gameplay":
-			_gameplay()
+			_gameplay(answers)
 		"graphics":
 			_graphics()
 		"audio":
@@ -53,7 +53,7 @@ func _init(of: Dictionary, page: String) -> void:
 
 # ---- Gameplay ----
 
-func _gameplay() -> void:
+func _gameplay(answers: Answers) -> void:
 	add_theme_constant_override("separation", 22)
 	var boxes := GridContainer.new()
 	boxes.columns = 3
@@ -62,7 +62,8 @@ func _gameplay() -> void:
 	for one: Array in [
 			["auto_pay", "Auto tap", "Pays mana for you. Without it you choose what to tap for every cost"],
 			["phases", "Show phases", "The steps of the turn at the left, with their stops"],
-			["face_me", "Everyone's cards face me", "Cards of the others are turned to you, and not to their owner"]]:
+			["face_me", "Everyone's cards face me", "Cards of the others are turned to you, and not to their owner"],
+			["order_triggers", "Auto order triggered abilities", "Your triggers go on the stack by themselves, and what triggered first happens first. Without it you choose the order"]]:
 		var b := _box(one[0], one[1], one[2])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		boxes.add_child(b)
@@ -74,11 +75,35 @@ func _gameplay() -> void:
 	stops.selected = kinds.find(values.stops)
 	# Slow to quick. Even the quickest leaves a moment for each thing that happens.
 	_slider(row, "Pace", 60, 1.45, 1.5 - values.delay, func(v: float) -> void: _set_to("delay", 1.5 - v))
+	if answers and answers.all:
+		_answers(answers)
 	var line := TextureRect.new()
 	line.texture = Style.drawing("line")
 	line.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	add_child(line)
 	_keys()
+
+
+## What the player always answers in this game, and the way back.
+func _answers(answers: Answers) -> void:
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 8)
+	add_child(list)
+	list.add_child(Style.label("Your answers in this game", WORDS, Style.GOLD))
+	for key: String in answers.all:
+		var one: Dictionary = answers.all[key].merged({"key": key})
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 22)
+		list.add_child(row)
+		var ways: Array = one.ways + [""]
+		var choice := _choice(row, "%s: %s" % [one.name, one.text] if one.text else one.name, 760, ways.map(func(way: String) -> String: return Answers.WORDS.get(way, "Ask me")),
+			func(i: int) -> void: answers.give(one, ways[i]))
+		choice.select(ways.find(one.answer))
+		var words: Label = row.get_child(0)
+		words.tooltip_text = words.text
+		words.mouse_filter = Control.MOUSE_FILTER_PASS
+		words.clip_text = true
+		words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 
 func _keys() -> void:
