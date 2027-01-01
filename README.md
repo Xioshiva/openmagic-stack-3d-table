@@ -40,9 +40,6 @@ inside, which `tools/licences.py` collects.
 - The **Format** on the start screen comes first: it decides how large a deck is, how many copies of a card and how much life, and
   which ready decks are offered to you and the bots. **My own list** takes any list, one card per line, and the bots can have another
   one. In a format with commanders you choose below your list which of its cards leads it, unless the list already says so.
-- Lists from other programs and websites work as they are, with set codes, foil marks and categories. Above the field, the table
-  says what it read. From sites that allow it, the table gets the deck itself: put the link to the deck there and press **Load**.
-  For the others it tells you where to copy the list.
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
   more than one way to use it, a menu opens.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
@@ -178,7 +175,6 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `realms/dragon.gd`, `realms/garden.gd` | The dragon, and what grows on the island | Change its way and colours, or leave them out in `board.gd` |
 | `looks/cloth.gd` | Velvet with a woven pattern and a border of gold thread | Change the shapes in its shader |
 | `packs/` | Cards and ready decks | Extend `CardPack3D` and add it to `all` |
-| `packs/deck_sites.gd`, `view/deck_import.gd` | Websites with decks, and the field for a link to one. Nothing is loaded before you press the button | Add a site to `ALL`, or leave the second one out in `start_screen.gd` |
 | `view/pictures.gd` | Looks up card pictures on Scryfall while you play | Leave it out for text cards |
 | `sounds/` | Every sound as a file, made from free recordings | Put your own files there, name some under `sounds` in your look, or change the recipe, see [its README](sounds/README.md) |
 | `view/sounds.gd` | Plays them, lets many that come at once run after each other, and gives every button its click | Change `IN_LINE` and `HUSHED` |

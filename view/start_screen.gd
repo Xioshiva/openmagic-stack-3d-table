@@ -42,8 +42,8 @@ var _decks: Array = []
 var _formats: Array = []
 ## The ready decks for the format, by name.
 var _lists := {}
-## Above each field for a list of one's own.
-var _imports: Array[DeckImport] = []
+## Full names of cards by their first halves, for the cards that the engine has now.
+var _names := {}
 ## The host of a room chooses the format for everybody in it.
 var _format_is_fixed := false
 
@@ -101,12 +101,6 @@ func _ready() -> void:
 	(%Bots as OptionButton).item_selected.connect(func(i: int) -> void: wish.bot = _bots[i])
 	(%Room as OptionButton).item_selected.connect(look_chosen.emit)
 	(%Watch as CheckBox).toggled.connect(func(on: bool) -> void: wish.watch = on)
-	# A link or what was read belongs right above the list.
-	for list: TextEdit in [%OwnList, %TheirList]:
-		var field := DeckImport.new(list, engine)
-		list.add_sibling(field)
-		field.get_parent().move_child(field, list.get_index())
-		_imports.append(field)
 	_start.pressed.connect(_begin)
 	(%SavedGames as Button).pressed.connect(_show_saved)
 	(%Online as Button).pressed.connect(show_online)
@@ -171,8 +165,6 @@ func _fill() -> void:
 	(%SavedGames as Button).disabled = _saved.is_empty()
 	(%Credits as Label).text = pack.credit + ("\n" + look.credit if look.credit else "")
 	_show_deck()
-	for field in _imports:
-		field.look()
 
 
 func _format() -> Dictionary:
@@ -257,7 +249,8 @@ func _show_deck() -> void:
 	if faces != _faces:
 		_faces = faces
 		_book = CardBook.new(engine)
-	var deck := _read(_list_of(wish.deck, wish.list))
+		_names = {}
+	var deck := _read(_list_of(wish.deck, wish.list), "", PackedStringArray())
 	if wish.deck == OWN and _format().commander:
 		var ways := _leaders(deck)
 		(%Leader as OptionButton).disabled = ways.is_empty()
@@ -407,6 +400,7 @@ func _begin() -> void:
 	_problem.hide()
 	var pack := _packs[wish.pack]
 	pack.load_into(engine)
+	_names = {}
 	var problems := PackedStringArray()
 	var mine := _deck(own_deck(), "Your deck", problems)
 	var sitting := sitting_now()
@@ -449,16 +443,33 @@ func _list_of(chosen: String, own: String) -> String:
 	return own if chosen == OWN else _lists[chosen]
 
 
-## What a list says, also one from another program, with the names that the engine knows.
-func _read(list: String) -> Dictionary:
-	return engine.import_deck(list).deck
+## What a list says, with the names that the engine knows.
+func _read(list: String, owner: String, problems: PackedStringArray) -> Dictionary:
+	var deck: Dictionary = engine.parse_deck(list)
+	if engine.problem:
+		problems.append("%s: %s" % [owner, engine.problem])
+		return deck
+	# Lists from other programs name both faces of a card, or only the first half.
+	if _names.is_empty():
+		var all: PackedStringArray = engine.card_names()
+		for full in all:
+			_names.get_or_add(full.get_slice(" // ", 0), full)
+		for full in all:
+			_names[full] = full
+	var known := func(card: String) -> String: return _names.get(card, _names.get(card.get_slice(" // ", 0), card))
+	for part: String in ["main", "sideboard"]:
+		deck[part] = deck.get(part, []).map(func(line: Array) -> Array: return [known.call(line[0]), line[1]])
+	deck.commanders = deck.get("commanders", []).map(known)
+	return deck
 
 
 ## The same, and everything that is wrong with it in this format.
 func _deck(list: String, owner: String, problems: PackedStringArray) -> Dictionary:
-	var deck := _read(list)
-	for p: Dictionary in engine.check_deck(wish.format, deck):
-		problems.append("%s: %s" % [owner, p.message])
+	var before := problems.size()
+	var deck := _read(list, owner, problems)
+	if problems.size() == before:
+		for p: Dictionary in engine.check_deck(wish.format, deck):
+			problems.append("%s: %s" % [owner, p.message])
 	return deck
 
 
@@ -491,11 +502,12 @@ func _leaders(deck: Dictionary) -> Dictionary:
 
 ## The list as a text that says who leads the deck, if the format wants to know.
 func _with_leader(list: String, leader: String) -> String:
-	var found: Dictionary = engine.import_deck(list)
-	var ways := _leaders(found.deck) if _format().commander else {}
+	var problems := PackedStringArray()
+	var deck := _read(list, "", problems) if _format().commander else {}
+	var ways := _leaders(deck) if deck and not problems else {}
 	if ways.is_empty():
-		return found.list
-	var deck: Dictionary = ways.get(leader, ways.values()[0])
+		return list
+	deck = ways.get(leader, ways.values()[0])
 	var out := PackedStringArray()
 	for part: Array in [["Commander", "commanders"], ["Deck", "main"], ["Sideboard", "sideboard"], ["Attractions", "attractions"], ["Stickers", "stickers"]]:
 		var lines: Array = deck.get(part[1], []).map(func(one: Variant) -> String: return "%d %s" % [one[1], one[0]] if one is Array else "1 " + one)
