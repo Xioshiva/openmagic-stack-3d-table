@@ -425,12 +425,11 @@ func _test_mana() -> void:
 	var tap := func(id: int, kind := 4) -> Dictionary: return {"tap_for_mana": {"object": id, "ability": 0, "mana": range(6).map(func(i: int) -> int: return int(i == kind))}}
 	var with := func(step: String, mana: Array, choices := ["pass", {"cast": 5}], stack := []) -> TableGame:
 		var game := _game(step, 0, "priority", choices, stack)
-		game.state.view.players = range(3).map(func(i: int) -> Dictionary: return {"id": i, "mana": mana if i == 0 else [9, 0, 0, 0, 0, 0]})
-		game._watch_mana({"turn": 3, "step": step, "players": range(3).map(func(i: int) -> Dictionary: return {"id": i, "mana": [0, 0, 0, 0, 0, 0]})})
+		game.state.view.players = range(3).map(func(i: int) -> Dictionary: return {"id": i, "mana": [0, 0, 0, 0, 9, 0], "mana_leaves": mana if i == 0 else [9, 0, 0, 0, 0, 0]})
 		return game
 	var none := [0, 0, 0, 0, 0, 0]
 	var green := [0, 0, 0, 0, 2, 0]
-	_check(with.call("upkeep", none).fleeting_mana() == [], "only one's own mana counts")
+	_check(with.call("upkeep", none).fleeting_mana() == [], "only one's own mana counts, and none that stays")
 	_check(with.call("upkeep", green).fleeting_mana() == green, "knows what will be lost")
 	_check(_taken(with.call("upkeep", none)) == "pass" and _taken(with.call("upkeep", green)) == "ask", "asks before mana is lost")
 	_check(_taken(with.call("upkeep", green, ["pass", tap.call(3)])) == "pass", "but not if there is no use for it")
@@ -446,21 +445,6 @@ func _test_mana() -> void:
 	_check(Wording.button(on_the_way, on_the_way.state.decision.options[0]) == Signs.text("Continue, lose 2{G}"), "the button says what is lost")
 	_check(Signs.text("2{G}") in Wording.question(on_the_way), "and so does the question")
 	_check(Wording.mana([1, 0, 0, 3, 0, 1]) == "{W}3{R}{C}", "mana in signs")
-
-	# What outlasts a step stays, until it is spent.
-	var stays: TableGame = with.call("upkeep", green)
-	var was: Dictionary = stays.state.view.duplicate(true)
-	stays.state.view.step = "draw"
-	stays._watch_mana(was)
-	_check(stays.fleeting_mana() == [] and _taken(stays) == "pass", "mana that stays is no reason to ask")
-	was = stays.state.view.duplicate(true)
-	stays.state.view.players[0].mana = [0, 0, 0, 0, 1, 1]
-	stays._watch_mana(was)
-	_check(stays.fleeting_mana() == [0, 0, 0, 0, 0, 1], "but what is new may be lost")
-	was = stays.state.view.duplicate(true)
-	stays.state.view.players[0].mana = [0, 0, 0, 0, 2, 0]
-	stays._watch_mana(was)
-	_check(stays.fleeting_mana() == [0, 0, 0, 0, 1, 0], "also of the same kind")
 
 	# What is tapped when everything is.
 	var all: TableGame = with.call("precombat_main", none, ["pass", tap.call(1), tap.call(2, 0), tap.call(2, 1), tap.call(3), tap.call(4), tap.call(6)])
