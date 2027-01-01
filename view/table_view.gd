@@ -8,6 +8,8 @@ extends Node3D
 const THICK := 0.45
 ## How far below the usual place one's own cards wait while the hand of somebody else is open.
 const AWAY := 5.0
+## How far a creature is lifted while the player chooses whom it fights.
+const PICKED_UP := 0.035
 const LIFE_TOKEN := preload("res://view/life_token.tscn")
 
 var game: TableGame
@@ -30,6 +32,7 @@ var _attraction_decks := {}  # seat: Card3D, only for players who have one
 var _lives: Array[LifeToken] = []
 var _pile_counts := {}
 var _arrows := Arrow3D.new()
+var _coming := AttackWords.new()
 var _came_from := {}  # id: [zone, seat], for cards that are new on the table
 var _was := {}  # id before this change: Card3D
 var effects := Effects.new()
@@ -42,8 +45,6 @@ var _starts := 0
 var _by_object := {}
 var _by_player := {}
 var _plain: Array = []
-## Whom and what creatures could attack now.
-var _targets: Array = []
 
 var _input := TableInput.new(self)
 var _story := TableStory.new(self)
@@ -77,6 +78,7 @@ func _ready() -> void:
 	_back.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	add_child(_places)
 	add_child(_arrows)
+	add_child(_coming)
 	add_child(effects)
 	add_child(_input)
 	add_child(_story)
@@ -240,9 +242,13 @@ func _place_cards() -> void:
 	var wanted := {}
 	# What phased out keeps its place, but is only half there.
 	var on_table: Array = view.battlefield + view.get("phased_out", []).map(func(c: Dictionary) -> Dictionary: return c.merged({"phased_out": true}))
-	var places := _layout.battlefield(view.merged({"battlefield": on_table}, true))
+	var places := _layout.battlefield(view.merged({"battlefield": on_table, "combat": _combat(), "picked": game.fight.picked}, true))
+	var picked := game.fight.picked
 	for c: Dictionary in on_table:
-		_put(wanted, c, places[c.id].place, true, places[c.id].count)
+		var place: Transform3D = places[c.id].place
+		if c.id in picked:
+			place.origin.y += PICKED_UP
+		_put(wanted, c, place, true, places[c.id].count)
 	for p: Dictionary in view.players:
 		_put_pile(wanted, p.graveyard, p.id, "graveyard")
 		_put_pile(wanted, _command(p), p.id, "command")
@@ -409,22 +415,41 @@ func _stack_up(deck: Card3D, seat: int, which: String, count: int) -> void:
 func _glow_of(card: Dictionary) -> String:
 	if aims(card.id) and TableGame.choice_of(_by_object[card.id][0]) == "band":
 		return "usable"
-	for a: Dictionary in game.state.view.combat:
+	var plan := game.fight
+	if card.id in plan.picked:
+		return "picked"
+	# Now is about whom the picked ones fight.
+	if {"object": card.id} in plan.targets():
+		return "usable"
+	for a: Dictionary in _combat():
 		if a.attacker == card.id:
 			return "attack"
 		if card.id in a.blockers:
 			return "block"
-	if {"object": card.id} in _targets:
-		return "attack" if game.defender() == {"object": card.id} else "usable"
 	return "usable" if _by_object.has(card.id) else "none"
+
+
+## Who fights whom, with what is only planned.
+func _combat() -> Array:
+	return game.fight.combat(game.state.view.combat)
 
 
 func _draw_arrows() -> void:
 	_arrows.clear()
 	var view: Dictionary = game.state.view
 	_arrows.add(_aim_from, _aim_to, Color("ffd76b"))
-	for a: Dictionary in view.combat:
-		_arrows.add(_point_of({"object": a.attacker}), _point_of(a.defender), Color("e8371a"))
+	for id: int in game.fight.picked:
+		_arrows.add(_point_of({"object": id}), _spot_for.bind(id), Color("ffd76b"))
+	_coming.show_for(Wording.attacks(game), game.fight.attacks(), _point_of)
+	var combat := _combat()
+	var by := {}  # target: who attacks it
+	for a: Dictionary in combat:
+		by.get_or_add(a.defender, []).append(a.attacker)
+	for target: Dictionary in by:
+		# With more than two players they stand together in front of whoever they attack, and one arrow is enough.
+		for who: Array in ([by[target]] if people.size() > 2 else by[target].map(func(id: int) -> Array: return [id])):
+			_arrows.add(_middle_of(who), _before(target), Color("e8371a"))
+	for a: Dictionary in combat:
 		var band := TableGame.band_of(view, a.attacker)
 		if band and band[0] != a.attacker:
 			_arrows.add(_point_of({"object": a.attacker}), _point_of({"object": band[0]}), Color("ffd76b"))
@@ -440,6 +465,33 @@ func _draw_arrows() -> void:
 	for item: Dictionary in items:
 		for t: Dictionary in item.targets:
 			_arrows.add(_point_of({"object": item.id}), _point_of(t), Color("e8b02a"))
+
+
+## Where the arrow of a picked creature ends: at the mouse, or at whom it could fight there. While the mouse is
+## somewhere else, there is no arrow.
+func _spot_for(id: int) -> Vector3:
+	var here := _point_of({"object": id}).call() as Vector3
+	if _input.aiming or get_viewport().gui_get_hovered_control():
+		return here
+	var target := _meant(_input.foe_at(_input.at, null), [id])
+	if target:
+		return _before(target).call()
+	var place: Variant = _on_table(_input.at)
+	return place if place != null else here
+
+
+## Where an attack ends: right before the life total, so that its number can still be read.
+func _before(target: Dictionary) -> Callable:
+	if target.has("object"):
+		return _point_of(target)
+	var there := life_point(target.player)
+	var place := Vector3(there.x, Look.TABLE_HEIGHT + 0.02, there.z) + Vector3(-there.x, 0, -there.z).normalized() * 0.14
+	return func() -> Vector3: return place
+
+
+func _middle_of(who: Array) -> Callable:
+	var points := who.map(func(id: int) -> Callable: return _point_of({"object": id}))
+	return func() -> Vector3: return points.reduce(func(sum: Vector3, one: Callable) -> Vector3: return sum + one.call(), Vector3.ZERO) / points.size()
 
 
 ## The arrow that follows the mouse. While nothing is aimed it has no length, and is not drawn.
@@ -532,7 +584,6 @@ func _sort_options() -> void:
 	_by_object.clear()
 	_by_player.clear()
 	_plain = []
-	_targets = game.defenders()
 	if not game.my_turn_to_choose():
 		return
 	var kind := TableGame.kind_of(game.state.decision)
@@ -610,7 +661,11 @@ func aims(id: int) -> bool:
 
 ## Everything on the table and in the hand that can be used, from the left to the right.
 func usable_cards() -> Array:
-	var out: Array = _by_object.keys().filter(func(id: int) -> bool: return cards.has(id)).map(func(id: int) -> Card3D: return cards[id])
+	var ids := _by_object.keys()
+	if game.fight.picked:
+		# Now is about whom they fight. Players are among the buttons.
+		ids = game.fight.targets().filter(func(t: Dictionary) -> bool: return t.has("object")).map(func(t: Dictionary) -> int: return t.object)
+	var out: Array = ids.filter(func(id: int) -> bool: return cards.has(id)).map(func(id: int) -> Card3D: return cards[id])
 	out.sort_custom(func(a: Card3D, b: Card3D) -> bool:
 		if a.has_meta("hand") != b.has_meta("hand"):
 			return a.has_meta("hand")
@@ -636,10 +691,8 @@ func pick(id: int) -> void:
 	var options: Array = _by_object.get(id, [])
 	if options.is_empty():
 		return
-	if TableGame.choice_of(options[0]) == "attack":
-		# It attacks whoever was chosen, if it can.
-		var there := options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == game.defender())
-		options = there if there else options
+	if game.fight.can(id):
+		return plan_anew(game.fight.pick.bind(id))
 	var plain_way: bool = TableGame.choice_of(options[0]) not in ["cast_as", "play_land_as"]
 	if options.size() == 1 and plain_way:
 		_use(options[0])
@@ -647,18 +700,18 @@ func pick(id: int) -> void:
 		hud.open_menu(game, options)
 
 
-## Whether a click on this player does something now: they can be chosen, or attacked instead of somebody else.
+## Whether a click on this player does something now: they can be chosen, or attacked by the creatures that are picked.
 func can_pick(seat: int) -> bool:
-	return _by_player.has(seat) or {"player": seat} in _targets and (_targets.size() > 1 or _input.aiming != null)
+	return _by_player.has(seat) or {"player": seat} in _targets()
 
 
 func can_pick_somebody() -> bool:
-	return not _by_player.is_empty() or not _targets.is_empty()
+	return not _by_player.is_empty() or not _targets().is_empty()
 
 
-## Whether the next creature that is clicked attacks this player.
-func is_attacked_next(seat: int) -> bool:
-	return not _targets.is_empty() and game.defender() == {"player": seat}
+## Whom and what the creatures that are picked can fight, or the one from which an arrow reaches to the mouse.
+func _targets() -> Array:
+	return game.fight.targets_of(_input.aiming.id) if is_instance_valid(_input.aiming) else game.fight.targets()
 
 
 ## The seat whose life total this is, or -1.
@@ -674,36 +727,65 @@ func pick_player(seat: int) -> void:
 	elif options:
 		hud.open_menu(game, options)
 	else:
-		attack_there({"player": seat})
+		fight_against({"player": seat})
 
 
-## From now on creatures attack this player or permanent.
-func attack_there(target: Dictionary) -> void:
-	if target in game.defenders():
-		game.against = target
-		sounds.play("click")
-		refresh([])
+## Changes who fights whom, before the player confirms it.
+func plan_anew(change: Callable) -> void:
+	change.call()
+	sounds.play("click")
+	refresh([])
+
+
+## The creatures that are picked fight this player or permanent. Without any, the question shines up.
+func fight_against(target: Dictionary) -> void:
+	var plan := game.fight
+	if not plan.is_on():
+		return
+	var whom := _meant(target, plan.picked)
+	if whom:
+		plan_anew(plan.aim.bind(whom))
+	else:
+		hud.nudge()
+		if plan.picked.is_empty():
+			for id: int in plan.rest():
+				cards[id].bump()
+
+
+## Whom these creatures fight when the player points at `target`: any card in front of a player stands for that player.
+func _meant(target: Dictionary, who: Array) -> Dictionary:
+	var can: Array = []
+	for id: int in who:
+		can.append_array(game.fight.targets_of(id))
+	if target in can:
+		return target
+	if target.has("object") and game.fight.attacks():
+		# Another attacker stands for whom it attacks.
+		if game.fight.whom(target.object) in can:
+			return game.fight.whom(target.object)
+		var card: Variant = find(target.object)
+		if card != null and card in game.state.view.battlefield and {"player": TableLayout.side_of(card)} in can:
+			return {"player": TableLayout.side_of(card)}
+	return {}
 
 
 ## An arrow from a creature that fights was let go over something.
 func aim(id: int, target: Dictionary) -> void:
+	if game.fight.can(id):
+		var whom := _meant(target, [id])
+		if whom:
+			plan_anew(game.fight.aim.bind(whom, id))
+		return
 	var options: Array = _by_object.get(id, [])
 	var fitting := options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == target)
-	if fitting.is_empty() and target.has("object") and options and TableGame.choice_of(options[0]) == "attack":
-		# Any card in front of a player stands for that player.
-		var card: Variant = find(target.object)
-		if card != null:
-			fitting = options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == {"player": TableLayout.side_of(card)})
 	if options and TableGame.choice_of(options[0]) == "band" and target.has("object"):
 		var both := func(o: Dictionary, one: int, other: int) -> bool: return TableGame.object_of(o) == one and other in _band_or_one(TableGame.aim_of(o).object)
 		fitting = options.filter(func(o: Dictionary) -> bool: return both.call(o, id, target.object) or both.call(o, target.object, id))
 	if fitting:
-		if TableGame.choice_of(fitting[0]) == "attack":
-			game.against = TableGame.aim_of(fitting[0])
 		_use(fitting[0])
 
 
-## A card that cannot be used was clicked: shows the pile it lies on, or attacks it from now on.
+## A card that cannot be used was clicked: shows the pile it lies on, or those that are picked fight it.
 func look_at_card(id: int) -> void:
 	for p: Dictionary in game.state.view.players:
 		for which: String in ["graveyard", "command"]:
@@ -714,7 +796,7 @@ func look_at_card(id: int) -> void:
 		if c.id == id:
 			_show_pile(c.owner, "exile")
 			return
-	attack_there({"object": id})
+	fight_against({"object": id})
 
 
 func _show_pile(seat: int, which: String) -> void:
@@ -725,10 +807,22 @@ func _show_pile(seat: int, which: String) -> void:
 	hud.show_cards("%s of %s" % [title, game.state.names[seat]], pile, _by_object)
 
 
+## The place on the table, or so far over it, under this point of the screen, or null.
+func _on_table(point: Vector2, up := 0.0) -> Variant:
+	var camera := rig.camera
+	var place: Variant = Plane(Vector3.UP, Look.TABLE_HEIGHT + up).intersects_ray(camera.project_ray_origin(point), camera.project_ray_normal(point))
+	return place if place != null and place.length() < 2.5 else null
+
+
+## The player on whose part of the cloth this point of the screen is, or -1.
+func seat_of_place(point: Vector2) -> int:
+	var place: Variant = _on_table(point)
+	return _layout.seat_on(place) if place != null else -1
+
+
 ## A dragged card floats over the table, under the mouse.
 func _under_mouse(card: Card3D) -> Transform3D:
-	var camera := rig.camera
-	var place: Variant = Plane(Vector3.UP, Look.TABLE_HEIGHT + 0.09).intersects_ray(camera.project_ray_origin(_input.at), camera.project_ray_normal(_input.at))
-	if place == null or place.length() > 2.5:
+	var place: Variant = _on_table(_input.at, 0.09)
+	if place == null:
 		return card.goal
 	return Transform3D(Basis(Vector3.RIGHT, 0.25).scaled(Vector3.ONE * 1.5), place)

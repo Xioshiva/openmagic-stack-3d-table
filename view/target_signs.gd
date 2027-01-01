@@ -1,7 +1,7 @@
 class_name TargetSigns
 extends Node3D
 ## Shows who can be clicked: a ring in front of every character that can be attacked or chosen now. It grows
-## under the mouse, and turns red in front of whoever is attacked by the next click on a creature.
+## under the mouse, and turns red there if a click means an attack.
 
 const CODE := "
 shader_type spatial;
@@ -101,7 +101,7 @@ func _process(delta: float) -> void:
 		one.set_instance_shader_parameter("shown", smoothstep(0, 1, _shown[seat]))
 		one.set_instance_shader_parameter("lit", _lit[seat])
 		one.set_instance_shader_parameter("turn", _turn[seat])
-		one.set_instance_shader_parameter("color", ATTACKED if view.is_attacked_next(seat) else CAN)
+		one.set_instance_shader_parameter("color", ATTACKED if can and seat == under and view.game.fight.attacks() else CAN)
 	_point(under >= 0 and view.can_pick(under))
 
 

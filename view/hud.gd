@@ -6,10 +6,14 @@ extends CanvasLayer
 signal chosen(option: Dictionary)
 signal card_picked(id: int)
 signal player_picked(seat: int)
-## Creatures shall attack this from now on: {"player": seat} or {"object": id}.
+## The creatures that are picked shall fight this: {"player": seat} or {"object": id}.
 signal target_picked(target: Dictionary)
+## All other creatures shall be picked as well, those that are picked go back, or the whole plan of the fight.
+signal rest_picked
+signal picked_put_back
+signal plan_cleared
+signal fight_confirmed
 signal pile_wanted(seat: int, which: String)
-signal attack_all
 signal concede_wanted
 signal take_back
 signal skip_to(step: String)
@@ -192,15 +196,9 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 		return
 	else:
 		_question.text = Wording.question(game)
-	var whom := game.defenders()
-	if whom.size() > 1:
-		# Whoever is chosen here is attacked by a click on a creature.
-		for target: Dictionary in whom:
-			var b := _add_button(Wording.target(game, target), func() -> void: target_picked.emit(target))
-			if target == game.defender():
-				Style.mark(b, colors[target.player if target.has("player") else TableLayout.side_of(game.permanent(target.object))])
-	if game.attacks().size() > 1:
-		Style.sign(_add_button("Attack with all" if whom.size() == 1 else "All attack %s" % game.name_of(game.defender()), func() -> void: attack_all.emit()), "attack")
+	if game.fight.is_on():
+		_show_fight(game)
+		return
 	if game.state.can_take_back:
 		Style.sign(_add_button("Take back", func() -> void: take_back.emit()), "untap")
 	for seat: int in by_player:
@@ -213,6 +211,32 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 		var o: Dictionary = plain[i]
 		var last := TableGame.choice_of(o) in ["pass", "done", "keep", "auto_pay", "yes"]
 		_add_button(Wording.button(game, o), func() -> void: chosen.emit(o), last and not _main and not Wording.gives_up(game, o))
+
+
+## Who attacks or blocks: first a creature, then whom it fights, and at the end one button for all of it.
+func _show_fight(game: TableGame) -> void:
+	var plan := game.fight
+	if plan.picked:
+		var whom := plan.targets()
+		if plan.attacks():
+			for target: Dictionary in whom:
+				var seat: int = target.player if target.has("player") else TableLayout.side_of(game.permanent(target.object))
+				Style.mark(_add_button(Wording.target(game, target), func() -> void: target_picked.emit(target)), colors[seat])
+		var rest := plan.rest().size()
+		if rest and plan.attacks():
+			_add_button("Pick all", func() -> void: rest_picked.emit())
+		_add_button("Put it back" if plan.picked.size() == 1 else "Put them back", func() -> void: picked_put_back.emit())
+		return
+	if plan.attacks() and plan.rest().size() > 1:
+		Style.sign(_add_button("Attack with all" if plan.everybody().size() == 1 else "Pick all" if plan.size() == 0 else "Pick the others", func() -> void: rest_picked.emit()), "attack")
+	if plan.size():
+		Style.sign(_add_button("Start over", func() -> void: plan_cleared.emit()), "untap")
+	for o: Dictionary in game.state.decision.options:
+		if TableGame.choice_of(o) == "done":
+			_add_button(Wording.button(game, o), func() -> void: fight_confirmed.emit(), not Wording.gives_up(game, o))
+			return
+	if plan.size():
+		_add_button(Wording.fight_button(game), func() -> void: fight_confirmed.emit(), true)
 
 
 func _add_button(text: String, pressed: Callable, main := false) -> Button:
@@ -228,11 +252,16 @@ func press_main() -> void:
 	if _main and is_instance_valid(_main) and not _main.is_queued_for_deletion():
 		_main.pressed.emit()
 	else:
-		if _nudge:
-			_nudge.kill()
-		_nudge = create_tween()
-		_prompt.modulate = Color(1.6, 1.4, 1.0)
-		_nudge.tween_property(_prompt, "modulate", Color.WHITE, 0.5)
+		nudge()
+
+
+## Lets the question shine up: something else has to be clicked first.
+func nudge() -> void:
+	if _nudge:
+		_nudge.kill()
+	_nudge = create_tween()
+	_prompt.modulate = Color(1.6, 1.4, 1.0)
+	_nudge.tween_property(_prompt, "modulate", Color.WHITE, 0.5)
 
 
 func show_summary(game: TableGame) -> void:
@@ -266,7 +295,7 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 		for other: Dictionary in view.players:
 			for c: Dictionary in other.commanders:
 				hardest = maxi(hardest, c.damage[p.id])
-		_plates[p.id].show_player(p, hardest, by_player.has(p.id) or game.defender() == {"player": p.id}, view.active == p.id)
+		_plates[p.id].show_player(p, hardest, by_player.has(p.id) or {"player": p.id} in game.fight.targets(), view.active == p.id)
 		if p.get("controlled_by") != null:
 			_plates[p.id].add_fact("controlled by %s" % game.state.names[p.controlled_by])
 
@@ -526,6 +555,8 @@ func _enter(panel: Control) -> void:
 func back() -> void:
 	if _menu:
 		close_menu()
+	elif _fight and _fight.fight.picked:
+		picked_put_back.emit()
 	elif is_instance_valid(_summary):
 		_summary.queue_free()
 		_summary = null

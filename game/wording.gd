@@ -37,12 +37,9 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 				return "Continue"
 			return {"precombat_main": "Go to combat", "postcombat_main": "End turn"}.get(view.step, "Continue")
 		"done":
-			var fighting := fighters(view, game.whose())
 			match kind:
-				"declare_attackers":
-					return "Attack with %d" % fighting if fighting else "No attack"
-				"declare_blockers":
-					return "Confirm blocks" if fighting else "No blocks"
+				"declare_attackers", "declare_blockers":
+					return fight_button(game)
 				"form_bands":
 					return "No more bands" if view.combat.any(func(a: Dictionary) -> bool: return a.get("band") != null) else "No band"
 				"choose_copy":
@@ -100,13 +97,21 @@ static func new_turn(game: TableGame, player: int) -> String:
 	return "You play %s's turn" % game.state.names[player] if by == game.seat else ""
 
 
+## What stands on the button that begins a fight.
+static func fight_button(game: TableGame) -> String:
+	var fighting := fighters(game.state.view, game.whose()) + game.fight.size()
+	if TableGame.kind_of(game.state.decision) == "declare_attackers":
+		return "Attack with %d" % fighting if fighting else "No attack"
+	return "Block with %d" % fighting if fighting else "No blocks"
+
+
 ## Whether this ends a fight without having taken part in it, or leaves the companion or a conspiracy at home.
 ## That should not happen by accident.
 static func gives_up(game: TableGame, option: Dictionary) -> bool:
 	if TableGame.kind_of(game.state.decision) in ["companion", "conspiracy"]:
 		return TableGame.choice_of(option) == "done"
-	return TableGame.choice_of(option) == "done" and TableGame.kind_of(game.state.decision) in ["declare_attackers", "declare_blockers"] \
-		and fighters(game.state.view, game.whose()) == 0
+	return TableGame.choice_of(option) == "done" and TableGame.kind_of(game.state.decision) in FightPlan.KINDS \
+		and fighters(game.state.view, game.whose()) + game.fight.size() == 0
 
 
 static func question(game: TableGame) -> String:
@@ -129,11 +134,9 @@ static func _question(game: TableGame, me: int) -> String:
 				return "%s turn, %s. You can use nothing now." % ["Your" if view.active == me and me == game.seat else "%s's" % game.state.names[view.active], step]
 			return turn + "Click or drag a glowing card to use it."
 		"declare_attackers":
-			if game.defenders().size() > 1:
-				return "Click %s creatures to attack %s. Click another player to attack them instead, or drag a creature there." % [your, game.name_of(game.defender())]
-			return "Click %s creatures to attack." % your
+			return _attack_question(game, your)
 		"declare_blockers":
-			return "Click %s creatures to block, or drag them onto an attacker." % your
+			return _block_question(game, me)
 		"form_bands":
 			return "Do some attack as a band? Whoever blocks one of them blocks them all. Click a creature, or drag it onto another one."
 		"mulligan":
@@ -146,6 +149,102 @@ static func _question(game: TableGame, me: int) -> String:
 			# The engine names all the cards, but they are on the screen.
 			return game.with_names(decision.question).get_slice(": ", 0).trim_suffix("?") + "?"
 	return Signs.text(game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me]))
+
+
+static func _attack_question(game: TableGame, your: String) -> String:
+	var plan := game.fight
+	if plan.note:
+		return plan.note
+	if plan.picked:
+		var where := "a player" if plan.targets().all(func(t: Dictionary) -> bool: return t.has("player")) else "a player, or a card that glows"
+		if not plan.may_end and plan.size() == 0 and plan.rest().is_empty() and plan.picked.size() == 1:
+			return "%s has to attack. Click %s." % [_name(game, plan.picked[0]), where]
+		return "Whom %s attack? Click %s." % ["does " + _name(game, plan.picked[0]) if plan.picked.size() == 1 else "do these %d" % plan.picked.size(), where]
+	if plan.size():
+		return "%s\nClick a creature to change it." % "\n".join(attacks_told(game))
+	var must := "" if plan.may_end else "Somebody has to attack this time. "
+	if plan.everybody().size() > 1:
+		return must + "Click one or more of %s creatures, and then whom they attack." % your
+	return must + "Click %s creatures to attack." % your
+
+
+static func _block_question(game: TableGame, me: int) -> String:
+	var plan := game.fight
+	if plan.note:
+		return plan.note
+	if plan.picked:
+		return "Which attacker %s block?" % ("does " + _name(game, plan.picked[0]) if plan.picked.size() == 1 else "do these %d" % plan.picked.size())
+	var after := "Click a creature to change it." if plan.size() else "Click a creature to block with."
+	return "%s\n%s" % ["\n".join(attacks_told(game, me)), after]
+
+
+## Who is attacked now or by the plan: {target: [how many attack it, their damage, how many of them are blocked]}.
+## Those that are blocked do no damage here.
+static func attacks(game: TableGame) -> Dictionary:
+	var by := {}
+	for a: Dictionary in game.fight.combat(game.state.view.combat):
+		var sum: Array = by.get_or_add(a.defender, [0, 0, 0])
+		sum[0] += 1
+		if a.blockers or a.get("blocked", false):
+			sum[2] += 1
+			continue
+		var now: Dictionary = game.permanent(a.attacker).get("now", {})
+		if now.get("power") != null:
+			sum[1] += maxi(0, now.power) * (2 if "double_strike" in now.get("keywords", []) else 1)
+	return by
+
+
+## What stands above somebody who is attacked, for what `attacks` says about them.
+static func coming(sum: Array) -> String:
+	var how := _creatures(sum[0]) if sum[2] == 0 else "%d of %d blocked" % [sum[2], sum[0]]
+	return "%d damage\n%s" % [sum[1], how]
+
+
+## Who attacks whom with how much, a sentence for each who is attacked, or only for `one` of the players and what
+## they protect. What is blocked does not count.
+static func attacks_told(game: TableGame, one := -1) -> PackedStringArray:
+	var out := PackedStringArray()
+	var view: Dictionary = game.state.view
+	var by := attacks(game)
+	for target: Dictionary in by:
+		var card := game.permanent(target.object) if target.has("object") else {}
+		if one >= 0 and target != {"player": one} and (card.is_empty() or TableLayout.side_of(card) != one):
+			continue
+		var whom: String = "you" if target == {"player": game.seat} else game.name_of(target)
+		var sum: Array = by[target]
+		var damage := "%d damage" % sum[1]
+		if one < 0:
+			out.append("%s: %s, %s" % [whom, _creatures(sum[0]), damage])
+		elif sum[2]:
+			out.append("%s hits %s with %s, %d of %d blocked" % [game.state.names[view.active], whom, damage, sum[2], sum[0]])
+		else:
+			out.append("%s attacks %s: %s, %s" % [game.state.names[view.active], whom, _creatures(sum[0]), damage])
+	return out
+
+
+static func _creatures(count: int) -> String:
+	return "1 creature" if count == 1 else "%d creatures" % count
+
+
+static func needs_more(game: TableGame, attacker: int) -> String:
+	return "%s can only be blocked by more creatures together." % _name(game, attacker)
+
+
+## Why a fight cannot begin as it was planned: some cannot join it, some can do more, or somebody has to do more.
+static func unfinished(game: TableGame, left_out: Array[int], again: Array) -> String:
+	var plan := game.fight
+	var verb := "attack" if plan.attacks() else "block"
+	var called := func(ids: Array) -> String: return " and ".join(PackedStringArray(ids.map(func(id: int) -> String: return _name(game, id))))
+	if left_out:
+		return "%s cannot %s like this together with the others." % [called.call(left_out), verb]
+	if again and plan.may_end:
+		return "%s can %s one more, if you like." % [called.call(again), verb]
+	var whom := plan.everybody()
+	if not plan.attacks() and whom.size() == 1:
+		for a: Dictionary in game.state.view.combat:
+			if {"object": a.attacker} == whom[0] and a.blockers:
+				return needs_more(game, a.attacker)
+	return "%s has to %s if possible." % [called.call(plan.rest() + plan.picked).replace(" and ", " or "), verb]
 
 
 ## What stands on the button for somebody or something to attack.

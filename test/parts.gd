@@ -28,6 +28,7 @@ func _run() -> void:
 	_test_layout()
 	_test_island()
 	_test_tapped()
+	_test_attackers()
 	_test_names()
 	_test_hand()
 	await _test_choices()
@@ -325,6 +326,43 @@ func _test_battles() -> void:
 		for a in players:
 			for b in a:
 				_check(not _area(places[a * 10].place).grow(-0.004).intersects(_area(places[b * 10].place)), "two battles lie on each other")
+
+
+## With more than two players, attackers stand in the middle in front of whoever they attack, and hide nobody.
+func _test_attackers() -> void:
+	for players in [3, 4]:
+		for facing: bool in [false, true]:
+			var layout := TableLayout.new(players, 0)
+			layout.facing = facing
+			for fight: Array in [[[1, 2]], [[2, 9]], [[1, 1], [2, 3]], [[1, 2], [players - 1, 2]]]:
+				for tapped: bool in [false, true]:
+					var view := {"battlefield": [], "combat": []}
+					for seat in players:
+						for i in 4:
+							view.battlefield.append(_permanent(100 * seat + i, seat, "creature"))
+					var whom := {}
+					for group: Array in fight:
+						for i in group[1]:
+							var id := 1000 + whom.size()
+							whom[id] = group[0]
+							view.battlefield.append(_permanent(id, 0, "creature", tapped))
+							view.combat.append({"attacker": id, "defender": {"player": group[0]}, "blockers": []})
+					var places := layout.battlefield(view)
+					for id: int in whom:
+						var place: Vector3 = places[id].place.origin
+						var there: Vector3 = layout.seat_space(whom[id]).affine_inverse() * place
+						_check(there.z > 0.05 and there.z < 0.33 and absf(there.x) < 0.33, "attacker %d of %s does not stand before seat %d but at %s" % [id, fight, whom[id], there])
+						for other: int in places:
+							if other < 1000:
+								_check(not _area(places[id].place).grow(-0.004).intersects(_area(places[other].place)), "an attacker hides somebody: %s with %d players" % [fight, players])
+							elif other != id:
+								_check(place.distance_to(places[other].place.origin) > 0.05, "attackers hide each other: %s with %d players" % [fight, players])
+	var four := TableLayout.new(4, 0)
+	for seat in 4:
+		for at: Vector3 in [Vector3(0, 0, 0.2), Vector3(0.7, 0, 0.5), Vector3(-0.3, 0, 0.6)]:
+			_check(four.seat_on(four.seat_space(seat) * at) == seat, "%s does not belong to seat %d" % [at, seat])
+	_check(four.seat_on(Vector3.ZERO) == -1 and four.seat_on(Vector3(0, 0, 1.4)) == -1, "the middle belongs to somebody")
+	_check(TableLayout.new(2, 0).seat_on(Vector3(0.3, 0, -0.5)) == 1 and TableLayout.new(2, 0).seat_on(Vector3(0, 0, 0)) == -1, "the wrong part of the table for two")
 
 
 ## A tapped card lies on its side, and before nobody it stands on its head.
@@ -831,14 +869,27 @@ func _test_choices() -> void:
 
 	var attack := func(who: int, whom: int) -> Dictionary: return {"attack": {"attacker": who, "defender": {"player": whom}}}
 	var fight := _game("declare_attackers", 0, "declare_attackers", ["done", attack.call(7, 1), attack.call(7, 2), attack.call(8, 1), attack.call(8, 2)])
-	_check(fight.defenders() == [{"player": 1}, {"player": 2}], "wrong players to attack")
-	_check(fight.attacks().size() == 2, "attacks on several players are mixed")
-	fight.against = {"player": 2}
-	_check(fight.attacks().all(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == {"player": 2}), "attacks somebody else")
-	fight.against = {"player": 5}
-	_check(fight.defender() == {"player": 1}, "attacks somebody who is not there")
+	var plan := fight.fight
+	_check(plan.is_on() and plan.attacks() and plan.may_end and plan.everybody() == [{"player": 1}, {"player": 2}], "wrong players to attack")
 	_check(Wording.gives_up(fight, fight.state.decision.options[0]), "no attack would be the main button")
-	_check("Bo" in Wording.question(fight), "does not say who is attacked")
+	_check("whom they attack" in Wording.question(fight), "does not say how to attack: " + Wording.question(fight))
+	plan.pick(7)
+	_check(plan.picked == [7] and plan.targets().size() == 2 and plan.size() == 0, "a creature is not picked")
+	_check(not fight.can_skip(), "goes on although a creature is picked")
+	plan.pick(7)
+	_check(plan.picked.is_empty(), "a creature is not put back")
+	plan.pick_rest()
+	_check(plan.picked == [7, 8] and plan.aim({"player": 2}) and plan.picked.is_empty() and plan.size() == 2, "all do not attack together")
+	_check(not Wording.gives_up(fight, fight.state.decision.options[0]) and Wording.button(fight, fight.state.decision.options[0]) == "Attack with 2", "the button does not say how many attack")
+	_check("Cy: 2 creatures" in Wording.question(fight), "does not say who is attacked: " + Wording.question(fight))
+	plan.pick(8)
+	_check(plan.picked == [8] and plan.size() == 1 and plan.aim({"player": 1}), "an attacker cannot choose anew")
+	_check(plan.steps() == [[8, {"player": 1}], [7, {"player": 2}]], "wrong order of attackers")
+	_check(plan.combat([]).map(func(a: Dictionary) -> Dictionary: return a.defender) == [{"player": 2}, {"player": 1}], "the plan is not shown")
+	_check(plan.aim({"player": 1}, 7) and plan.whom(7) == {"player": 1}, "a creature cannot be dragged to somebody else")
+	_check(not plan.aim({"player": 5}, 7) and plan.whom(7) == {"player": 1}, "attacks somebody who is not there")
+	plan.clear()
+	_check(plan.size() == 0 and plan.is_on(), "cannot start over")
 
 	var siege := _permanent(9, 0, "battle")
 	siege.protector = 2
@@ -847,9 +898,31 @@ func _test_choices() -> void:
 	siege.now.name = "Siege"
 	fight.state.decision.options.append({"index": 5, "text": "", "choice": {"attack": {"attacker": 7, "defender": {"object": 9}}}})
 	fight.state.view.battlefield = [siege]
-	_check(fight.defenders().size() == 3, "a battle can't be attacked")
-	fight.against = {"object": 9}
-	_check(fight.attacks().size() == 1 and "Siege" in Wording.question(fight), "does not attack the battle")
+	fight.state.revision = 1000
+	_check(fight.fight.everybody().size() == 3, "a battle can't be attacked")
+	fight.fight.pick(7)
+	_check(fight.fight.aim({"object": 9}) and "Siege" in Wording.question(fight), "does not attack the battle")
+	_check(not fight.fight.aim({"object": 9}, 8), "a creature attacks what it cannot attack")
+
+	var block := func(who: int, whom: int) -> Dictionary: return {"block": {"blocker": who, "attacker": whom}}
+	var guard := _game("declare_blockers", 1, "declare_blockers", ["done", block.call(3, 11), block.call(3, 12), block.call(4, 12)])
+	guard.state.view.battlefield = [_permanent(3, 0, "creature"), _permanent(4, 0, "creature"), _permanent(11, 1, "creature"), _permanent(12, 1, "creature")]
+	guard.state.view.combat = [{"attacker": 11, "defender": {"player": 0}, "blockers": []}, {"attacker": 12, "defender": {"player": 0}, "blockers": []}]
+	_check("Bo attacks you: 2 creatures, 2 damage" in Wording.question(guard), "does not say what comes: " + Wording.question(guard))
+	guard.fight.pick(4)
+	_check(guard.fight.whom(4) == {"object": 12} and guard.fight.picked.is_empty(), "the only attacker is not blocked at once")
+	guard.fight.pick(3)
+	_check(guard.fight.picked == [3] and "Which attacker" in Wording.question(guard), "does not ask whom to block")
+	_check(guard.fight.aim({"object": 12}) and guard.fight.steps() == [[4, {"object": 12}], [3, {"object": 12}]], "two cannot block one")
+	_check("1 of 2 blocked" in Wording.question(guard) and Wording.button(guard, guard.state.decision.options[0]) == "Block with 2", "does not count blocks: " + Wording.question(guard))
+	_check(guard.state.view.combat[1].blockers.is_empty(), "the plan changes what the engine said")
+	guard.state.view.battlefield[3].now.keywords = ["menace"]
+	_check(guard._blocked_alone() == 0, "two may block a creature with menace")
+	guard.fight.pick(3)
+	guard.fight.put_back()
+	_check(guard._blocked_alone() == 12, "one cannot block a creature with menace")
+	guard.confirm_fight()
+	_check(guard.fight.size() == 1 and "more creatures together" in Wording.question(guard), "does not say why it cannot be blocked: " + Wording.question(guard))
 	_check(Wording.target(fight, {"object": 9}) == "Siege ▼4 (Cy)", "the button for a battle does not say who protects it")
 	_check(Wording.strength(siege) == "▼4", "a battle does not show its defense")
 	_check("Cy protects it" in " ".join(Wording.about(siege, ["Ann", "Bo", "Cy"], 0)), "does not say who protects a battle")
@@ -1273,17 +1346,27 @@ func _test_picking() -> void:
 		for y in range(0, 900, 50):
 			if input.seat_at(Vector2(x, y)) == 0:
 				_check(Vector2(x, y).distance_to(on_screen.call(view._lives[0].global_position)) < 200, "a click beside the life total does not choose oneself: %d, %d" % [x, y])
-	view._targets = [{"player": 1}, {"player": 2}, {"player": 3}]
+	var attack := func(who: int, whom: int) -> Dictionary: return {"choice": {"attack": {"attacker": who, "defender": {"player": whom}}}}
+	var asked: Dictionary = main.game.state.decision
+	main.game.state.decision = {"player": 0, "kind": "declare_attackers", "options": [{"choice": "done"}, attack.call(1, 1), attack.call(1, 2), attack.call(1, 3), attack.call(2, 1)]}
+	var plan: FightPlan = main.game.fight
+	_check(not range(4).any(view.can_pick), "nobody is clicked before a creature is picked")
+	plan.pick(1)
 	_check(range(4).filter(view.can_pick) == [1, 2, 3], "whoever can be attacked can be clicked")
 	for i in 30:
 		signs._process(0.05)
 	_check(signs._signs.map(func(one: Node3D) -> bool: return one.visible) == [false, true, true, true], "and has a ring")
-	view._targets = [{"player": 1}]
-	_check(not view.can_pick(1), "a click changes nothing if there is only one to attack")
-	input.aiming = view.cards.values()[0]
-	_check(view.can_pick(1), "but an arrow can go there")
-	input.aiming = null
-	view._targets = []
+	for key: String in ["pass_on", "pass_turn", "undo"]:
+		plan.aim({"player": 1})
+		var pressed := InputEventAction.new()
+		pressed.action = key
+		pressed.pressed = true
+		main._shortcuts._unhandled_input(pressed)
+		_check(main.game.engine.waiting_for() == 0 and plan.is_on() and plan.size() == int(key != "undo"), "Enter does not begin a fight, and Z forgets who attacks: %s" % key)
+	plan.pick(1)
+	plan.put_back()
+	_check(not range(4).any(view.can_pick), "and nobody after it was put back")
+	main.game.state.decision = asked
 	view._by_player = {0: [{}], 2: [{}]}
 	_check(range(4).filter(view.can_pick) == [0, 2], "so can everybody whom a spell can target")
 	view._by_player = {}

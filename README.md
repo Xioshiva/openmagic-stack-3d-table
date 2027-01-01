@@ -42,17 +42,20 @@ inside, which `tools/licences.py` collects.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
   empty table ends the pause after what just happened.
 - Enter passes until there is something to answer, or until the next turn. Shift + Enter passes the whole turn, also past
-  what others cast and past your stops, and only asks you about blocks. Z takes back a spell that you are still paying for.
+  what others cast and past your stops, and only asks you about blocks. Z takes back a spell that you are still paying
+  for, or who fights whom. Who attacks or blocks is only settled by its button or Space, never by Enter.
 - **Stops** are steps where the game always waits for you. Click the marks beside a step at the left, one for your
   own turns and one for your opponents'. A stop also interrupts going on to a later step or to the next turn. They
   stay for the next game.
 - With **Full control** on, the game asks you at every chance to act and passes nothing for you. Only paying mana for
   you still works. The switch is below the steps, and on F or Shift + Ctrl. Ctrl alone switches it on for the step that
   the game is in. It is off when a game starts.
-- To attack or block, click your creatures. Arrows show who fights whom and what a spell is aimed at.
-- If there is more than one thing to attack, first say which: click a character, their life total, a planeswalker, a battle or
-  a button. Or drag a creature onto it. Rings show which characters can be clicked, and the life in front of them counts
-  as well. The red one is attacked next. A spell from your hand can be dragged onto its target too.
+- To attack, click the creatures that shall attack, and then whom: a character, their life total, their part of the table, a
+  planeswalker or a battle. Attackers step in front of whoever they attack, and above that player you read how much damage
+  is coming. With only one player to attack, clicking the creatures is enough. Dragging a creature to its target works as well.
+- To block, click a creature and then the attacker. Nothing is final before you press the button with the number of
+  creatures: click one again to change your mind, or "Start over".
+- Arrows show who fights whom and what a spell is aimed at. A spell from your hand can be dragged onto its target too.
 - After an attack with creatures that have banding, click one, or drag it onto another one, to form a band. Those who
   fight together lie side by side, with a yellow arrow.
 - A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.

@@ -155,6 +155,15 @@ func target_at(point: Vector2, but: Card3D) -> Dictionary:
 	return {"player": seat} if seat >= 0 else {}
 
 
+## The same for a creature that fights: a player's part of the table stands for that player.
+func foe_at(point: Vector2, but: Card3D) -> Dictionary:
+	var target := target_at(point, but)
+	if target:
+		return target
+	var seat := view.seat_of_place(point)
+	return {"player": seat} if seat >= 0 else {}
+
+
 # ---- Events ----
 
 ## Sees every movement, also over buttons.
@@ -189,6 +198,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_press_at = at
 			if not _pressed and seat_at(at) >= 0:
 				view.pick_player(seat_at(at))
+			elif not _pressed and view.game.fight.picked:
+				view.fight_against(foe_at(at, null))
 			elif not _pressed:
 				view.game.hurry()
 		else:
@@ -232,7 +243,7 @@ func _release() -> void:
 	if not _is_there(card):
 		return
 	if aimed:
-		view.aim(aimed.id, target_at(at, aimed))
+		view.aim(aimed.id, foe_at(at, aimed) if view.game.fight.can(aimed.id) else target_at(at, aimed))
 	elif not played:
 		_click(card)
 	elif at.y < get_viewport().get_visible_rect().size.y * 0.74:

@@ -31,6 +31,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("undo", false, true):
 		if game.state.can_take_back:
 			game.take_back()
+		elif game.fight.size() or game.fight.picked:
+			view.plan_anew(game.fight.clear)
 	elif event.is_action_pressed("show_phases", false, true):
 		game.settings.phases = not game.settings.phases
 		use_settings()
@@ -40,11 +42,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-## To the next turn. What is half chosen, such as an attack, is finished first, and so is a question that needs an answer.
+## To the next turn. A question that needs an answer comes first. Who attacks or blocks is never settled by this key, only
+## by the button for it.
 func _go_on(whatever_happens: bool) -> void:
 	if game.running:
 		game.hurry()
-	elif game.can_skip() and TableGame.kind_of(game.state.decision) in ["priority", "declare_attackers"]:
+	elif game.fight.is_on():
+		view.hud.nudge()
+	elif game.can_skip() and TableGame.kind_of(game.state.decision) == "priority":
 		game.skip_to("", whatever_happens)
 	else:
 		view.hud.press_main()
