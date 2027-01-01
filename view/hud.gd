@@ -13,6 +13,7 @@ signal rest_picked
 signal picked_put_back
 signal plan_cleared
 signal fight_confirmed
+signal order_confirmed
 signal pile_wanted(seat: int, which: String)
 signal concede_wanted
 signal take_back
@@ -27,6 +28,7 @@ signal again_wanted
 const NAME_PLATE := preload("res://view/name_plate.tscn")
 const SUMMARY := preload("res://view/summary.tscn")
 const CARD_LIST := preload("res://view/card_list.tscn")
+const ORDER_VIEW := preload("res://view/order_view.tscn")
 const GAME_MENU := preload("res://view/game_menu.tscn")
 const JOURNAL := preload("res://view/journal_page.tscn")
 ## The steps of a turn in the order of the buttons in the scene, with their signs.
@@ -70,6 +72,9 @@ var _menu_of := -1
 var _tray: CardList
 ## What the tray shows for the current question: title, cards, and which can be chosen.
 var _tray_shows: Array = []
+## Where the player puts cards into order, and the state of the game that this belongs to.
+var _order: OrderView
+var _order_of := -1
 var _plates: Array[NamePlate] = []
 var _shown_card := {}
 var _names: Array = []
@@ -121,8 +126,9 @@ func offer_stops(game: TableGame) -> void:
 			_menu.always_asks(on))
 
 
-## `piles` are two lists of cards while the player has to choose one of them, see TableView.
-func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Array, piles := []) -> void:
+## `piles` are two lists of cards while the player has to choose one of them, and `ordered` are the cards that they put
+## into order, by their numbers, see TableView.
+func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Array, piles := [], ordered := {}) -> void:
 	var view: Dictionary = game.state.view
 	_names = game.state.names
 	_fight = game
@@ -138,6 +144,7 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	# A few cards begin a game within the game.
 	if view.get("within", 0):
 		_turn.text = "Inner game\n" + _turn.text
+	_show_order(game, ordered)
 	_show_question(game, plain, by_player)
 	_show_plates(game, by_player)
 	if _menu is JournalPage:
@@ -206,6 +213,11 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 		return
 	if game.state.can_take_back:
 		Style.sign(_add_button("Take back", func() -> void: take_back.emit()), "untap")
+	if game.order.is_on():
+		# The button for the end of it is beside the cards.
+		if _order and not _order.visible:
+			_add_button("Show the cards", _show_order_again, true)
+		return
 	for seat: int in by_player:
 		for o: Dictionary in by_player[seat]:
 			_add_button(game.state.names[seat], func() -> void: chosen.emit(o))
@@ -261,7 +273,9 @@ func _add_button(text: String, pressed: Callable, main := false) -> Button:
 
 ## The space bar presses the main button. Where there is none, the player has to choose.
 func press_main() -> void:
-	if _main and is_instance_valid(_main) and not _main.is_queued_for_deletion():
+	if _order and _order.visible:
+		_order.confirm.pressed.emit()
+	elif _main and is_instance_valid(_main) and not _main.is_queued_for_deletion():
 		_main.pressed.emit()
 	else:
 		nudge()
@@ -602,13 +616,15 @@ func back() -> void:
 		_summary = null
 	elif _tray:
 		_hide_tray()
+	elif _order and _order.visible:
+		_order.hide_wanted.emit()
 	else:
 		_open_options()
 
 
 ## The buttons that a player without a mouse can go to besides cards.
 func buttons() -> Array:
-	return (_tray.usable_cards() if _tray else []) + _buttons.get_children().filter(func(b: Button) -> bool: return not b.is_queued_for_deletion())
+	return (_tray.usable_cards() if _tray else []) + (_order.buttons() if _order and _order.visible else []) + _buttons.get_children().filter(func(b: Button) -> bool: return not b.is_queued_for_deletion())
 
 
 func close_menu() -> void:
@@ -638,6 +654,35 @@ func show_piles(title: String, piles: Array, options: Array) -> void:
 	_tray.picked.connect(func(number: int) -> void: chosen.emit(options[number]))
 	_tray.show_piles(title, piles, faces, _root.size.x)
 	Polish.appear(_tray)
+
+
+## The cards that the player puts into order, for as long as they are asked for it.
+func _show_order(game: TableGame, cards: Dictionary) -> void:
+	var on := game.order.is_on() and not cards.is_empty()
+	if _order and (not on or _order_of != game.state.revision):
+		_order.queue_free()
+		_order = null
+		preview({})
+	if not on or _order:
+		return
+	_order_of = game.state.revision
+	var owner: int = cards.values()[0].get("owner", game.seat)
+	_order = ORDER_VIEW.instantiate()
+	_order.confirmed.connect(order_confirmed.emit)
+	_order.pointed_at.connect(func(card: Dictionary) -> void: preview(card))
+	_order.hide_wanted.connect(func() -> void:
+		_order.hide()
+		preview({})
+		_show_question(game, [], {}))
+	_root.add_child(_order)
+	_order.show_plan(game.order, Wording.order_title(game.order), cards, "" if owner == game.seat else game.state.names[owner], faces, _root.size.x)
+	Polish.appear(_order)
+
+
+func _show_order_again() -> void:
+	_order.show()
+	Polish.appear(_order)
+	_show_question(_fight, [], {})
 
 
 func _open_tray() -> void:

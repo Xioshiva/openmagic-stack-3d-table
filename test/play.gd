@@ -34,6 +34,7 @@ func _run() -> void:
 		if pack.has_pictures:
 			await _test_triggers(engine)
 			await _test_shown_cards(engine)
+			await _test_order(engine)
 	_check(_attacks > 5, "too few attacks")
 	_check(_blocks > 5, "too few blocks: %d" % _blocks)
 	_end()
@@ -156,6 +157,61 @@ func _test_shown_cards(engine: RefCounted) -> void:
 			await _pass(game)
 		_check(game.problem == "", game.problem)
 	_check(cast > 3 and seen == cast, "%d spells show a hand, and the player sees it %d times" % [cast, seen])
+
+
+## Scry, surveil and cards that go back in any order: what the player puts first is drawn first.
+func _test_order(engine: RefCounted) -> void:
+	var deck: Dictionary = engine.parse_deck("20 Island\n8 Preordain\n6 Ponder\n8 Curate\n6 Mystic Speculation\n4 Opt\n4 Consider\n4 Index")
+	var setup := {"format": "open", "seed": 6, "seats": [{"name": "Ann", "deck": deck}, {"name": "Bo", "deck": deck, "bot": "rules"}]}
+	if not engine.start(setup):
+		return _check(false, engine.problem)
+	var game := TableGame.new(engine, setup)
+	game.settings = {"stops": "useful", "auto_pay": true, "delay": 0.0}
+	# What lies on top of the library, as far as the player knows it.
+	var known: Array[String] = []
+	var drawn := [0]
+	game.changed.connect(func(events: Array) -> void:
+		for e: Dictionary in events:
+			var about: Dictionary = e.event
+			if about.type == "moved" and about.from == "library" and about.to == "hand" and about.owner == 0 and known:
+				var now: Array = game.state.view.hand.filter(func(c: Dictionary) -> bool: return c.id == about.new)
+				if now:
+					_check(now[0].now.name == known[0], "draws %s, but %s was put on top" % [now[0].now.name, known[0]])
+					drawn[0] += 1
+				known.pop_front())
+	await game.run()
+	var asked := {}
+	while not game.is_over() and game.my_turn_to_choose() and game.state.view.turn < 24 and not _failed:
+		_asked += 1
+		var plan := game.order
+		if plan.is_on():
+			var names := {}
+			for c: Dictionary in game.state.view.looking_at:
+				names[c.id] = c.now.name
+			_check(plan.top.all(func(id: int) -> bool: return names.has(id)), "cards that nobody sees are put into order")
+			asked[plan.kind] = asked.get(plan.kind, 0) + 1
+			for i in plan.size():
+				plan.put(plan.top[(i * 7 + _asked) % plan.top.size()], false, 0)
+			if plan.has_two_sides() and _asked % 3:
+				plan.turn(plan.top[-1])
+			_check(Wording.question(game) != "" and Wording.order_sides(plan, "").size() == 1 + int(plan.has_two_sides()), "no words for putting cards into order")
+			var before: int = game.state.revision
+			var gone := plan.away.map(func(id: int) -> String: return names[id])
+			var surveils := plan.kind == "to_graveyard"
+			known.assign(plan.top.map(func(id: int) -> String: return names[id]))
+			await game.confirm_order()
+			_check(game.state.revision > before and game.problem == "", "putting cards into order does not work: " + game.problem)
+			_check(not game.order.is_on(), "asks for the order again: %s" % game.state.decision)
+			var yard: Array = game.state.view.players[0].graveyard.map(func(c: Dictionary) -> String: return c.now.name)
+			_check(not surveils or gone.all(func(name: String) -> bool: return name in yard), "what went away is not in the graveyard")
+			continue
+		var good: Array = game.state.decision.options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) in ["play_land", "cast", "no"])
+		if good:
+			await game.choose(good[0])
+		else:
+			await _pass(game)
+		_check(game.problem == "", game.problem)
+	_check(asked.size() == 3 and drawn[0] > 10, "puts too few cards into order: %s, and draws %d of them" % [asked, drawn[0]])
 
 
 func _pass(game: TableGame) -> void:

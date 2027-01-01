@@ -162,10 +162,51 @@ static func _question(game: TableGame, me: int) -> String:
 			var one := game.asks_again()
 			if one.get("text"):
 				return Signs.text("%s\n%s" % [game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me]), game.with_names(one.text)])
+		"to_bottom", "to_graveyard", "order_top" when game.order.is_on():
+			return "%s. %s" % [order_title(game.order), order_hint(game.order)]
 		"choose_pile":
 			# The engine names all the cards, but they are on the screen.
 			return game.with_names(decision.question).get_slice(": ", 0).trim_suffix("?") + "?"
 	return Signs.text(game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me]))
+
+
+## What the player does who puts cards back, in few words.
+static func order_title(plan: OrderPlan) -> String:
+	match plan.kind:
+		"to_bottom":
+			return "Scry %d" % plan.size()
+		"to_graveyard":
+			return "Surveil %d" % plan.size()
+	return "Put them back in any order"
+
+
+static func order_hint(plan: OrderPlan) -> String:
+	if not plan.has_two_sides():
+		return "Drag the cards into the order you want, or click one to put it first."
+	var where := "to the bottom" if plan.kind == "to_bottom" else "into the graveyard"
+	if plan.size() == 1:
+		return "Leave the card on top, or click it to put it %s." % where
+	return "Drag the cards into the order you want. Click one to put it %s, or back." % where
+
+
+## The names of the places where cards can go. `whose` is whoever owns them, or "" for the player.
+static func order_sides(plan: OrderPlan, whose: String) -> PackedStringArray:
+	var of := "your" if whose == "" else whose + "'s"
+	var out := PackedStringArray([("Top of %s library" if plan.surely_on_top else "Back into %s library") % of])
+	if plan.kind == "to_bottom":
+		out.append("Bottom of %s library" % of)
+	elif plan.kind == "to_graveyard":
+		out.append("Your graveyard" if whose == "" else of + " graveyard")
+	return out
+
+
+## What stands under the card at this place of a side with so many cards.
+static func order_place(plan: OrderPlan, at: int, count: int, goes_away: bool, own: bool) -> String:
+	if goes_away:
+		return "Lowest" if plan.kind == "to_bottom" and count > 1 and at == count - 1 else ""
+	if plan.surely_on_top:
+		return "1st" if at == 0 and count > 5 else ("You draw it first" if own else "Drawn first") if at == 0 else {1: "2nd", 2: "3rd"}.get(at, "%dth" % (at + 1))
+	return "" if count < 2 else "Highest" if at == 0 else "Lowest" if at == count - 1 else ""
 
 
 ## What comes of several spells that answer each other, for the lowest one of this player, or for the first one.

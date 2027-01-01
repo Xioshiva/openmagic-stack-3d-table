@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view/order_view.gd" id="1"]
+
+[node name="OrderView" type="PanelContainer"]
+script = ExtResource("1")
+theme_type_variation = &"SolidPanel"
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Lines" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Head" type="HBoxContainer" parent="Lines"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Caption"
+text = "Cards"
+
+[node name="Hide" type="Button" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Hide"
+
+[node name="Area" type="Control" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="Foot" type="HBoxContainer" parent="Lines"]
+layout_mode = 2
+
+[node name="Hint" type="Label" parent="Lines/Foot"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 2
+text = "Drag the cards"
+
+[node name="Confirm" type="Button" parent="Lines/Foot"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 0)
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"MainButton"
+text = "Confirm"
