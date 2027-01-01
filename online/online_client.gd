@@ -78,7 +78,8 @@ var _key := ""
 var _code := ""
 var _token := ""
 var _peer: WebSocketPeer
-var _reader: RefCounted = ClassDB.instantiate("MessageReader")
+## Reads long messages faster, if the program has it. Others read them with OnlineMessage alone.
+var _reader: RefCounted = ClassDB.instantiate("MessageReader") if ClassDB.class_exists("MessageReader") else null
 var _opening: Answer
 var _open := {}  # id: Answer
 var _next := 0

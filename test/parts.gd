@@ -138,6 +138,7 @@ func _run() -> void:
 	await _test_sounds()
 	await _test_told()
 	await _test_room_to_start()
+	_test_messages()
 	await _test_formats()
 	await _test_card_finder()
 	_test_idle()
@@ -2454,6 +2455,11 @@ func _test_saves() -> void:
 		times.append([4 + round, 2000])
 	var aside := Saves.read("one")
 	_check(aside.record == "record 2" and aside.times == [[3, 1000], [4, 2000], [5, 2000]], "what is written aside is not what was there: %s" % [aside])
+	var first: int = wish.setup.seed
+	Saves.write_aside("one", wish, "the record", "Turn 4")
+	wish.setup.seed = 5
+	_check(Saves.read("one").setup.seed == first, "a game that is written aside gets the seed of the next one")
+	wish.setup.seed = first
 	Saves.write_aside("gone", wish, "the record", "Turn 4")
 	Saves.remove("gone")
 	_check(Saves.read("gone").is_empty(), "a game comes back after it was removed")
@@ -2562,6 +2568,22 @@ func _test_room_to_start() -> void:
 
 
 ## The format decides which decks are offered, and the player says which card leads their own list.
+## A message of a server is the same with the fast reader and without it, also for programs that do not have one.
+func _test_messages() -> void:
+	var texts := [
+		'{"type":"update","seat":1,"names":["Ann","Bo"],"view":{"battlefield":[{"id":7,"now":{"power":2,"name":"Ä \\"x\\""},"tapped":false}],"half":0.5,"none":null}}',
+		'{"type":"record","record":{"seed":9007199254740993,"list":[1,2]}}', '{"type":"said","text":"}{"}', '{"type":3}', '[1]', 'x', '',
+	]
+	var reader: RefCounted = ClassDB.instantiate("MessageReader")
+	for text: String in texts:
+		var plain := text.to_utf8_buffer()
+		var slow := OnlineMessage.read(plain, true)
+		_check(var_to_str(slow) == var_to_str(OnlineMessage.read(plain, true, reader)), "the two ways to read a message differ: %s" % text)
+		_check(slow.is_empty() == (not text.begins_with("{\"type\":\"")), "reads %s as %s" % [text, slow])
+		_check(OnlineMessage.read(plain.compress(FileAccess.COMPRESSION_GZIP), false) == slow or not plain, "a packed message is different: %s" % text)
+	_check(OnlineMessage.read(texts[1].to_utf8_buffer(), true).record == '{"seed":9007199254740993,"list":[1,2]}', "a record gets round numbers")
+
+
 func _test_formats() -> void:
 	var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
 	start.engine = ClassDB.instantiate("RulesEngine")

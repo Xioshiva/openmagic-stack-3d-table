@@ -22,8 +22,9 @@ static func write(name: String, wish: Dictionary, record: String, about: String,
 ## The same while the game goes on, because a disk can take longer than a picture. Nobody hears whether it went well.
 static func write_aside(name: String, wish: Dictionary, record: String, about: String, times := [], answers := {}, seen := {}) -> void:
 	finish()
-	# The game changes these in the meantime.
+	# The game changes these in the meantime, and another game with the same players gets a new seed.
 	var all := _all_of(wish, record, about, times.duplicate(true), answers.duplicate(true), seen.duplicate(true))
+	all.setup = wish.setup.duplicate(true)
 	_writing = WorkerThreadPool.add_task(_store.bind(folder.path_join(name + ".json"), all), false, "Save the game")
 
 

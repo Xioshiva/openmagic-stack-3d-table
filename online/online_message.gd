@@ -10,16 +10,22 @@ const EXACT := 9007199254740992.0
 
 
 ## The message of one frame of the connection, or nothing if it is none. Long ones come packed with gzip. `reader` is a
-## MessageReader of the extension, because Godot itself needs several pictures for the update of a full table.
-static func read(bytes: PackedByteArray, is_text: bool, reader: RefCounted) -> Dictionary:
+## MessageReader of the table's library, because Godot itself needs several pictures for the update of a full table. Without
+## one it is read here, with the same result.
+static func read(bytes: PackedByteArray, is_text: bool, reader: RefCounted = null) -> Dictionary:
 	var plain := bytes if is_text else bytes.decompress_dynamic(LONGEST, FileAccess.COMPRESSION_GZIP)
-	var out: Variant = reader.read(plain)
+	var out: Variant = reader.read(plain) if reader else _parsed(plain.get_string_from_utf8())
 	if not out is Dictionary or not out.get("type") is String:
 		return {}
 	if out.type == "record":
 		# It is for the engine, and has numbers that Godot would round.
 		return {"type": "record", "record": _inside(plain.get_string_from_utf8(), "record")}
-	return out
+	return out if reader else whole(out)
+
+
+static func _parsed(text: String) -> Variant:
+	var json := JSON.new()
+	return json.data if json.parse(text) == OK else null
 
 
 ## Makes the whole numbers in lists and dictionaries whole again, and returns the value itself. JSON makes every number a
