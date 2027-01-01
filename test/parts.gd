@@ -56,6 +56,7 @@ func _run() -> void:
 	await _test_sounds()
 	await _test_told()
 	await _test_room_to_start()
+	await _test_formats()
 	_test_idle()
 	_test_few_characters()
 	_test_unseen()
@@ -1553,6 +1554,85 @@ func _test_room_to_start() -> void:
 		await _look_inside(menu, size)
 		_check(not _scrolls(menu.get_node("%Leave")), "the menu of the game keeps its buttons on a screen of %s" % size)
 		screen.free()
+
+
+## The format decides which decks are offered, and the player says which card leads their own list.
+func _test_formats() -> void:
+	var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
+	start.engine = ClassDB.instantiate("RulesEngine")
+	start.look = Look.new()
+	start.looks = [start.look]
+	start.online = OnlineClient.new()
+	start.add_child(start.online)
+	# As the table does it, but without pictures.
+	var faces := CardFaces.new()
+	start.add_child(faces)
+	var books := []
+	start.faces_of = func(pack: CardPack3D) -> CardFaces:
+		pack.load_into(start.engine)
+		# A Callable does not keep its object alive.
+		books.append(CardBook.new(start.engine))
+		faces.definition = books[-1].definition
+		return faces
+	root.add_child(start)
+	var rules: OptionButton = start.get_node("%Rules")
+	_check(rules.is_visible_in_tree(), "the format is among the first choices")
+	var choose := func(id: String) -> void:
+		for i: int in start._formats.size():
+			if start._formats[i].id == id:
+				rules.select(i)
+				rules.item_selected.emit(i)
+	start._change("opponents", 5)
+	_check(start.wish.format == "open", "no format for two players with five opponents")
+	choose.call("sixty_card")
+	_check(start.wish.opponents == 1, "a format for two players leaves one opponent")
+	for pack in start._packs.size():
+		start._change("pack", pack)
+		choose.call("sixty_card")
+		var plain: Array = start._decks
+		choose.call("commander")
+		_check(start._decks.size() >= 4 and not start._decks.any(func(one: String) -> bool: return one in plain), "Commander has decks of its own")
+		_check(start.wish.deck in start._decks and not start.get_node("%LeaderRow").visible, "one of them is chosen")
+		for named: String in start._decks:
+			var problems := PackedStringArray()
+			var deck := start._deck(start._lists[named], named, problems)
+			_check(problems.is_empty() and deck.commanders.size() == 1, "%s" % problems)
+			_check(start._with_leader(start._lists[named], "") == start._lists[named] or start._read(start._with_leader(start._lists[named], ""), "", problems).commanders == deck.commanders, "the commander of %s stays" % named)
+	start._change("pack", 0)
+	# A list that does not say who leads it. The one that fits the other cards comes first.
+	var leader: OptionButton = start.get_node("%Leader")
+	start.wish.list = "1 Llanowar Elves\n1 Ezuri, Renegade Leader\n96 Mountain\n1 Krenko, Mob Boss\n1 Ajani, Caller of the Pride"
+	start._change("deck", StartScreen.OWN)
+	var offered := range(leader.item_count).map(leader.get_item_text)
+	_check(start.get_node("%LeaderRow").visible and offered == ["Krenko, Mob Boss", "Ezuri, Renegade Leader"], "who can lead the list: %s" % [offered])
+	_check(start.own_deck().begins_with("Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Llanowar Elves\n1 Ezuri, Renegade Leader\n96 Mountain\n1 Ajani"), "the likeliest one leads")
+	leader.select(1)
+	leader.item_selected.emit(1)
+	_check(start._read(start.own_deck(), "", PackedStringArray()).commanders == ["Ezuri, Renegade Leader"], "the player chose another one")
+	# What the list says counts, until the player says something else.
+	start.wish.leader = ""
+	start.wish.list = "Commander\n1 Ezuri, Renegade Leader\n\nDeck\n98 Forest\n1 Krenko, Mob Boss"
+	start._fill()
+	_check(start._read(start.own_deck(), "", PackedStringArray()).commanders == ["Ezuri, Renegade Leader"], "the list names its commander")
+	start.wish.leader = "Krenko, Mob Boss"
+	var turned := start._read(start.own_deck(), "", PackedStringArray())
+	_check(turned.commanders == ["Krenko, Mob Boss"] and turned.main == [["Forest", 98], ["Ezuri, Renegade Leader", 1]], "the old commander goes into the deck: %s" % turned)
+	# The bots can have a list of their own.
+	start.wish.theirs = StartScreen.OWN
+	_check(start.deck_of_others() == start.own_deck(), "without a list, the bots play the player's")
+	start.wish.their_list = "1 Krenko, Mob Boss\n99 Mountain"
+	_check(start.deck_of_others() == "Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain", "the bots have their own list")
+	start._fill()
+	_check(start.get_node("%OwnList").visible and start.get_node("%TheirList").visible and start.get_node("%TheirList").text == start.wish.their_list, "both lists can be changed")
+	start.wish.list = "60 Forest"
+	start._fill()
+	_check(leader.disabled and start.own_deck() == "60 Forest", "nobody can lead forests")
+	# In somebody else's room, their format counts.
+	start.play_in("sixty_card", false)
+	_check(start.wish.format == "sixty_card" and rules.disabled and start.own_deck() == "60 Forest", "the room decides")
+	start.play_in("", true)
+	_check(not rules.disabled, "the player decides again")
+	start.free()
 
 
 # ---- Who sits at the table, and what they do there ----

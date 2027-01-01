@@ -51,20 +51,47 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Go on with the last game"
 
-[node name="WhoTitle" type="Label" parent="Root/Panel/All/Scroll/Lines"]
+[node name="WhoRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="WhoTitle" type="Label" parent="Root/Panel/All/Scroll/Lines/WhoRow"]
 layout_mode = 2
 theme_type_variation = &"Heading"
 text = "Who are you?"
+
+[node name="YourName" type="LineEdit" parent="Root/Panel/All/Scroll/Lines/WhoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Your name"
+max_length = 30
 
 [node name="Who" type="HFlowContainer" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="YourName" type="LineEdit" parent="Root/Panel/All/Scroll/Lines"]
+[node name="FormatRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
+layout_mode = 2
+
+[node name="FormatTitle" type="Label" parent="Root/Panel/All/Scroll/Lines/FormatRow"]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+theme_type_variation = &"Heading"
+text = "Format"
+
+[node name="Rules" type="OptionButton" parent="Root/Panel/All/Scroll/Lines/FormatRow"]
 unique_name_in_owner = true
 layout_mode = 2
-placeholder_text = "Your name"
-max_length = 30
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="InFormat" type="Label" parent="Root/Panel/All/Scroll/Lines"]
+custom_minimum_size = Vector2(380, 0)
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Quiet"
+autowrap_mode = 3
 
 [node name="CountRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 layout_mode = 2
@@ -110,6 +137,30 @@ layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 
+[node name="OwnList" type="TextEdit" parent="Root/Panel/All/Scroll/Lines"]
+visible = false
+custom_minimum_size = Vector2(0, 160)
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "One card per line:\n24 Forest\n4 Llanowar Elves"
+
+[node name="LeaderRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
+visible = false
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Words" type="Label" parent="Root/Panel/All/Scroll/Lines/LeaderRow"]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Commander"
+
+[node name="Leader" type="OptionButton" parent="Root/Panel/All/Scroll/Lines/LeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+
 [node name="KeyCards" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -136,12 +187,12 @@ layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 
-[node name="OwnList" type="TextEdit" parent="Root/Panel/All/Scroll/Lines"]
+[node name="TheirList" type="TextEdit" parent="Root/Panel/All/Scroll/Lines"]
 visible = false
 custom_minimum_size = Vector2(0, 160)
 unique_name_in_owner = true
 layout_mode = 2
-placeholder_text = "One card per line:\n24 Forest\n4 Llanowar Elves"
+placeholder_text = "The bots' cards, one per line. If this is empty, they play your list."
 
 [node name="More" type="Button" parent="Root/Panel/All/Scroll/Lines"]
 unique_name_in_owner = true
@@ -153,22 +204,6 @@ visible = false
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
-
-[node name="RulesRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines/MoreLines"]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="Words" type="Label" parent="Root/Panel/All/Scroll/Lines/MoreLines/RulesRow"]
-custom_minimum_size = Vector2(110, 0)
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "Deck rules"
-
-[node name="Rules" type="OptionButton" parent="Root/Panel/All/Scroll/Lines/MoreLines/RulesRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-clip_text = true
 
 [node name="BotsRow" type="HBoxContainer" parent="Root/Panel/All/Scroll/Lines/MoreLines"]
 unique_name_in_owner = true
