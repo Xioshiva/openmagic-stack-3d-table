@@ -33,6 +33,7 @@ func _run() -> void:
 		await _test_stops(engine, {"format": "sixty_card", "seed": 5, "seats": [{"name": "Ann", "deck": decks[0]}] + bots.call(1)})
 		if pack.has_pictures:
 			await _test_triggers(engine)
+			await _test_shown_cards(engine)
 	_check(_attacks > 5, "too few attacks")
 	_check(_blocks > 5, "too few blocks: %d" % _blocks)
 	_end()
@@ -125,6 +126,36 @@ func _test_triggers(engine: RefCounted) -> void:
 			_check(game.state.view.players[0].life > 25, "nobody gained life: %d" % game.state.view.players[0].life)
 	_check(counts.asks.get("order_triggers", 0) > 3 and not counts.remembers.has("order_triggers"), "who orders the triggers: %s" % counts)
 	_check(counts.asks.get("again", 0) > 15 and counts.remembers.get("again", 0) in range(2, 6) and counts.asks.has("may_pay"), "how often triggers ask: %s" % counts)
+
+
+## Peek shows a hand and asks nothing. It has to stay there until the player has seen it.
+func _test_shown_cards(engine: RefCounted) -> void:
+	var deck: Dictionary = engine.parse_deck("24 Island\n36 Peek")
+	var setup := {"format": "open", "seed": 2, "seats": [{"name": "Ann", "deck": deck}, {"name": "Bo", "deck": deck, "bot": "rules"}]}
+	if not engine.start(setup):
+		return _check(false, engine.problem)
+	var game := TableGame.new(engine, setup)
+	game.settings = {"stops": "useful", "auto_pay": true, "delay": 0.0}
+	await game.run()
+	var cast := 0
+	var seen := 0
+	while not game.is_over() and game.my_turn_to_choose() and game.state.view.turn < 12 and not _failed:
+		_asked += 1
+		if TableGame.kind_of(game.state.decision) == "look":
+			seen += 1
+			var shown: Array = game.state.view.looking_at
+			_check(shown.size() == game.state.view.players[1].hand_size and shown.all(func(c: Dictionary) -> bool: return c.owner == 1 and c.now.name in ["Island", "Peek"]),
+				"is not shown the whole hand: %s" % [shown])
+			_check("Peek" in Wording.question(game), "does not say who shows the cards: " + Wording.question(game))
+		var bo: Array = game.state.decision.options.filter(func(o: Dictionary) -> bool: return TableGame.player_of(o) == 1)
+		var good: Array = game.state.decision.options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) in ["play_land", "cast"])
+		if bo or good:
+			cast += int(not bo and TableGame.choice_of(good[0]) == "cast")
+			await game.choose((bo if bo else good)[0])
+		else:
+			await _pass(game)
+		_check(game.problem == "", game.problem)
+	_check(cast > 3 and seen == cast, "%d spells show a hand, and the player sees it %d times" % [cast, seen])
 
 
 func _pass(game: TableGame) -> void:
