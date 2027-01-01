@@ -1,0 +1,118 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view/board_page.gd" id="1"]
+[ext_resource type="Shader" path="res://view/ui/night.gdshader" id="2"]
+
+[sub_resource type="ShaderMaterial" id="Night"]
+shader = ExtResource("2")
+
+[node name="BoardPage" type="Control"]
+script = ExtResource("1")
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Night" type="ColorRect" parent="."]
+material = SubResource("Night")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Lines" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 30.0
+offset_top = 20.0
+offset_right = -30.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 10
+
+[node name="Head" type="HBoxContainer" parent="Lines"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Back" type="Button" parent="Lines/Head"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 46)
+layout_mode = 2
+focus_mode = 0
+text = "Back"
+
+[node name="Players" type="HBoxContainer" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Told" type="Label" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Sides" type="HBoxContainer" parent="Lines"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 24
+
+[node name="Scroll" type="ScrollContainer" parent="Lines/Sides"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_scroll_mode = 0
+
+[node name="Room" type="Control" parent="Lines/Sides/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+
+[node name="Card" type="VBoxContainer" parent="Lines/Sides"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+
+[node name="Picture" type="TextureRect" parent="Lines/Sides/Card"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 448)
+layout_mode = 2
+mouse_filter = 2
+texture_filter = 4
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Hint" type="Label" parent="Lines/Sides/Card"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Quiet"
+text = "Point at a card to read it here."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="WordsScroll" type="ScrollContainer" parent="Lines/Sides/Card"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Words" type="Label" parent="Lines/Sides/Card/WordsScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+
+[node name="Asks" type="Label" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Caption"
+horizontal_alignment = 1
+autowrap_mode = 3

@@ -61,9 +61,15 @@ inside, which `tools/licences.py` collects.
   nothing, except creatures; a land with more than one kind of mana asks which. Z takes back
   the last land that you tapped, until you do anything else. Mana is lost when a step ends, so the game waits for you while
   you could still use some, and the button says what you would lose.
+- **B** or the button **Cards** shows everything that one player has on the table, flat, upright and as large as it fits: first the
+  player under the mouse, and the names at the top or the keys for the seats lead to the others. Cards that you can use or
+  choose now can be clicked there too.
 - **Stops** are steps where the game always waits for you. Click the marks beside a step at the left, one for your
   own turns and one for your opponents'. A stop also interrupts going on to a later step or to the next turn. They
   stay for the next game.
+- Your own turn never ends by itself: the game waits in the second main phase until you press **End turn**, also when there is
+  nothing left that you could use. Going on to a later step or to the next turn says so too. To let it end by itself, switch
+  off **Wait before my turn ends** in the options.
 - With **Full control** on, the game asks you at every chance to act and passes nothing for you. Only paying mana for
   you still works. The switch is below the steps, and on F or Shift + Ctrl. Ctrl alone switches it on for the step that
   the game is in. It is off when a game starts.

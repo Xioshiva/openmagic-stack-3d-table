@@ -120,6 +120,7 @@ func _run() -> void:
 	_test_turns()
 	_test_stack()
 	_test_journal()
+	_test_board_page()
 	_test_cut_off()
 	_test_volumes()
 	_test_signs()
@@ -768,7 +769,7 @@ func _test_stops() -> void:
 	var stop_at := {"mine": ["upkeep", "declare_attackers", "combat_damage"], "theirs": ["draw", "end"]}
 	var at := func(step: String, active := 0, stack := [], kind: Variant = "priority", choices := ["pass"]) -> TableGame:
 		var game := _game(step, active, kind, choices, stack)
-		game.settings.stop_at = stop_at
+		game.settings.merge({"stop_at": stop_at, "end_turn": false}, true)
 		return game
 	# The engine knows when to ask. It has to hear of all that the player set, in its own words.
 	var told: TableGame = at.call("upkeep")
@@ -779,8 +780,13 @@ func _test_stops() -> void:
 	_check(prefs.stop_at.mine == ["upkeep", "declare_attackers", "combat_damage", "first_strike_damage"] and prefs.stop_at.theirs == ["draw", "end", "cleanup"],
 		"the engine hears of other stops: %s" % prefs.stop_at)
 	_check(prefs.stops == "useful" and prefs.auto_pay and not prefs.full_control and prefs.skip == null, "the engine hears of other settings: %s" % prefs)
+	# Before the own turn ends, unless the player said already that it shall.
+	told.settings.end_turn = true
+	_check(told.prefs().stop_at.mine.has("postcombat_main"), "the own turn can end by itself: %s" % told.prefs().stop_at)
+	_check(told.stops() == stop_at and not stop_at.mine.has("postcombat_main"), "waiting before the turn ends changes the stops of the player")
 	for skip: Dictionary in [{"turn": 3, "step": ""}, {"turn": 3, "step": "end", "whatever_happens": true}]:
 		told.skip = skip
+		_check(not told.prefs().stop_at.mine.has("postcombat_main"), "the way to somewhere else ends before the turn does")
 		told.settings.merge({"stops": "always", "auto_pay": false}, true)
 		_taken(told)
 		prefs = told.engine.prefs
@@ -1498,6 +1504,72 @@ func _test_journal() -> void:
 	page.free()
 
 
+## One player's cards, flat and large.
+func _test_board_page() -> void:
+	var before := INF
+	for counts: Array in [[1], [3, 2, 4], [9, 4, 7, 1, 1], [20, 9, 12, 2, 1, 1]]:
+		for room: Vector2 in [Vector2(1180, 700), Vector2(1700, 700), Vector2(900, 800)]:
+			var plan := BoardPage.lay_out(counts, room)
+			var all: Array[Rect2] = []
+			for i in counts.size():
+				_check(plan.places[i].size() == counts[i], "a card has no place")
+				for at: Vector2 in plan.places[i]:
+					all.append(Rect2(at, plan.size))
+			for i in all.size():
+				_check(all[i].position.x >= 0 and all[i].end.x <= room.x and all[i].end.y <= plan.high + 0.1, "a card lies outside: %s in %s" % [all[i], room])
+				_check(not all.slice(0, i).any(func(other: Rect2) -> bool: return other.intersects(all[i])), "cards lie on each other")
+			_check(plan.size.y >= BoardPage.LOWEST and (plan.high <= room.y or plan.size.y == BoardPage.LOWEST), "the cards do not fit, although smaller ones would: %s" % plan.size)
+		var size: float = BoardPage.lay_out(counts, Vector2(1180, 700)).size.y
+		_check(size <= before, "more cards are larger")
+		before = size
+
+	var game := _game("declare_blockers", 1, "priority", ["pass", {"activate": {"object": 2, "ability": 0}}])
+	var board := [1, 2, 3, 4, 5, 6].map(func(id: int) -> Dictionary: return _permanent(id, 1, "land" if id == 6 else "creature"))
+	board[1].now.name = board[0].now.name
+	board[2].merge({"attached_to": 4, "now": {"name": "Cloak", "controller": 0, "types": ["enchantment"], "power": null, "toughness": null}}, true)
+	board[4].tapped = true
+	board.append(_permanent(7, 0, "creature"))
+	for c: Dictionary in board:
+		c.merge({"text": "", "mana_cost": null})
+		c.now.merge({"colors": [], "supertypes": [], "subtypes": [], "keywords": []})
+	var seat := func(id: int) -> Dictionary:
+		return {"id": id, "lost": false, "life": 20 - id, "hand_size": 7, "library_size": 53 - id, "poison": id, "counters": {}, "command": [], "graveyard": [], "companion": null}
+	game.state.view.merge({"battlefield": board, "combat": [{"attacker": 5, "defender": {"player": 0}, "blockers": [7]}], "players": [seat.call(0), seat.call(1)], "exile": []}, true)
+	game.state.view.players[1].graveyard = [20, 21].map(func(id: int) -> Dictionary: return board[0].merged({"id": id, "now": board[0].now.merged({"name": "Gone %d" % id}, true)}, true))
+	game.state.names = ["Ann", "Bo"]
+	var said := BoardPage.parts_of(game, 1).map(func(part: Array) -> Array: return [part[0], part[1].map(func(one: Array) -> Array: return [one[0].id, one[1], one[2], one[3]])])
+	_check(said == [["Creatures", [[1, 2, [], ""], [4, 1, [], ""], [3, 1, ["On Card 4"], ""], [5, 1, ["Attacks Ann"], ""]]], ["Lands", [[6, 1, [], ""]]], ["Graveyard", [[21, 2, [], "graveyard"]]]], "sorts a player's cards wrongly: %s" % [said])
+	_check(BoardPage.parts_of(game, 0) == [["Creatures", [[board[6], 1, ["Blocks Card 5"], ""]]]], "and those of the other")
+	_check(BoardPage.told(game, 1) == "7 cards in hand   ·   52 cards in the library   ·   1 poison", "what is told of a player: " + BoardPage.told(game, 1))
+
+	var page: BoardPage = load("res://view/board_page.tscn").instantiate()
+	root.add_child(page)
+	var tints: Array[Color] = [Color.RED, Color.BLUE]
+	page.open(game, 1, null, tints, [], {2: true, 1: true})
+	var buttons := func() -> Array: return page.get_node("%Room").get_children().filter(func(c: Node) -> bool: return c is Button)
+	var happened := []
+	page.card_picked.connect(func(id: int) -> void: happened.append(id))
+	page.close_wanted.connect(func() -> void: happened.append("closed"))
+	_check(buttons.call().size() == 6, "the page shows %d cards" % buttons.call().size())
+	(buttons.call()[0] as Button).pressed.emit()
+	(buttons.call()[1] as Button).pressed.emit()
+	_check(happened == [1], "a card that can be used can be clicked, and no other: %s" % [happened])
+	(buttons.call()[0] as Button).mouse_entered.emit()
+	_check("Card 1" in (page.get_node("%Words") as Label).text, "the card under the mouse can be read")
+	(buttons.call()[-1] as Button).pressed.emit()
+	_check(page.pile == "graveyard" and buttons.call().size() == 2, "the graveyard opens")
+	page.back()
+	_check(page.pile == "" and buttons.call().size() == 6 and happened == [1], "and closes again")
+	page._go_to(1)
+	_check(page.seat == 0 and buttons.call().size() == 1, "the cards of the next player")
+	game.state.view.battlefield = []
+	page.follow({})
+	_check(buttons.call().is_empty() and page.get_node("%Room").get_child_count() == 1, "says that there is nothing")
+	page.back()
+	_check(happened == [1, "closed"], "closes")
+	page.free()
+
+
 ## A turn is over when everybody at the table had theirs.
 func _test_turns() -> void:
 	for one: Array in [
@@ -1814,7 +1886,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false, "microphone": false}
+const OPTIONS := {"stops": "useful", "end_turn": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.

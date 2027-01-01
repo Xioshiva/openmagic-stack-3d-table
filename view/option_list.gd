@@ -24,6 +24,7 @@ const KEYS: Array = [
 	[["W", "A", "S", "D"], "Move the view"],
 	[["X", "C", "Right button"], "Turn the view"],
 	[["show_phases"], "Show phases"],
+	[["cards_large"], "One player's cards, flat and large"],
 	[["journal"], "Journal"],
 	[["full_screen"], "Full screen"],
 ]
@@ -61,6 +62,7 @@ func _gameplay(answers: Answers) -> void:
 	add_child(boxes)
 	for one: Array in [
 			["auto_pay", "Auto tap", "Pays mana for you. Without it you choose what to tap for every cost"],
+			["end_turn", "Wait before my turn ends", "Your turn ends when you press End turn. Without it, it ends by itself when there is nothing left that you could use"],
 			["phases", "Show phases", "The steps of the turn at the left, with their stops"],
 			["face_me", "Everyone's cards face me", "Cards of the others are turned to you, and not to their owner"],
 			["order_triggers", "Auto order triggered abilities", "Your triggers go on the stack by themselves, and what triggered first happens first. Without it you choose the order"]]:

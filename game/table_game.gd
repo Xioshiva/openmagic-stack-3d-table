@@ -22,10 +22,11 @@ var setup: Dictionary
 var seat := 0
 ## stops: "useful", "possible" or "always", see auto_choice.
 ## stop_at: steps where the player always wants to be asked, see Stops.
+## end_turn: the player's own turn never ends before they say so.
 ## auto_pay: let the engine pay mana costs, unless it costs life.
 ## order_triggers: several triggers of the player go on the stack by themselves.
 ## delay: the pause after each visible event, in seconds. At 0 there is still one picture for each.
-var settings := {"stops": "useful", "auto_pay": true, "order_triggers": true, "delay": 0.55}
+var settings := {"stops": "useful", "end_turn": true, "auto_pay": true, "order_triggers": true, "delay": 0.55}
 
 var state := {}
 var log: Array[String] = []
@@ -560,12 +561,21 @@ func _way_to_skip() -> String:
 	return "before" if left > 0 else "past" if left < 0 else "there"
 
 
+## The same with the last main phase of the player's own turn, from where it would end by itself if nothing can be used.
+## Whoever goes on to a later step or to the next turn has said so already.
+func stops_now() -> Dictionary:
+	var out := stops().duplicate(true)
+	if settings.get("end_turn", true) and (skip.is_empty() or _way_to_skip() == "past") and not Stops.has(out, "mine", "postcombat_main"):
+		Stops.mark(out, "mine", "postcombat_main", true)
+	return out
+
+
 ## What the engine may answer for the player: "Answers without asking" in its docs/SESSION.md.
 func prefs() -> Dictionary:
 	var way: Variant = null
 	if skip:
 		way = {"turn": skip.turn, "step": skip.step if skip.step else null, "whatever_happens": skip.get("whatever_happens", false)}
-	return {"stops": settings.stops, "stop_at": Stops.in_full(stops()), "full_control": full_control, "auto_pay": settings.auto_pay, "skip": way}
+	return {"stops": settings.stops, "stop_at": Stops.in_full(stops_now()), "full_control": full_control, "auto_pay": settings.auto_pay, "skip": way}
 
 
 ## The option to take without asking the player, or null to ask.

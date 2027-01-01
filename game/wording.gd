@@ -142,6 +142,8 @@ static func _question(game: TableGame, me: int) -> String:
 				return turn + Signs.text("%s %s floating. What you don't use is lost after this step." % ["You have" if me == game.seat else "They have", mana(lost)])
 			# At a stop, or with full control.
 			if decision.options.all(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "pass"):
+				if view.active == me and me == game.seat and view.step == "postcombat_main":
+					return "You can use nothing now. End your turn when you are ready."
 				var step: String = Stops.NAMES.get(Stops.SHARES.get(view.step, view.step), view.step).to_lower()
 				return "%s turn, %s. You can use nothing now." % ["Your" if view.active == me and me == game.seat else "%s's" % game.state.names[view.active], step]
 			return turn + outlook(game, me) + "Click or drag a glowing card to use it."
@@ -404,6 +406,40 @@ static func about(card: Dictionary, names: Array, me: int, band := [], partner_n
 		if "Siege" in card.now.get("subtypes", []):
 			var whose: int = card.now.controller
 			out.append("Once its defense is gone, %s may cast its other side." % ("you" if whose == me else names[whose]))
+	return out
+
+
+## Everything to be known about a card, for reading it beside its picture. `game` can be null if nobody plays yet.
+static func all_about(game: TableGame, card: Dictionary, me: int) -> String:
+	var lines := PackedStringArray()
+	var now: Dictionary = card.now
+	if now.name == "" and card.get("known_as"):
+		lines.append(card.known_as)
+	else:
+		lines.append(now.name if now.name else "A face-down card")
+		var strong := strength(card)
+		lines.append(type_line(now, card.token) + ("   " + strong if strong else ""))
+		lines.append_array(about(card, game.state.names if game else [], me, mates(game, card.get("id", -1)) if game else [], partner(game, card) if game else ""))
+		if card.text:
+			lines.append(rules(card.text))
+	for kind: String in card.counters:
+		if kind not in ["loyalty", "defense"]:  # they stand behind the types
+			lines.append("%d × %s counter" % [card.counters[kind], kind])
+	return Signs.text("\n".join(lines))
+
+
+## The same in a few words, for writing them on the card.
+static func notes(card: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	if card.damage:
+		out.append("%d damage" % card.damage)
+	for kind: String in card.counters:
+		if kind not in ["loyalty", "defense"]:
+			out.append("%d × %s" % [card.counters[kind], kind])
+	if card.get("lights"):
+		out.append("Visit on\n" + lights(card, ", "))
+	if card.get("stickers"):
+		out.append("1 sticker" if card.stickers.size() == 1 else "%d stickers" % card.stickers.size())
 	return out
 
 

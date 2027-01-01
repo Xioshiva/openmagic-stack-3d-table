@@ -54,6 +54,11 @@ func _test_stops(engine: RefCounted, setup: Dictionary) -> void:
 		for turn: Dictionary in turns:
 			for step: String in all[turn.whose]:
 				_check(turn.steps.has(step), "no question at the stop %s, %s" % [step, turn])
+	# Ann's own turns end when she says so, or by themselves if she wants that.
+	for waits: bool in [true, false]:
+		var own := (await _watch(engine, setup, Stops.none(), false, false, waits)).filter(func(turn: Dictionary) -> bool: return turn.whose == "mine")
+		_check(own.size() > 1, "too few turns of her own: %d" % own.size())
+		_check(own.all(func(turn: Dictionary) -> bool: return turn.steps.has("postcombat_main")) == waits, "her turns end by themselves, or never do: %s" % [own])
 	for turn: Dictionary in await _watch(engine, setup, Stops.none(), false, true):
 		_check(not turn.steps.has("upkeep") and not turn.steps.has("begin_combat"), "a question where no stop is: %s" % turn)
 	for turn: Dictionary in await _watch(engine, setup, Stops.none(), true, true):
@@ -62,13 +67,13 @@ func _test_stops(engine: RefCounted, setup: Dictionary) -> void:
 
 
 ## Which steps Ann was asked in, for each turn that was over before the game was: [{whose, steps}].
-func _watch(engine: RefCounted, setup: Dictionary, stop_at: Dictionary, full: bool, skipping: bool) -> Array:
+func _watch(engine: RefCounted, setup: Dictionary, stop_at: Dictionary, full: bool, skipping: bool, waits := true) -> Array:
 	var out := []
 	if not engine.start(setup):
 		_check(false, engine.problem)
 		return out
 	var game := TableGame.new(engine, setup)
-	game.settings = {"stops": "useful", "stop_at": stop_at.duplicate(true), "auto_pay": true, "delay": 0.0}
+	game.settings = {"stops": "useful", "stop_at": stop_at.duplicate(true), "end_turn": waits, "auto_pay": true, "delay": 0.0}
 	game.full_control = full
 	await game.run()
 	var turn := 0

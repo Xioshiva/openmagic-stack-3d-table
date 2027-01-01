@@ -65,14 +65,21 @@ func usable_cards() -> Array:
 	return %Cards.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.has_meta("usable"))
 
 
-func _card(card: Dictionary, can: bool, faces: CardFaces) -> Button:
+## A frame with room for the picture of a card, which is its only child. It is lit up if the card can be chosen.
+static func button(can: bool) -> Button:
 	var out := Button.new()
-	out.custom_minimum_size = CARD
 	out.focus_mode = Control.FOCUS_NONE
 	out.theme_type_variation = &"CardButtonOn" if can else &"CardButton"
 	var face := Style.card_picture(Vector2.ZERO)
 	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
 	out.add_child(face)
+	return out
+
+
+func _card(card: Dictionary, can: bool, faces: CardFaces) -> Button:
+	var out := button(can)
+	out.custom_minimum_size = CARD
+	var face: TextureRect = out.get_child(0)
 	if can:
 		out.set_meta("usable", true)
 	if card.is_empty():
