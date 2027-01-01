@@ -17,6 +17,9 @@ var lines: Array[Dictionary] = []
 ## When the engine's events happened: [how many there were, second]. A saved game keeps this, because the engine only
 ## repeats the events.
 var times: Array = []
+## Cards that were only seen, and that no event names: {id: [name, number of the card, seat]}. A hand that went back
+## into the library is one. A saved game keeps this as well, or it could only count those cards later.
+var seen := {}
 ## Tells the time, in seconds. Tests have their own.
 var clock: Callable = Time.get_unix_time_from_system
 
@@ -40,12 +43,20 @@ var _place := 0
 var _open := {}
 
 
-## `old_times` are those of a saved game, and null for a new one.
-func _init(engine: RefCounted, old_times: Variant = null) -> void:
+## `old_times` and `old_seen` are those of a saved game. The times are null for a new one.
+func _init(engine: RefCounted, old_times: Variant = null, old_seen: Variant = null) -> void:
 	_engine = engine
 	_past = old_times != null
 	if _past:
 		times = old_times
+	if old_seen is Dictionary:
+		for id: Variant in old_seen:
+			var one: Variant = old_seen[id]
+			# Somebody may have written into the file.
+			if not (id is int and one is Array and one.size() == 3 and one[0] is String and (one[1] == null or one[1] is int) and one[2] is int):
+				continue
+			seen[id] = one
+			_known[id] = one.duplicate()
 
 
 ## Reads all these events, which come after the first `from`. `turn_of` is called with each of them and returns the turn of
@@ -154,6 +165,7 @@ func _learn(events: Array, view: Dictionary) -> void:
 	for c: Dictionary in cards:
 		if c.get("now") and not _known.has(int(c.id)):
 			_known[int(c.id)] = [c.now.name, c.get("card"), int(c.now.get("controller", c.get("owner", -1)))]
+			seen[int(c.id)] = _known[int(c.id)].duplicate()
 
 
 func _know(id: int, card: int, seat: int) -> void:

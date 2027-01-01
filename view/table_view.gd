@@ -631,9 +631,27 @@ func _process(delta: float) -> void:
 	# One's own character would sit in front of the camera.
 	var own := people[game.seat]
 	var there := camera.global_position - own.global_position
-	own.visible = filming or Vector2(there.x, there.z).length() > 1.0 and camera.global_position.z < own.global_position.z - 0.2
+	var from_above := camera.global_basis.z.y > 0.9
+	own.visible = filming or not from_above and Vector2(there.x, there.z).length() > 1.0 and camera.global_position.z < own.global_position.z - 0.2
+	_face_words(camera, delta)
 	hud.place_plates(camera, people, game.seat)
 	hud.fade_showcase(_may_answer(), delta)
+
+
+## Whoever looks from another side of the table can read the words on the cards too. They only turn when somebody else
+## sits across, so that they lie still while the view moves a little.
+func _face_words(camera: Camera3D, delta: float) -> void:
+	var looks := atan2(-camera.global_basis.x.z, camera.global_basis.x.x)
+	var goal := 0.0
+	for one in people:
+		var turn := one.global_rotation.y
+		if absf(angle_difference(looks, turn)) < absf(angle_difference(looks, goal)) - 0.01:
+			goal = turn
+	if is_zero_approx(angle_difference(Card3D.facing, goal)):
+		return
+	Card3D.facing = goal if absf(angle_difference(Card3D.facing, goal)) < 0.01 else lerp_angle(Card3D.facing, goal, 1 - exp(-9 * delta))
+	for card: Card3D in cards.values():
+		card.turn_words()
 
 
 # ---- What the player can do ----

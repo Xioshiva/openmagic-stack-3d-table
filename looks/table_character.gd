@@ -37,6 +37,7 @@ var lifted_card := 0
 var _time := randf() * 10.0
 var _lift_until := 0.0
 var _feel_until := 0.0
+var _felt_since := 0.0
 var _gesture := 0.0
 var _head: Node3D
 var _pupils: Array[Node3D] = []
@@ -47,8 +48,17 @@ var _grip := 0.0
 
 ## Shows a feeling for a while: one of FEELINGS.
 func feel(what: String, seconds := 2.5) -> void:
+	if what != feeling or _time >= _feel_until:
+		_felt_since = _time
 	feeling = what
 	_feel_until = _time + seconds
+
+
+## How much of a laugh there is in being happy, from 0 to 1. A laugh shuts the eyes, so it comes in short bursts, and in
+## between one can see what goes on.
+func laugh() -> float:
+	var t := fposmod(_time - _felt_since, 3.4)
+	return strength * smoothstep(0.0, 0.15, t) * smoothstep(0.95, 0.65, t) if feeling == "happy" else 0.0
 
 
 ## Moves the free hand, as if to play a card.
@@ -99,6 +109,12 @@ func _ready() -> void:
 	shape.position.y = 0.2 + capsule.height / 2
 	body.add_child(shape)
 	add_child(body)
+
+
+## Whoever is not to be seen does not move either: who does not play this time, and oneself behind the camera.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_READY:
+		set_process(is_visible_in_tree())
 
 
 func _process(delta: float) -> void:

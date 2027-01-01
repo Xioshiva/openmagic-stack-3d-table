@@ -11,6 +11,7 @@ var wanted := false
 ## Whether this player is speaking now. Then the name is there as well.
 var speaking := false
 var _color := Color.WHITE
+var _edge: Variant  # the color of its frame now
 var _lost := false
 var _fading: Tween
 
@@ -35,10 +36,12 @@ func belongs_to(who: String, color: Color, portrait: Texture2D = null) -> void:
 ## `marked` when the player can be chosen or is attacked, `active` when it is their turn.
 func show_player(p: Dictionary, commander_damage: int, marked: bool, active: bool) -> void:
 	var edge := Style.GOLD if marked else _color if active else _color.darkened(0.45)
-	var colors := {"#ffe9b0": edge.lightened(0.55), "#c98f45": edge, "#7d4a22": edge.darkened(0.45)}
-	if marked or active:
-		colors["#1d2250"] = edge.darkened(0.62)
-	add_theme_stylebox_override("panel", Style.frame(Style.drawing("plate", colors), Vector2(20, 20), Vector2(12, 7), 7))
+	if edge != _edge:
+		_edge = edge
+		var colors := {"#ffe9b0": edge.lightened(0.55), "#c98f45": edge, "#7d4a22": edge.darkened(0.45)}
+		if marked or active:
+			colors["#1d2250"] = edge.darkened(0.62)
+		add_theme_stylebox_override("panel", Style.frame(Style.drawing("plate", colors), Vector2(20, 20), Vector2(12, 7), 7))
 	_lost = p.lost
 	(%Life as Label).text = "out" if p.lost else str(int(p.life))
 	var cards := "hand %d   library %d" % [p.hand_size, p.library_size]

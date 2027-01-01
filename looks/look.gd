@@ -37,7 +37,9 @@ func about(index: int) -> Dictionary:
 	@warning_ignore("integer_division")
 	var times := index / AGAIN
 	if times:
-		out.color = again()[(times - 1) % again().size()]
+		var colors := again()
+		# A look with few characters needs more of them: each a good way around the color wheel from the one before.
+		out.color = colors[times - 1] if times <= colors.size() else Color.from_hsv(fmod(0.09 + times * 0.382, 1), 0.62, 0.95)
 	return out
 
 

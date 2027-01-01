@@ -83,6 +83,7 @@ inside, which `tools/licences.py` collects.
 - Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
 - Hold the right mouse button to turn the view, the middle one or W A S D to move it, X and C also turn it, and use
   the wheel to go closer. 1 is your seat, 2 the view from above, 3 to 7 the other seats.
+  The words on the cards turn to where you look from.
 - Every number of players has a table of its own shape: an hourglass for two, a clover for three, a compass for four, a
   flower for five and a crown for six, where you sit at its foot and three look at you from between its points. The start screen
   already shows the one for the number that you choose.
