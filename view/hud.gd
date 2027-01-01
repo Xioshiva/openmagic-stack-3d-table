@@ -134,7 +134,7 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 		pill.disabled = not game.can_skip() or i <= PHASES.map(func(p: Array) -> String: return p[1]).find(step)
 		pill.theme_type_variation = &"StepNow" if PHASES[i][1] == step else &"StepButton"
 	(_phases.get_child(-1) as Button).disabled = not game.can_skip()
-	_turn.text = "Turn %d\n%s" % [view.turn, game.state.names[view.active]] if view.turn else "Opening\nhands"
+	_turn.text = "Turn %d\n%s" % [game.table_turn, game.state.names[view.active]] if view.turn else "Opening\nhands"
 	_show_question(game, plain, by_player)
 	_show_plates(game, by_player)
 	for i in range(_log_lines, game.log.size()):

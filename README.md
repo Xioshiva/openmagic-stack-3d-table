@@ -41,6 +41,7 @@ inside, which `tools/licences.py` collects.
   more than one way to use it, a menu opens.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
   empty table ends the pause after what just happened.
+- A turn is over when everybody at the table had theirs: turn 3 is the third one of each player.
 - Enter passes until there is something to answer, or until the next turn. Shift + Enter passes the whole turn, also past
   what others cast and past your stops, and only asks you about blocks. Z takes back a spell that you are still paying
   for, or who fights whom. Who attacks or blocks is only settled by its button or Space, never by Enter.
