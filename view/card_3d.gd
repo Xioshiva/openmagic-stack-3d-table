@@ -41,12 +41,17 @@ var faded := false
 
 var _body: MeshInstance3D
 var _glow: MeshInstance3D
+## How far around the table we look from, in radians. All words on cards can be read from there, see `turn_words`.
+static var facing := 0.0
+
 var _badge: Label3D
 var _notes: Label3D
 var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
 var _shade: MeshInstance3D
 var _zzz: Zzz
+## What is written on it now: strength, color, notes, whether it is sick, whether it is a wide card.
+var _written := []
 var _tag: StackTag
 var _bump := 0.0
 var _hop := 0.03
@@ -157,11 +162,11 @@ func _fit_plate(plate: MeshInstance3D, label: Label3D) -> void:
 		plate.set_instance_shader_parameter("border", label.modulate)
 
 
-## Turns the words towards our seat, however the card lies, and keeps their plates inside its corner.
-func _turn_words() -> void:
+## Turns the words to where we look from, however the card lies, and keeps their plates inside its corner.
+func turn_words() -> void:
 	if not (_badge.text or _notes.text) or global_basis.y.normalized().y < 0.95:
 		return
-	var upright := Basis(Vector3.RIGHT, -PI / 2).scaled(Vector3.ONE * global_basis.x.length())
+	var upright := (Basis(Vector3.UP, facing) * Basis(Vector3.RIGHT, -PI / 2)).scaled(Vector3.ONE * global_basis.x.length())
 	_badge.global_basis = upright
 	_notes.global_basis = upright
 	if _badge.text:
@@ -277,18 +282,11 @@ func dress(front: Material, back: Material) -> void:
 ## a pile: 0 for one below the top.
 func write(card: Dictionary, on_battlefield: bool, printed_strength: String, count := 1) -> void:
 	data = card
-	_badge.text = ""
-	_notes.text = ""
-	_badge_plate.hide()
-	_notes_plate.hide()
-	if _zzz:
-		_zzz.hide()
 	if card.is_empty() or not on_battlefield or count == 0:
+		_show_words("", Color.WHITE, "", false)
 		return
 	var strength := Wording.strength(card)
-	_badge.text = strength
 	var hurt: int = card.damage
-	_badge.modulate = Color("ff8a70") if hurt else Color.WHITE if strength == printed_strength else Color("9df0a8")
 	var notes := PackedStringArray()
 	if count > 1:
 		notes.append("×%d" % count)
@@ -301,19 +299,32 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 		notes.append("Visit on\n" + Wording.lights(card, ", "))
 	if card.get("stickers"):
 		notes.append("1 sticker" if card.stickers.size() == 1 else "%d stickers" % card.stickers.size())
-	if Wording.has_summoning_sickness(card):
+	var sick := Wording.has_summoning_sickness(card)
+	if sick:
 		notes.append("Summoning\nsickness")
-		if not _zzz:
-			_zzz = Zzz.new()
-			add_child(_zzz)
-		_zzz.show()
-	_notes.text = "\n".join(notes)
+	_show_words(strength, Color("ff8a70") if hurt else Color.WHITE if strength == printed_strength else Color("9df0a8"), "\n".join(notes), sick)
+
+
+## Every step of the game comes here for every card, and letters are slow to build. So only what is new is written.
+func _show_words(strength: String, color: Color, notes: String, sick: bool) -> void:
+	var now := [strength, color, notes, sick, TableLayout.is_wide(data)]
+	if now == _written:
+		return
+	_written = now
+	if sick and not _zzz:
+		_zzz = Zzz.new()
+		add_child(_zzz)
+	if _zzz:
+		_zzz.visible = sick
+	_badge.text = strength
+	_badge.modulate = Color(color, 0.45 if faded else 1.0)
+	_notes.text = notes
 	# Words need more room than "×3".
 	_notes.font_size = 40 if _notes.text.length() < 5 else 30
 	_notes.line_spacing = -8
 	_fit_plate(_badge_plate, _badge)
 	_fit_plate(_notes_plate, _notes)
-	_turn_words()
+	turn_words()
 
 
 ## What is to be known of it while it is on the stack, see StackTag.
@@ -443,7 +454,7 @@ func _process(delta: float) -> void:
 		global_basis = Basis(_axis, how) * global_basis
 		global_position.y += absf(how) * HEIGHT * 0.5 * _place.basis.x.length()
 	_cast_shade()
-	_turn_words()
+	turn_words()
 
 
 ## Moves the card on. Returns whether anything changed.

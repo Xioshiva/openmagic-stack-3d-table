@@ -310,15 +310,21 @@ func _begin() -> void:
 	var pile: Array = pack.decks.keys().filter(func(n: String) -> bool: return n != wish.deck)
 	pile.shuffle()
 	for i: int in wish.opponents:
-		var named: String = look.about(sitting[i + 1]).name
-		if seats.any(func(one: Dictionary) -> bool: return one.name == named):
-			named += " II"
+		var named := not_taken(look.about(sitting[i + 1]).name, seats.map(func(one: Dictionary) -> String: return one.name))
 		var deck: String = pile[i % pile.size()] if wish.theirs == SURPRISE else wish.theirs
 		seats.append({"name": named, "deck": _deck(pack, deck, "%s's deck" % named, problems), "bot": wish.bot})
 	if problems:
 		show_problem("\n".join(problems))
 		return
 	begun.emit({"setup": {"format": wish.format, "seed": randi(), "seats": seats}, "pack": pack, "sitting": sitting})
+
+
+## This name, or the same with a number if somebody has it already.
+static func not_taken(named: String, taken: Array) -> String:
+	for number: String in ["", " II", " III", " IV", " V"]:
+		if named + number not in taken:
+			return named + number
+	return named + " VI"
 
 
 ## Who plays, as positions in the look's characters: the player first. If there are not enough of them, some are there

@@ -259,11 +259,14 @@ void fragment() {
 	by /= all;
 	grove /= all;
 	float flat_ = smoothstep(0.55, 0.85, up.y);
+	// The rock that hangs below. No lamp reaches it, so it glows from within.
+	float below = smoothstep(0.0, -0.06, at.y);
 	float mixed = fine * 0.6 + grain * 0.4;
 	float t = TIME;
 
 	vec3 basalt = mix(vec3(0.012, 0.009, 0.011), vec3(0.085, 0.068, 0.066), mixed) * mix(0.55, 1.0, smoothstep(0.0, 0.3, small));
 	float hot = clamp(0.33 + at.y * 4.5 + (big - 0.5) * 1.5 + awake.x * 0.7, 0.0, 1.35) * smoothstep(-0.34, 0.02, at.y);
+	hot = max(hot, below * (0.34 + 0.5 * smoothstep(0.35, 0.7, big)) * (0.85 + 0.15 * sin(t * 0.8 + at.y * 14.0)));
 	float river = smoothstep(0.02 + 0.115 * hot, 0.0, crack) * smoothstep(0.05, 0.45, hot);
 	float crust = seen(noise, at * 7.0 + vec3(0.0, t * 0.09, 0.0), share);
 	vec3 lava = mix(vec3(0.9, 0.05, 0.004), vec3(1.0, 0.5, 0.07), smoothstep(0.35, 0.8, crust * 0.6 + river * 0.5)) * river * mix(0.7, 1.4, crust) * 2.8;
@@ -274,20 +277,25 @@ void fragment() {
 	vec3 shore = mix(stone, mix(moss, sand, smoothstep(0.009, -0.004, at.y)), flat_);
 
 	vec3 geode = mix(vec3(0.02, 0.017, 0.045), vec3(0.15, 0.12, 0.24), mixed) * mix(0.5, 1.0, smoothstep(0.0, 0.3, small));
-	float vein = smoothstep(0.075, 0.0, crack) * smoothstep(0.35, 0.7, big);
+	float vein = smoothstep(0.075 + 0.05 * below, 0.0, crack) * smoothstep(0.35 - 0.2 * below, 0.7 - 0.2 * below, big);
 	vec3 shine = mix(vec3(0.12, 0.75, 0.95), vec3(0.75, 0.25, 0.95), smoothstep(0.35, 0.65, fine)) * vein * (0.9 + 0.5 * sin(t * 1.1 + at.x * 9.0) + awake.z * 2.5);
 
-	vec3 night = mix(vec3(0.02, 0.026, 0.08), vec3(0.14, 0.15, 0.33), mixed);
-	float star = smoothstep(0.90, 0.97, seen(noise, at * 41.0, share)) * smoothstep(0.55, 0.8, big);
+	vec3 night = mix(vec3(0.02, 0.026, 0.08), vec3(0.14, 0.15, 0.33), mixed) * mix(1.0, 0.25 + 0.4 * smoothstep(0.0, 0.3, small), below);
+	float star = smoothstep(0.90 - 0.08 * below, 0.97, seen(noise, at * 41.0, share)) * smoothstep(0.55 - 0.4 * below, 0.8 - 0.4 * below, big);
+	vec3 cloud = mix(vec3(0.10, 0.03, 0.20), vec3(0.02, 0.10, 0.22), smoothstep(0.35, 0.65, big)) * smoothstep(0.5, 0.9, fine * 0.6 + big * 0.5) * below * 0.55;
+
+	// Water that runs down the rock
+	float runs = smoothstep(0.62, 0.8, seen(noise, vec3(at.x * 9.0, at.y * 1.3 + t * 0.11, at.z * 9.0), share)) * below * (1.0 - share.y);
 
 	// Dark earth and roots, moss on top, and threads of light in it that answer each other.
 	vec3 earth = mix(vec3(0.030, 0.020, 0.012), vec3(0.14, 0.095, 0.055), mixed) * mix(0.5, 1.0, smoothstep(0.0, 0.3, small));
 	vec3 deep_moss = mix(vec3(0.012, 0.040, 0.010), vec3(0.09, 0.19, 0.035), mixed) * mix(0.6, 1.0, smoothstep(0.0, 0.3, crack));
 	vec3 wood = mix(earth, deep_moss, smoothstep(0.35, 0.75, up.y + (big - 0.5) * 0.5));
-	float root = smoothstep(0.05, 0.0, crack) * smoothstep(0.42, 0.6, big) * (0.5 + 0.5 * sin(t * 0.9 - length(at.xz) * 14.0));
+	float root = smoothstep(0.05, 0.0, crack) * smoothstep(0.42 - 0.2 * below, 0.6 - 0.2 * below, big) * (0.5 + 0.5 * sin(t * 0.9 - length(at.xz) * 14.0));
 
 	ALBEDO = basalt * by.x + shore * by.y + geode * by.z + night * by.w + wood * grove;
-	EMISSION = lava * by.x + shine * by.z + (vec3(0.4, 0.5, 0.9) * star + night * 0.15) * by.w + vec3(0.25, 0.9, 0.22) * root * 0.5 * grove;
+	EMISSION = lava * by.x + shine * by.z + (vec3(0.4, 0.5, 0.9) * star + night * 0.15 + cloud) * by.w + vec3(0.25, 0.9, 0.22) * root * (0.5 + 0.6 * below) * grove + vec3(0.06, 0.45, 0.5) * runs * by.y;
+	EMISSION += ALBEDO * vec3(0.62, 0.5, 0.85) * max(below * 0.8, (1.0 - flat_) * 0.3);
 	// Damp rock shines, moss does not.
 	ROUGHNESS = mix(0.95, 0.5, by.x * 0.7 + by.z * 0.8 + by.w * 0.4 + by.y * smoothstep(0.006, -0.006, at.y) * 0.9);
 	SPECULAR = 0.4;

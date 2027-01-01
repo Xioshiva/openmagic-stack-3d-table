@@ -37,6 +37,7 @@ func _run() -> void:
 	await _test_mana()
 	_test_interface()
 	_test_sickness()
+	_test_card_words()
 	_test_turns()
 	_test_stack()
 	_test_journal()
@@ -50,6 +51,8 @@ func _run() -> void:
 	await _test_told()
 	await _test_room_to_start()
 	_test_idle()
+	_test_few_characters()
+	_test_unseen()
 	_test_bodies()
 	_test_arms()
 	await _test_seats()
@@ -855,6 +858,42 @@ func _test_sickness() -> void:
 	card.free()
 
 
+## Every step of the game writes on all cards, so nothing may be built anew for the same words.
+func _test_card_words() -> void:
+	var card := Card3D.new()
+	root.add_child(card)
+	var about := _permanent(1, 0, "creature")
+	about.now.merge({"power": 2, "toughness": 3}, true)
+	card.write(about, true, "2/3")
+	_check(card._badge.text == "2/3" and card._badge.modulate == Color.WHITE and card._badge_plate.visible, "the strength is on the card")
+	# Whoever writes again would change this back.
+	card._badge.text = "untouched"
+	card.write(about.duplicate(true), true, "2/3")
+	_check(card._badge.text == "untouched", "the same words are not written twice")
+	about.damage = 1
+	card.write(about, true, "2/3")
+	_check(card._badge.text == "2/3" and card._badge.modulate != Color.WHITE and "1 damage" in card._notes.text and card._notes_plate.visible, "damage is written")
+	card.fade(true)
+	about.damage = 0
+	card.write(about, true, "2/3")
+	_check(is_equal_approx(card._badge.modulate.a, 0.45) and card._notes.text == "" and not card._notes_plate.visible, "what is half there keeps faint words")
+	card.write(about, true, "2/3", 0)
+	_check(card._badge.text == "" and not card._badge_plate.visible, "nothing is written below the top of a pile")
+	card.fade(false)
+	card.write(about, true, "2/3")
+	for seat in 4:
+		for look in 4:
+			card.jump_to(Transform3D(Basis(Vector3.UP, seat * PI / 2), Vector3.ZERO))
+			Card3D.facing = look * PI / 2
+			card.turn_words()
+			var right := Vector3.RIGHT.rotated(Vector3.UP, look * PI / 2)
+			_check(card._badge.global_basis.x.normalized().is_equal_approx(right), "words are upright for whoever looks from side %d, card of seat %d" % [look, seat])
+			var at := card._badge.position
+			_check(absf(at.x) < Card3D.WIDTH / 2 and absf(at.z) < Card3D.HEIGHT / 2 and at.x > 0 and at.z > 0, "the strength stays in its corner, seen from side %d" % look)
+	Card3D.facing = 0.0
+	card.free()
+
+
 # ---- What is chosen without asking ----
 
 func _game(step: String, active: int, kind: Variant, choices: Array, stack := []) -> TableGame:
@@ -1484,6 +1523,50 @@ func _test_seats() -> void:
 	for i in 3:
 		await process_frame
 	main.free()
+
+
+## A look may have fewer characters than there are seats.
+class Few extends Look:
+	var count := 1
+
+	func characters() -> Array[Dictionary]:
+		return super().slice(0, count)
+
+
+func _test_few_characters() -> void:
+	for count in range(1, 5):
+		var look := Few.new()
+		look.count = count
+		var start := StartScreen.new()
+		start.look = look
+		start.wish.merge({"who": 0, "opponents": TableShape.MOST - 1}, true)
+		var names := []
+		var colors := []
+		for at in start.sitting_now():
+			var named := StartScreen.not_taken(look.about(at).name, names)
+			_check(named not in names and look.about(at).color not in colors, "with %d characters %s sits there twice" % [count, named])
+			names.append(named)
+			colors.append(look.about(at).color)
+		start.free()
+
+
+## Whoever cannot be seen does not cost time, and a laugh does not keep the eyes shut.
+func _test_unseen() -> void:
+	var one := TableCharacter.pawn(Color.RED)
+	one.visible = false
+	root.add_child(one)
+	_check(not one.is_processing(), "a hidden character rests")
+	one.visible = true
+	_check(one.is_processing(), "and moves again when it comes back")
+	one.feel("happy", 30)
+	var shut := 0
+	for i in 600:
+		one._process(0.02)
+		if i % 50 == 0:
+			one.feel("happy", 30)
+		shut += int(one.laugh() > 0.5)
+	_check(shut > 60 and shut < 250, "laughs come and go: %d of 600" % shut)
+	one.free()
 
 
 func _test_idle() -> void:
