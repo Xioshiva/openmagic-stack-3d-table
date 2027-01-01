@@ -50,7 +50,8 @@ func want(key: String, card: Dictionary, token: bool) -> void:
 	if _asked.has(key):
 		return
 	_asked[key] = true
-	_wanted.append({"key": key, "card": card, "token": token})
+	# Only a real card has no colours of its own. Then the token is a copy of it, and has its picture.
+	_wanted.append({"key": key, "card": card, "token": token and card.get("colors") != null})
 	if not _busy:
 		_work.call_deferred()
 
@@ -87,7 +88,7 @@ func _find_cards(cards: Array) -> void:
 
 ## Tokens share names, so this searches by size and colours.
 func _find_token(w: Dictionary) -> void:
-	var colors := "".join(PackedStringArray(w.card.get("colors", [])))
+	var colors := "".join(PackedStringArray(w.card.colors))
 	var query := "include:extras layout:token !\"%s\" c=%s" % [w.card.name, colors if colors else "c"]
 	if w.card.get("power") != null:
 		query += " pow=%s tou=%s" % [w.card.power, w.card.toughness]
