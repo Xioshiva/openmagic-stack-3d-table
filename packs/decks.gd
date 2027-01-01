@@ -2,6 +2,12 @@ class_name Decks
 extends RefCounted
 ## Ready decks. Most are the same as in the packs of openmagic-stack-web.
 
+## Real decks from the engine that are easy to play.
+const EASY := [
+	"Red: goblins", "Green: elves and big creatures", "White and blue: fliers and control",
+	"Black: creatures and removal", "Blue and red: spells",
+]
+
 const STARTER := {
 	"Red and green: creatures and burn": """16 Mountain
 8 Forest

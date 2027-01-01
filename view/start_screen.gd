@@ -694,4 +694,4 @@ func _leaders(deck: Dictionary) -> Dictionary:
 ## The list as a text that says who leads the deck, if the format wants to know.
 func _with_leader(list: String, leader: String) -> String:
 	var ways := _leaders(_read(list)) if _format().commander else {}
-	return engine.import_deck(list).list.strip_edges() if ways.is_empty() else ways.get(leader, ways.values()[0]).list
+	return (engine.import_deck(list) if ways.is_empty() else ways.get(leader, ways.values()[0])).list.strip_edges()

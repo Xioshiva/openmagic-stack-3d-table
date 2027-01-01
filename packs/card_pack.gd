@@ -57,6 +57,12 @@ class RealPack extends CardPack3D:
 	func load_into(engine: RefCounted) -> void:
 		engine.use_real_cards()
 
-	## The engine has them, because they have to fit its lists of sets and bans.
+	## The engine has them, because they have to fit its lists of sets and bans. They begin with those of the format
+	## with the strongest cards. Where every card is allowed, easy ones come first.
 	func decks_for(format: Dictionary, engine: RefCounted) -> Dictionary:
-		return engine.ready_decks(format.id)
+		var ready: Dictionary = engine.ready_decks(format.id)
+		var out := {}
+		for deck: String in ([] if format.get("pool") else Decks.EASY) + ready.keys():
+			if deck in ready:
+				out[deck] = ready[deck]
+		return out
