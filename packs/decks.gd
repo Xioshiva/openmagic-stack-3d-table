@@ -8,6 +8,27 @@ const EASY := [
 	"Black: creatures and removal", "Blue and red: spells",
 ]
 
+## For somebody's first game, with cards that say little: their own one and that of the other player.
+const FIRST: Array[String] = ["""24 Forest
+4 Grizzly Bears
+4 Runeclaw Bear
+4 Centaur Courser
+4 Garruk's Companion
+4 Giant Spider
+4 Rumbling Baloth
+4 Vastwood Gorger
+4 Giant Growth
+4 Craw Wurm""", """25 Mountain
+4 Goblin Piker
+4 Raging Goblin
+4 Canyon Minotaur
+4 Hill Giant
+4 Bonebreaker Giant
+4 Fire Elemental
+4 Shock
+4 Lava Axe
+3 Shivan Dragon"""]
+
 const STARTER := {
 	"Red and green: creatures and burn": """16 Mountain
 8 Forest

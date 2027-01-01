@@ -65,7 +65,7 @@ func _process(delta: float) -> void:
 		_unseen[seat] = 0.0 if life_is_seen(seat) else _unseen[seat] + delta
 	var seats: Array[int] = []
 	seats.assign(range(_unseen.size()))
-	view.hud.tell_about(_pointed_at(), _by_keys, seats.filter(func(i: int) -> bool: return _unseen[i] > UNSEEN), seats.filter(view.can_pick))
+	view.hud.tell_about(seat_pointed_at(), _by_keys, seats.filter(func(i: int) -> bool: return _unseen[i] > UNSEEN), seats.filter(view.can_pick))
 
 
 ## Whether the life total in front of this player is on the screen, with nobody and no window before it.
@@ -85,7 +85,7 @@ func life_is_seen(seat: int) -> bool:
 
 
 ## The player whose name, character, life total or library is under the mouse, or -1.
-func _pointed_at() -> int:
+func seat_pointed_at() -> int:
 	if _by_keys or dragged or aiming:
 		return -1
 	var seat := view.hud.seat_at(at)

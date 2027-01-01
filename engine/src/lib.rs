@@ -9,6 +9,7 @@ use rules_formats::{builtin, Deck, DeckRules, Format};
 use rules_session::{Record, Seat, Session};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 struct Rules;
@@ -103,6 +104,13 @@ impl RulesEngine {
             }
         }
         out
+    }
+
+    /// What the keywords that are data do, in a sentence or two: `{name: text}`.
+    #[func]
+    fn keywords(&self) -> VarDictionary {
+        let all: BTreeMap<_, _> = rules_core::keyword_table().map(|k| (k.name, k.text)).collect();
+        dictionary(&all)
     }
 
     /// Names of the bots a seat can have, the best one first.

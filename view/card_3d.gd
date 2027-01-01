@@ -290,15 +290,7 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	var notes := PackedStringArray()
 	if count > 1:
 		notes.append("×%d" % count)
-	if hurt:
-		notes.append("%d damage" % hurt)
-	for kind: String in card.counters:
-		if kind not in ["loyalty", "defense"]:
-			notes.append("%d × %s" % [card.counters[kind], kind])
-	if card.get("lights"):
-		notes.append("Visit on\n" + Wording.lights(card, ", "))
-	if card.get("stickers"):
-		notes.append("1 sticker" if card.stickers.size() == 1 else "%d stickers" % card.stickers.size())
+	notes.append_array(Wording.notes(card))
 	var sick := Wording.has_summoning_sickness(card)
 	if sick:
 		notes.append("Summoning\nsickness")

@@ -31,6 +31,7 @@ const CARD_LIST := preload("res://view/card_list.tscn")
 const ORDER_VIEW := preload("res://view/order_view.tscn")
 const GAME_MENU := preload("res://view/game_menu.tscn")
 const JOURNAL := preload("res://view/journal_page.tscn")
+const BOARD := preload("res://view/board_page.tscn")
 ## The steps of a turn in the order of the buttons in the scene, with their signs.
 const PHASES := [
 	["Untap", "untap", "untap"], ["Upkeep", "upkeep", "upkeep"], ["Draw", "draw", "draw"], ["Main 1", "precombat_main", "sun"], ["Combat", "begin_combat", "combat"],
@@ -53,6 +54,8 @@ var colors: Array[Color] = []
 var portraits: Array[Texture2D] = []
 
 var game_settings := {}
+## Gives hints above the question, or null.
+var guide: Guide
 ## What else there is to say about a player, for games with other people: func(seat: int) -> String.
 var note_about: Callable
 ## The player uses the keyboard or a gamepad now, not the mouse.
@@ -74,10 +77,11 @@ var _tray: CardList
 var _tray_shows: Array = []
 ## Where the player puts cards into order, and the state of the game that this belongs to.
 var _order: OrderView
+## Whose cards were shown large the last time.
+var _looked_at := -1
 var _order_of := -1
 var _plates: Array[NamePlate] = []
 var _shown_card := {}
-var _names: Array = []
 var _fight: TableGame  # the game, for who attacks together with whom
 var _me := 0
 
@@ -90,6 +94,7 @@ var _me := 0
 @onready var _preview_box: VBoxContainer = %Preview
 @onready var _preview: TextureRect = %PreviewCard
 @onready var _preview_text: Label = %PreviewText
+@onready var _explained: Label = %Explained
 @onready var _last_lines: Label = %LastLines
 @onready var _showcase: VBoxContainer = %Showcase
 @onready var _showcase_card: TextureRect = %ShowcaseCard
@@ -101,9 +106,14 @@ func _ready() -> void:
 		(_phases.get_child(i) as Button).pressed.connect(func() -> void: skip_to.emit(PHASES[i][1]))
 		Style.sign(_phases.get_child(i), PHASES[i][2], 15)
 	Style.sign(_phases.get_child(-1), "next", 15)
+	Style.sign(%CardsButton, "look")
 	Style.sign(%LogButton, "log")
 	Style.sign(%OptionsButton, "options")
 	(_phases.get_child(-1) as Button).pressed.connect(func() -> void: skip_to.emit(""))
+	(%CardsButton as Button).pressed.connect(open_board)
+	(%NoHints as Button).pressed.connect(func() -> void:
+		guide = null
+		%Guide.hide())
 	(%LogButton as Button).pressed.connect(open_journal)
 	(%OptionsButton as Button).pressed.connect(_open_options)
 	if faces:
@@ -130,7 +140,6 @@ func offer_stops(game: TableGame) -> void:
 ## into order, by their numbers, see TableView.
 func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Array, piles := [], ordered := {}) -> void:
 	var view: Dictionary = game.state.view
-	_names = game.state.names
 	_fight = game
 	_me = game.seat
 	var step: String = Stops.SHARES.get(view.step, view.step)
@@ -149,6 +158,8 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	_show_plates(game, by_player)
 	if _menu is JournalPage:
 		(_menu as JournalPage).follow()
+	elif _menu is BoardPage:
+		(_menu as BoardPage).follow(_usable_now())
 	_last_lines.text = Signs.text("\n".join(PackedStringArray(game.log.slice(-LAST_LINES))))
 	if view.result != null and not _over:
 		_over = true
@@ -178,11 +189,13 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 
 func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> void:
 	# The ways of another question would be taken for ways of this one.
-	if _menu and _menu is not GameMenu and _menu is not JournalPage and _menu_of != game.state.revision:
+	if _menu and _menu is not GameMenu and _menu is not JournalPage and _menu is not BoardPage and _menu_of != game.state.revision:
 		close_menu()
 	for b in _buttons.get_children():
 		b.queue_free()
 	_main = null
+	(%Hint as Label).text = guide.hint(game) if guide else ""
+	%Guide.visible = (%Hint as Label).text != ""
 	var view: Dictionary = game.state.view
 	if view.result != null:
 		_question.text = Wording.result(game)
@@ -504,22 +517,24 @@ func _refresh_preview() -> void:
 	if _shown_card.is_empty():
 		return
 	_show_picture(_preview, _shown_card, PREVIEW)
-	var lines := PackedStringArray()
-	var now: Dictionary = _shown_card.now
-	if now.name == "" and _shown_card.get("known_as"):
-		lines.append(_shown_card.known_as)
-	else:
-		lines.append(now.name if now.name else "A face-down card")
-		var strength := Wording.strength(_shown_card)
-		lines.append(Wording.type_line(now, _shown_card.token) + ("   " + strength if strength else ""))
-		lines.append_array(Wording.about(_shown_card, _names, _me, Wording.mates(_fight, _shown_card.get("id", -1)) if _fight else [], Wording.partner(_fight, _shown_card) if _fight else ""))
-		if _shown_card.text:
-			lines.append(Wording.rules(_shown_card.text))
-	for kind: String in _shown_card.counters:
-		if kind in ["loyalty", "defense"]:
-			continue  # they stand behind the types
-		lines.append("%d × %s counter" % [_shown_card.counters[kind], kind])
-	_preview_text.text = Signs.text("\n".join(lines))
+	_preview_text.text = Wording.all_about(_fight, _shown_card, _me)
+	_explain()
+
+
+## What the short words on the card mean, as far as there is room under it.
+func _explain() -> void:
+	var out := PackedStringArray()
+	if game_settings.get("explain", true):
+		var high := func(words: Label, text: String) -> float:
+			return words.get_theme_font("font").get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, _explained.custom_minimum_size.x, words.get_theme_font_size("font_size")).y + 4
+		# At the right, the question is below it.
+		var room: float = _root.size.y - _preview.custom_minimum_size.y - high.call(_preview_text, _preview_text.text) - (100.0 + _prompt.size.y if _preview_right else 70.0)
+		for line in Keywords.lines(_shown_card):
+			room -= high.call(_explained, line)
+			if room > 0:
+				out.append(line)
+	_explained.text = "\n".join(out)
+	_explained.visible = not out.is_empty()
 
 
 # ---- Lists ----
@@ -738,6 +753,44 @@ func open_journal() -> void:
 	_root.add_child(page)
 	page.open(_fight, faces, colors)
 	Polish.appear(page)
+
+
+## The cards of one player, flat and large. Without a seat, of whoever was looked at the last time, or of the next player.
+func open_board(seat := -1) -> void:
+	if not _fight:
+		return
+	close_menu()
+	var count: int = _fight.state.view.players.size()
+	if seat < 0:
+		seat = _looked_at
+	if seat < 0 or seat >= count:
+		seat = posmod(_fight.seat + 1, count)
+		for i in range(1, count):
+			if not _fight.state.view.players[posmod(_fight.seat + i, count)].lost:
+				seat = posmod(_fight.seat + i, count)
+				break
+	var page: BoardPage = BOARD.instantiate()
+	_menu = page
+	page.close_wanted.connect(func() -> void:
+		_looked_at = page.seat
+		close_menu())
+	page.card_picked.connect(func(id: int) -> void:
+		_looked_at = page.seat
+		close_menu()
+		card_picked.emit(id))
+	_root.add_child(page)
+	page.open(_fight, seat, faces, colors, portraits, _usable_now())
+	Polish.appear(page)
+
+
+## The cards that the question is about: {id: true}
+func _usable_now() -> Dictionary:
+	var out := {}
+	if _fight.my_turn_to_choose():
+		for o: Dictionary in _fight.state.decision.options:
+			if TableGame.object_of(o) >= 0:
+				out[TableGame.object_of(o)] = true
+	return out
 
 
 ## Big words over the table that fade by themselves.

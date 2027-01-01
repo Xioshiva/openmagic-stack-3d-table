@@ -138,6 +138,7 @@ func _ready() -> void:
 	%OwnList.add_sibling(_import)
 	_import.get_parent().move_child(_import, %OwnList.get_index())
 	_start.pressed.connect(_begin)
+	(%First as Button).pressed.connect(_begin_first)
 	(%SavedGames as Button).pressed.connect(_show_saved)
 	(%Online as Button).pressed.connect(show_online)
 	(%Options as Button).pressed.connect(_show_options)
@@ -639,6 +640,21 @@ func _begin() -> void:
 		show_problem("\n".join(problems))
 		return
 	begun.emit({"setup": {"format": wish.format, "seed": randi(), "seats": seats}, "pack": pack, "sitting": sitting})
+
+
+## A game with hints against one player, whatever else is chosen here.
+func _begin_first() -> void:
+	(%First as Button).disabled = true
+	var pack := CardPack3D.RealPack.new()
+	pack.load_into(engine)
+	var other := 1 if wish.who == 0 and look.characters().size() > 1 else 0
+	if other == wish.who:
+		other = Look.AGAIN
+	var sitting: Array[int] = [wish.who, other]
+	var mine: String = wish.name.strip_edges() if wish.name.strip_edges() else look.about(wish.who).name
+	var seats: Array = [{"name": mine, "deck": engine.parse_deck(Decks.FIRST[0])},
+		{"name": not_taken(look.about(other).name, [mine]), "deck": engine.parse_deck(Decks.FIRST[1]), "bot": _bots[0]}]
+	begun.emit({"setup": {"format": "sixty_card", "seed": randi(), "seats": seats}, "pack": pack, "sitting": sitting, "guide": true})
 
 
 ## This name, or the same with a number if somebody has it already.
