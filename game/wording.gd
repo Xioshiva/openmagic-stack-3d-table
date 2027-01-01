@@ -177,7 +177,7 @@ static func order_title(plan: OrderPlan) -> String:
 			return "Scry %d" % plan.size()
 		"to_graveyard":
 			return "Surveil %d" % plan.size()
-	return "Put them back in any order"
+	return "Put them on the bottom in any order" if plan.to_the_bottom else "Put them back in any order"
 
 
 static func order_hint(plan: OrderPlan) -> String:
@@ -192,7 +192,7 @@ static func order_hint(plan: OrderPlan) -> String:
 ## The names of the places where cards can go. `whose` is whoever owns them, or "" for the player.
 static func order_sides(plan: OrderPlan, whose: String) -> PackedStringArray:
 	var of := "your" if whose == "" else whose + "'s"
-	var out := PackedStringArray([("Top of %s library" if plan.surely_on_top else "Back into %s library") % of])
+	var out := PackedStringArray([("Bottom of %s library" if plan.to_the_bottom else "Top of %s library") % of])
 	if plan.kind == "to_bottom":
 		out.append("Bottom of %s library" % of)
 	elif plan.kind == "to_graveyard":
@@ -204,7 +204,7 @@ static func order_sides(plan: OrderPlan, whose: String) -> PackedStringArray:
 static func order_place(plan: OrderPlan, at: int, count: int, goes_away: bool, own: bool) -> String:
 	if goes_away:
 		return "Lowest" if plan.kind == "to_bottom" and count > 1 and at == count - 1 else ""
-	if plan.surely_on_top:
+	if not plan.to_the_bottom:
 		return "1st" if at == 0 and count > 5 else ("You draw it first" if own else "Drawn first") if at == 0 else {1: "2nd", 2: "3rd"}.get(at, "%dth" % (at + 1))
 	return "" if count < 2 else "Highest" if at == 0 else "Lowest" if at == count - 1 else ""
 
