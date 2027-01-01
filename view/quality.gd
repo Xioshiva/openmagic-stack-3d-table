@@ -14,13 +14,14 @@ const STEPS := {
 	"shadows": ["None", "Simple", "Soft"],
 	"light": ["Simple", "More lamps, and glow", "Everything"],
 	"scenery": ["Less", "All of it"],
+	"keywords": ["Nothing", "Small signs", "Signs, mist and light"],
 	"limit": ["30", "60", "120", "As many as possible"],
 }
 ## The step of each part, by level.
 const PRESETS := {
-	"low": {"size": 0, "smooth": 0, "fur": 0, "shadows": 1, "light": 0, "scenery": 0, "limit": 1},
-	"medium": {"size": 1, "smooth": 1, "fur": 1, "shadows": 1, "light": 1, "scenery": 1, "limit": 1},
-	"high": {"size": 2, "smooth": 1, "fur": 2, "shadows": 2, "light": 2, "scenery": 1, "limit": 1},
+	"low": {"size": 0, "smooth": 0, "fur": 0, "shadows": 1, "light": 0, "scenery": 0, "keywords": 1, "limit": 1},
+	"medium": {"size": 1, "smooth": 1, "fur": 1, "shadows": 1, "light": 1, "scenery": 1, "keywords": 2, "limit": 1},
+	"high": {"size": 2, "smooth": 1, "fur": 2, "shadows": 2, "light": 2, "scenery": 1, "keywords": 2, "limit": 1},
 }
 ## So many dots of the 3D picture are drawn, whatever the size of the window. It is then stretched to fill the
 ## window. Words and buttons always stay sharp.

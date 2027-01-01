@@ -4,7 +4,7 @@ extends VBoxContainer
 
 signal changed
 
-const PARTS := {"size": "Picture size", "smooth": "Smooth edges", "fur": "Fur", "shadows": "Shadows", "light": "Light", "scenery": "Scenery", "limit": "Pictures a second"}
+const PARTS := {"size": "Picture size", "smooth": "Smooth edges", "fur": "Fur", "shadows": "Shadows", "light": "Light", "scenery": "Scenery", "keywords": "Keywords on cards", "limit": "Pictures a second"}
 const SOUNDS := {"master": "Master", "music": "Music", "sound": "Effects", "room": "Ambience"}
 ## What the keys do while playing: actions of the Input Map, or words, and what for. An empty one begins the second column.
 const KEYS: Array = [

@@ -7,6 +7,8 @@ const TOP := Look.TABLE_HEIGHT + 0.0015
 const GAP := 0.014
 ## How far the next card of a pile sticks out, for a card of size 1.
 const STEP := Vector2(0.01, 0.011)
+## How far what flies hovers over the cloth, for a card of size 1.
+const HOVER := 0.02
 ## How deep a row is that stands in the middle before a player.
 const ROW := 0.215
 
@@ -265,6 +267,9 @@ func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dic
 		var first: Dictionary = group[0]
 		var under: Array = hosts.get(first.id, [])
 		var level := (i if forward else row.size() - 1 - i) % 24 * 0.6 if squeeze < 1 else 0.0
+		# Where cards overlap, it would hide the title of the next one.
+		if squeeze == 1 and Keywords.of(first) & Keywords.FLYING:
+			level = HOVER / Card3D.THICKNESS
 		var ahead := 0.03 if fighting.has(first.id) and players == 2 else 0.0
 		var middle := space * Vector3(x + lengths[i] / 2, TOP, z - ahead)
 		var pile_size := mini(group.size() - 1, 5)

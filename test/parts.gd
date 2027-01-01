@@ -116,6 +116,7 @@ func _run() -> void:
 	await _test_mana()
 	_test_interface()
 	_test_sickness()
+	_test_keywords()
 	_test_card_words()
 	_test_turns()
 	_test_stack()
@@ -418,10 +419,46 @@ func _test_told() -> void:
 		heard.clear()
 		view._story._end(winner)
 		_check(heard == ["win" if winner == me else "lose"], "the end of the game is heard: %s" % [heard])
+	await _test_keyword_moments(view, me, heard)
 	main.leave()
 	for i in 3:
 		await process_frame
 	main.free()
+
+
+## One creature with four keywords fights: what matters for each is seen, and nothing is told twice or too early.
+func _test_keyword_moments(view: TableView, me: int, heard: Array[String]) -> void:
+	var story := view._story
+	var ids := view.cards.keys().slice(0, 2)
+	var by: Card3D = view.cards[ids[0]]
+	var target: Card3D = view.cards[ids[1]]
+	var about := _permanent(ids[0], me, "creature")
+	about.now.keywords = ["flying", "trample", "deathtouch", "lifelink"]
+	by.write(about, true, "1/1")
+	target.write(_permanent(ids[1], 1 - me, "creature"), true, "1/1")
+	_check(view.card_of(-7) == null, "a card that nobody knows is no card")
+	var fight := [
+		{"type": "damage", "source": ids[0], "to": {"object": ids[1]}, "amount": 1, "combat": true}, {"type": "damage", "source": ids[0], "to": {"player": 1 - me}, "amount": 3, "combat": true},
+		{"type": "life_lost", "player": 1 - me, "amount": 3}, {"type": "life_gained", "player": me, "amount": 4},
+	].map(func(e: Dictionary) -> Dictionary: return {"event": e, "text": ""})
+	for strong: bool in [true, false]:
+		view.game.settings.effects = strong
+		view.use_settings()
+		heard.clear()
+		story.tell(fight)
+		_check(story._run_over == {ids[0]: ids[1]}, "who tramples over a blocker is known: %s" % story._run_over)
+		_check(view.moments.get_child_count() == (2 if strong else 0), "the ground tears and life streams only with effects: %d" % view.moments.get_child_count())
+		_check(story._poisoned.has(ids[1]) == strong, "and only then is there poison")
+		_check(not strong or story._poisoned[ids[1]] > story._hits[ids[0]], "the poison comes after the blow")
+		if strong:
+			_check(not "heal" in heard, "life is gained when it arrives")
+		for i in 60:
+			if "heal" in heard:
+				break
+			await create_timer(0.05).timeout
+		_check(heard.count("heal") == 1, "and it is heard once: %s" % [heard])
+	view.game.settings.effects = true
+	view.use_settings()
 
 
 # ---- Where cards lie ----
@@ -1070,6 +1107,42 @@ func _test_sickness() -> void:
 	says.call({})
 	_check(not says.call({"sick": false}), "and when it may attack")
 	card.free()
+
+
+## The signs for keywords, and where what flies lies.
+func _test_keywords() -> void:
+	var about := _permanent(1, 0, "creature")
+	_check(Keywords.of(about) == 0, "a card without keywords has none")
+	about.now.keywords = ["vigilance", {"ward": {"mana": "{2}"}}, "trample", "flying"]
+	_check(Keywords.of(about) == Keywords.FLYING | Keywords.TRAMPLE, "keywords are read, also beside those with a cost")
+	var all := 0
+	for word: String in Keywords.BITS:
+		_check(Keywords.BITS[word] == 1 << Keywords.BITS.values().find(Keywords.BITS[word]) and not all & Keywords.BITS[word], "%s has a bit of its own, at its place" % word)
+		all |= Keywords.BITS[word]
+	var vehicle := about.duplicate(true)
+	vehicle.now.types = ["artifact"]
+	_check(Keywords.of(vehicle) == 0, "what is no creature does not fly")
+	var card := Card3D.new()
+	root.add_child(card)
+	card.write(_permanent(1, 0, "creature"), true, "1/1")
+	_check(card.signs == null, "nothing is made for a card without keywords")
+	card.write(about, true, "1/1")
+	_check(card.signs != null and card.signs.visible, "a card shows its keywords")
+	_check(card.signs.get_instance_shader_parameter("signs") == (1 | 2 << 5), "from the top on, without gaps")
+	card.write(about, true, "1/1", 0)
+	_check(not card.signs.visible, "but not below the top of a pile")
+	card.write(about, true, "1/1")
+	card.write(about, false, "1/1")
+	_check(not card.signs.visible and card.powers == Keywords.of(about), "nor when it has left, though it still strikes as what it was")
+	card.free()
+	for each: int in [1, 40]:
+		var view := {"battlefield": [], "combat": []}
+		for i in each * 2:
+			view.battlefield.append(_permanent(i, 0, "creature"))
+			view.battlefield[i].now.keywords = ["flying"] if i % 2 else []
+		var places := TableLayout.new(2, 0).battlefield(view)
+		var above: float = places[1].place.origin.y - places[0].place.origin.y
+		_check((above > 0.01) == (each == 1), "what flies hovers, unless the cards overlap: %.4f with %d" % [above, each * 2])
 
 
 ## Every step of the game writes on all cards, so nothing may be built anew for the same words.

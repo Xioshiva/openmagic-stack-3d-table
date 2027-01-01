@@ -34,6 +34,7 @@ var _coming := AttackWords.new()
 var _came_from := {}  # id: [zone, seat], for cards that are new on the table
 var _was := {}  # id before this change: Card3D
 var effects := Effects.new()
+var moments := KeywordMoments.new(effects)
 ## What the characters look at.
 var attention: Attention
 var _places := Places.new()
@@ -82,6 +83,7 @@ func _ready() -> void:
 	add_child(_arrows)
 	add_child(_coming)
 	add_child(effects)
+	add_child(moments)
 	add_child(_input)
 	add_child(_story)
 	add_child(TargetSigns.new(self, _input))
@@ -169,6 +171,7 @@ func use_settings() -> void:
 func _choose_effects() -> void:
 	effects.strong = game.settings.get("effects", true)
 	Zzz.show_all(effects.strong)
+	KeywordSigns.use(Quality.now.keywords, effects.strong)
 
 
 func color_of(seat: int) -> Color:
@@ -278,6 +281,8 @@ func _place_cards() -> void:
 	_place_stack(wanted)
 	for id: int in cards.keys():
 		if not wanted.has(id):
+			# A token that is gone may still strike.
+			_was[id] = cards[id]
 			_send_away(cards[id])
 			cards.erase(id)
 	_came_from.clear()
@@ -599,7 +604,8 @@ func show_life(seat: int) -> void:
 
 ## The card with this number, also if it had it only before this change.
 func card_of(id: int) -> Card3D:
-	return _was[id] if _was.has(id) else cards.get(id)
+	var card: Variant = _was.get(id, cards.get(id))
+	return card if is_instance_valid(card) else null
 
 
 ## Whether the top of the stack is somebody else's and we may answer.
@@ -659,6 +665,7 @@ func _face_words(camera: Camera3D, delta: float) -> void:
 	if is_zero_approx(angle_difference(Card3D.facing, goal)):
 		return
 	Card3D.facing = goal if absf(angle_difference(Card3D.facing, goal)) < 0.01 else lerp_angle(Card3D.facing, goal, 1 - exp(-9 * delta))
+	KeywordSigns.face(Card3D.facing)
 	for card: Card3D in cards.values():
 		card.turn_words()
 

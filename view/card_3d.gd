@@ -50,6 +50,10 @@ var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
 var _shade: MeshInstance3D
 var _zzz: Zzz
+## The keywords that it has, or had when it was last on the battlefield, as the bits of Keywords.
+var powers := 0
+## What is to be seen of them, once it had any.
+var signs: KeywordSigns
 ## What is written on it now: strength, color, notes, whether it is sick, whether it is a wide card.
 var _written := []
 var _tag: StackTag
@@ -71,6 +75,8 @@ var _wait := 0.0
 ## The blow: from 0 to 1, and how far it goes.
 var _blow := 1.0
 var _blow_by := Vector3.ZERO
+## How high it rises on the way there.
+var _blow_high := 0.0
 
 
 func _init() -> void:
@@ -282,6 +288,9 @@ func dress(front: Material, back: Material) -> void:
 ## a pile: 0 for one below the top.
 func write(card: Dictionary, on_battlefield: bool, printed_strength: String, count := 1) -> void:
 	data = card
+	if card and on_battlefield:
+		powers = Keywords.of(card)
+	_show_signs(powers if card and on_battlefield and count > 0 else 0)
 	if card.is_empty() or not on_battlefield or count == 0:
 		_show_words("", Color.WHITE, "", false)
 		return
@@ -319,6 +328,15 @@ func _show_words(strength: String, color: Color, notes: String, sick: bool) -> v
 	turn_words()
 
 
+func _show_signs(of: int) -> void:
+	if of and not signs:
+		signs = KeywordSigns.new()
+		signs.fade(faded)
+		add_child(signs)
+	if signs:
+		signs.show_for(of)
+
+
 ## What is to be known of it while it is on the stack, see StackTag.
 func tag(order: int, who: String, color: Color, fate: int, seen: float) -> void:
 	if not _tag:
@@ -342,6 +360,8 @@ func fade(on: bool) -> void:
 		part.transparency = 0.68 if on else 0.0
 	for words: Label3D in [_badge, _notes]:
 		words.modulate.a = 0.45 if on else 1.0
+	if signs:
+		signs.fade(on)
 
 
 func shine(how: String) -> void:
@@ -362,10 +382,11 @@ func bump(high := 0.03) -> void:
 	_hop = high
 
 
-## How heavy it is, from 0 to 1: a creature by its power, everything else is only paper.
+## How heavy it is, from 0 to 1: a creature by its power, everything else is only paper. What flies comes down softly.
 func weight() -> float:
 	var power: Variant = data.now.power if data else null
-	return clampf(0.12 + 0.88 * (power - 1) / 7.0, 0.12, 1.0) if power != null else 0.0
+	var out := clampf(0.12 + 0.88 * (power - 1) / 7.0, 0.12, 1.0) if power != null else 0.0
+	return out * 0.35 if powers & Keywords.FLYING else out
 
 
 ## The number font of this table: smooth from far away.
@@ -411,14 +432,22 @@ func lies() -> bool:
 	return absf(goal.basis.y.normalized().y) > 0.95
 
 
-## Strikes at something and comes back. A flight waits for it. Returns the time until it hits.
+## Strikes at something and comes back. A flight waits for it. What flies rises and comes down on it. Returns the
+## time until it hits.
 func strike(at: Vector3, wait := 0.0) -> float:
 	_blow = -wait / BLOW
+	_blow_high = 0.16 if powers & Keywords.FLYING else 0.0
 	var far := at - _place.origin
 	_blow_by = far.limit_length(clampf(far.length() * 0.6, 0.04, 0.42)) + Vector3(0, 0.03, 0)
 	if is_flying():
 		_wait = maxf(_wait, wait + BLOW * 0.8)
 	return wait + BLOW * HIT
+
+
+## A flight that it is about to begin waits for so long, because something still happens to it here.
+func hold(seconds: float) -> void:
+	if is_flying():
+		_wait = maxf(_wait, seconds)
 
 
 ## How long a blow takes, and which part of it is over when it hits.
@@ -440,7 +469,10 @@ static func _reach(t: float) -> float:
 func _process(delta: float) -> void:
 	if not _move(delta):
 		return
-	global_transform = _place.translated(Vector3(0, sin(_bump * PI) * _hop + _raise, 0) + _blow_by * _reach(_blow))
+	var high := sin(_bump * PI) * _hop + _raise
+	if _blow_high > 0 and _blow > 0 and _blow < HIT:
+		high += sin(_blow / HIT * PI) * _blow_high
+	global_transform = _place.translated(Vector3(0, high, 0) + _blow_by * _reach(_blow))
 	if _tremble > 0:
 		var how := _tremble * _tremble * sin((1 - _tremble) * 22) * 0.16 * _weight
 		global_basis = Basis(_axis, how) * global_basis
@@ -512,7 +544,9 @@ func _cast_shade() -> void:
 		return
 	var size := global_basis.x.length()
 	var flat := Vector3(global_basis.z.x, 0, global_basis.z.z).normalized()
-	_shade.global_transform = Transform3D(Basis(Vector3.UP.cross(flat), Vector3.UP, flat).scaled(Vector3.ONE * size * (1 + up * 1.6)), Vector3(global_position.x + up * 0.12, Look.TABLE_HEIGHT + 0.0006, global_position.z + up * 0.12))
+	# What hovers shows it by how far its shadow is away.
+	var beside := up * (0.55 if powers & Keywords.FLYING and lies() else 0.12)
+	_shade.global_transform = Transform3D(Basis(Vector3.UP.cross(flat), Vector3.UP, flat).scaled(Vector3.ONE * size * (1 + up * 1.6)), Vector3(global_position.x + beside, Look.TABLE_HEIGHT + 0.0006, global_position.z + beside))
 	_shade.set_instance_shader_parameter("strength", (0.2 if faded else 0.62) * exp(-up * 9))
 
 
