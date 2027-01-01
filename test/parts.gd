@@ -11,8 +11,14 @@ class Still extends RefCounted:
 	var problem := ""
 	var state := {}
 	var asked := 0
+	## The option that it takes for the player, and the settings that it was told last.
+	var automatic: Variant = null
+	var prefs := {}
 
 	func handle(_seat: int, request: Dictionary) -> Dictionary:
+		if request.type == "automatic":
+			prefs = request.prefs
+			return {"type": "automatic", "revision": state.revision, "option": automatic}
 		asked += int(request.type == "choose")
 		return state
 
@@ -550,19 +556,9 @@ func _test_mana() -> void:
 	var green := [0, 0, 0, 0, 2, 0]
 	_check(with.call("upkeep", none).fleeting_mana() == [], "only one's own mana counts, and none that stays")
 	_check(with.call("upkeep", green).fleeting_mana() == green, "knows what will be lost")
-	_check(_taken(with.call("upkeep", none)) == "pass" and _taken(with.call("upkeep", green)) == "ask", "asks before mana is lost")
-	_check(_taken(with.call("upkeep", green, ["pass", tap.call(3)])) == "pass", "but not if there is no use for it")
-	_check(_taken(with.call("upkeep", green, ["pass", {"cast": 5}], [{"controller": 0, "name": "Shock"}])) == "pass", "nor while the step cannot end")
-	var by_hand: TableGame = with.call("upkeep", green, ["pass", tap.call(3)])
-	by_hand._tapped = true
-	_check(_taken(by_hand) == "ask", "whoever tapped for it is asked in any case")
-	var on_the_way: TableGame = with.call("upkeep", green)
-	on_the_way.skip = {"turn": 3, "step": "", "whatever_happens": false}
-	_check(_taken(on_the_way) == "ask", "also on the way to somewhere else")
-	on_the_way.skip.whatever_happens = true
-	_check(_taken(on_the_way) == "pass", "but not when the whole turn is passed")
-	_check(Wording.button(on_the_way, on_the_way.state.decision.options[0]) == Signs.text("Continue, lose 2{G}"), "the button says what is lost")
-	_check(Signs.text("2{G}") in Wording.question(on_the_way), "and so does the question")
+	var floating: TableGame = with.call("upkeep", green)
+	_check(Wording.button(floating, floating.state.decision.options[0]) == Signs.text("Continue, lose 2{G}"), "the button says what is lost")
+	_check(Signs.text("2{G}") in Wording.question(floating), "and so does the question")
 	_check(Wording.mana([1, 0, 0, 3, 0, 1]) == "{W}3{R}{C}", "mana in signs")
 
 	# What is tapped when everything is.
@@ -594,22 +590,28 @@ func _test_stops() -> void:
 		var game := _game(step, active, kind, choices, stack)
 		game.settings.stop_at = stop_at
 		return game
-	for skip: Dictionary in [{}, {"turn": 3, "step": ""}]:
-		for one: Array in [["upkeep", 0, "ask"], ["draw", 0, "pass"], ["draw", 1, "ask"], ["upkeep", 1, "pass"], ["first_strike_damage", 0, "ask"], ["cleanup", 1, "ask"]]:
-			var game: TableGame = at.call(one[0], one[1])
-			game.skip = skip.duplicate()
-			_check(_taken(game) == one[2], "a stop for %s, skipping %s" % [one, skip])
-		var answered: TableGame = at.call("upkeep", 0, [{"controller": 0, "name": "Shock"}])
-		answered.skip = skip.duplicate()
-		_check(_taken(answered) == "pass", "a stop waits for an empty stack")
-	var fight := ["done", {"attack": {"attacker": 7, "defender": {"player": 1}}}]
-	var attack: TableGame = at.call("declare_attackers", 0, [], "declare_attackers", fight)
-	attack.skip = {"turn": 3, "step": ""}
-	_check(_taken(attack) == "ask", "a stop at the attackers asks who attacks")
-	attack.settings.stop_at = Stops.none()
-	_check(_taken(attack) == "done", "without it nobody attacks on the way to the next turn")
+	# The engine knows when to ask. It has to hear of all that the player set, in its own words.
+	var told: TableGame = at.call("upkeep")
+	_check(_taken(told) == "ask", "answers although the engine does not")
+	told.engine.automatic = 0
+	_check(_taken(told) == "pass", "does not take what the engine says")
+	var prefs: Dictionary = told.engine.prefs
+	_check(prefs.stop_at.mine == ["upkeep", "declare_attackers", "combat_damage", "first_strike_damage"] and prefs.stop_at.theirs == ["draw", "end", "cleanup"],
+		"the engine hears of other stops: %s" % prefs.stop_at)
+	_check(prefs.stops == "useful" and prefs.auto_pay and not prefs.full_control and prefs.skip == null, "the engine hears of other settings: %s" % prefs)
+	for skip: Dictionary in [{"turn": 3, "step": ""}, {"turn": 3, "step": "end", "whatever_happens": true}]:
+		told.skip = skip
+		told.settings.merge({"stops": "always", "auto_pay": false}, true)
+		_taken(told)
+		prefs = told.engine.prefs
+		_check(prefs.skip == {"turn": 3, "step": skip.step if skip.step else null, "whatever_happens": skip.has("whatever_happens")}, "the engine hears of another way: %s" % prefs.skip)
+		_check(prefs.stops == "always" and not prefs.auto_pay, "the engine does not hear of new settings: %s" % prefs)
+	told.set_full_control(true)
+	_taken(told)
+	_check(told.engine.prefs.full_control and told.engine.prefs.skip == null, "the engine does not hear of full control")
 
 	# A fight ends the way to somewhere else, or a trick after it would be passed.
+	var fight := ["done", {"attack": {"attacker": 7, "defender": {"player": 1}}}]
 	for one: Array in [["declare_attackers", 0, fight], ["declare_blockers", 1, ["done", {"block": {"blocker": 7, "attacker": 9}}]]]:
 		var game: TableGame = at.call(one[0], one[1], [], one[0], one[2])
 		game.skip = {"turn": 3, "step": ""}
@@ -623,17 +625,6 @@ func _test_stops() -> void:
 		await game.skip_to()
 		_check(not game.can_skip() and game.engine.asked == before and game.skip.is_empty(), "chosen creatures are not passed over: %s" % one[0])
 
-	# Full control asks everything but how to pay.
-	for one: Array in [["untap", "declare_blockers", "done", "ask"], ["draw", "priority", "pass", "ask"], ["precombat_main", {"pay_mana": {"life": 0}}, "auto_pay", "auto_pay"]]:
-		var game: TableGame = at.call(one[0], 0, [], one[1], [one[2]])
-		_check(_taken(game) == one[2], "nobody is asked without it: %s" % [one])
-		game.full_control = true
-		_check(_taken(game) == one[3], "full control: %s" % [one])
-	# The same goes for cards that somebody is shown, whatever they want to skip.
-	for skip: Dictionary in [{}, {"turn": 3, "step": ""}, {"turn": 3, "step": "", "whatever_happens": true}]:
-		var shown: TableGame = at.call("precombat_main", 0, [], {"look": {"source": 1}}, ["done"])
-		shown.skip = skip
-		_check(_taken(shown) == "ask", "cards are shown, but nobody sees them: %s" % skip)
 	var read: TableGame = at.call("precombat_main", 0, [], {"look": {"source": 1}}, ["done"])
 	await read.skip_to()
 	_check(read.engine.asked == 1, "who has seen the cards cannot go on to the next turn")
@@ -645,13 +636,6 @@ func _test_stops() -> void:
 	_check(game.skip.is_empty() and game.engine.asked == 0, "and starts no other one")
 	game.set_full_control(false)
 	_check(game.engine.asked == 0, "switching it off does not answer the question")
-
-	# Passing the whole turn does not stop for what somebody casts, or for a stop.
-	for all: bool in [false, true]:
-		game = at.call("end", 1)
-		game.settings.stop_at = {"mine": [], "theirs": ["end"]}
-		game.skip = {"turn": 3, "step": "", "whatever_happens": all}
-		_check(_taken(game) == ("pass" if all else "ask"), "a stop holds unless the whole turn is passed: %s" % all)
 
 	_check(Wording.question(at.call("first_strike_damage", 1)) == "Bo's turn, combat damage. You can use nothing now.", "the question says where the game is")
 	_check(Wording.question(at.call("upkeep")) == "Your turn, upkeep step. You can use nothing now.", "also in one's own turn")
@@ -998,7 +982,6 @@ func _test_late_rules() -> void:
 	var dice := _game("precombat_main", 0, {"change_roll": {"source": 1, "player": 0, "rolls": [3, 5]}}, [{"roll": {"die": 3, "to": "again"}}, {"roll": {"die": 5, "to": {"number": 6}}}, "done"])
 	dice.state.decision.options[0].text = "roll the 3 again"
 	_check(Wording.button(dice, dice.state.decision.options[0]) == "Roll the 3 again" and Wording.button(dice, dice.state.decision.options[2]) == "Leave the dice", "wrong buttons for changing a roll")
-	_check(_taken(dice) == "ask", "changes dice without asking")
 
 	var plot := _game("untap", 0, "conspiracy", [{"object": 4}, "done"])
 	plot.state.view.players = [{"command": []}, {"command": []}, {"command": []}]
@@ -1099,6 +1082,9 @@ func _test_triggers() -> void:
 	_check(first.asks_again().ways == ["pass"], "does not offer it for one that came back")
 	first.answers.give(first.asks_again(), "pass")
 	_check(_taken(first) == "pass", "asks again about a trigger that may always pass")
+	first._tapped = true
+	first.state.view.players = [{"id": 0, "mana_leaves": [0, 0, 0, 0, 1, 0]}]
+	_check(_taken(first) == "ask", "whoever tapped something for mana wants to answer")
 	var aimed: TableGame = theirs.call(32, [{"player": 0}])
 	aimed.answers = first.answers
 	_check(_taken(aimed) == "ask" and aimed.asks_again().is_empty(), "a trigger with a target can do something else every time")
@@ -1115,9 +1101,6 @@ func _test_acting_for() -> void:
 		return game
 	var turn: TableGame = acting.call("precombat_main", "priority", ["pass", {"cast": 5}])
 	_check(turn.whose() == 1 and _game("precombat_main", 1, "priority", ["pass"]).whose() == 0, "does not know whose decision it is")
-	_check(_taken(turn) == "ask", "does not ask in the main phase of somebody whose turn we have")
-	_check(_taken(acting.call("upkeep", "priority", ["pass", {"cast": 5}], [{"controller": 1, "name": "Shock"}])) == "pass", "asks about a spell of the player for whom we decide")
-	_check(_taken(acting.call("upkeep", "priority", ["pass", {"cast": 5}], [{"controller": 0, "name": "Shock"}])) == "ask", "does not ask whether they answer our own spell")
 	_check(Wording.question(turn).begins_with("You decide for Bo. ") and "Your" not in Wording.question(turn), "does not say for whom we decide: " + Wording.question(turn))
 	_check(Wording.button(turn, turn.state.decision.options[0]) == "Go to combat", "the button ends the wrong turn")
 	var rare: TableGame = acting.call("precombat_main", {"save_it": {"object": 3}}, ["done"])
@@ -1241,6 +1224,12 @@ func _test_journal() -> void:
 	_check(texts.call(lands + bear + fight).slice(5) == ["Player 1 attacks Player 2 with Bear and Forest", "Player 1's Bear and Forest are not blocked", "Player 2 loses 2 life: 22 → 20", "Player 1 gains 1 life: 20 → 21", "Player 1 loses 4 life: 21 → 17"], "a fight and what it cost: %s" % [texts.call(lands + bear + fight)])
 	_check(texts.call([event.call("counters_added", {"object": 99, "kind": "oil", "count": 1, "by": 0}), event.call("untapped", {"object": 99})]) == ["An oil counter is put on a card", "A card untaps"], "what nobody knows: %s" % [texts.call([event.call("counters_added", {"object": 99, "kind": "oil", "count": 1, "by": 0}), event.call("untapped", {"object": 99})])])
 
+	# In a game within the game, everybody has another life total.
+	var inner: Array = [event.call("life_lost", {"player": 0, "amount": 1}), event.call("subgame_began", {}, "A game within the game begins"), event.call("life_lost", {"player": 0, "amount": 2})]
+	var story := ["Player 2 loses 2 life: 22 → 20", "Player 1 loses 1 life: 17 → 16", "A game within the game begins", "Player 1 loses 2 life", "Player 1 loses 3 life: 20 → 17"]
+	var inside: Array = told.call([[event.call("life_lost", {"player": 1, "amount": 2})], inner, [event.call("life_lost", {"player": 0, "amount": 3})]]).lines.map(func(l: Dictionary) -> String: return l.text)
+	_check(inside == story, "the life in a game within the game: %s" % [inside])
+
 	# Time, and a game that goes on from the disk.
 	now[0] = 1000
 	var batches := [lands, bear, [event.call("step_began", {"step": "combat_damage"})] + fight]
@@ -1331,20 +1320,17 @@ func _test_turns() -> void:
 			counted.append(game.table_turn)
 		_check(counted == one[1], "wrong turns when %s: %s" % [one[2], counted])
 		_check(game.log[-1] == "--- Turn %d: %s ---" % [one[1][-1], ["Ann", "Bo", "Cy"][one[0][-1]]], "the log counts other turns: " + game.log[-1])
+	# A game within the game has turns of its own, and so has one that starts over.
+	var inner := _game("upkeep", 0, "priority", ["pass"])
+	var turns := []
+	for what: Variant in [0, 1, 2, 0, "subgame_began", 1, 2, 0, 1, "subgame_began", 2, "subgame_ended", 2, "subgame_ended", 1, 2, 0, "game_restarted", 2, 0, 1, 2]:
+		inner.state.events = [{"event": {"type": what}, "text": "So it is"} if what is String else {"event": {"type": "turn_began", "player": what, "turn": 1}, "text": "A turn"}]
+		inner.ask({"type": "look"})
+		turns.append(inner.table_turn)
+	_check(turns == [1, 1, 1, 2, 0, 1, 1, 1, 2, 0, 1, 2, 2, 2, 2, 2, 3, 0, 1, 1, 1, 2], "wrong turns with a game within the game: %s" % [turns])
 
 
 func _test_choices() -> void:
-	_check(_taken(_game("upkeep", 0, "priority", ["pass"])) == "pass", "asks although only passing is possible")
-	_check(_taken(_game("upkeep", 0, "priority", ["pass", {"cast": 5}])) == "pass", "asks at an uninteresting step")
-	_check(_taken(_game("precombat_main", 0, "priority", ["pass", {"cast": 5}])) == "ask", "does not ask in the main phase")
-	_check(_taken(_game("upkeep", 1, "priority", ["pass", {"cast": 5}], [{"controller": 1, "name": "Shock"}])) == "ask", "does not ask about somebody else's spell")
-	_check(_taken(_game("upkeep", 0, "priority", ["pass", {"cast": 5}], [{"controller": 0, "name": "Shock"}])) == "pass", "asks about our own spell")
-	var always := _game("upkeep", 0, "priority", ["pass"])
-	always.settings = {"stops": "always", "auto_pay": true, "delay": 0.0}
-	_check(_taken(always) == "ask", "does not ask at every step")
-	_check(_taken(_game("precombat_main", 0, {"pay_mana": {"life": 0}}, ["auto_pay"])) == "auto_pay", "does not pay")
-	_check(_taken(_game("precombat_main", 0, {"pay_mana": {"life": 2}}, ["auto_pay"])) == "ask", "pays with life without asking")
-
 	var attack := func(who: int, whom: int) -> Dictionary: return {"attack": {"attacker": who, "defender": {"player": whom}}}
 	var fight := _game("declare_attackers", 0, "declare_attackers", ["done", attack.call(7, 1), attack.call(7, 2), attack.call(8, 1), attack.call(8, 2)])
 	var plan := fight.fight
