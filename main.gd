@@ -465,7 +465,7 @@ func _process(delta: float) -> void:
 		var narrow := 1 - smoothstep(CameraRig.WIDE, 2.3, get_viewport().get_visible_rect().size.aspect())
 		var wide := rig.shape.distance - TableShape.of(2).distance
 		var turn := sin(_time * 0.12) * lerpf(0.3, 0.15, narrow)
-		rig.go(Vector3(-0.55, 0.72, 0).rotated(Vector3.UP, turn), turn, 0.33, 3.3 + 0.3 * wide, false, CameraRig.FOV + 5.5 * narrow + 5 * wide)
+		rig.go(Vector3(-0.55, 0.72, 0).rotated(Vector3.UP, turn), turn, 0.33, 3.3, false, CameraRig.FOV + 5.5 * narrow + 7 * wide)
 
 
 # ---- Settings ----

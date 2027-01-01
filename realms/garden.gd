@@ -87,17 +87,17 @@ func _init(land: Island) -> void:
 		if world == Island.FIRE and pick > 0.45:
 			continue
 		if pick < 0.82:
-			var color: Color = {Island.FIRE: Color("b8431a"), Island.WATER: Color("5f9a2c"), Island.CRYSTAL: Color("3c5fb0"), Island.SKY: Color("6f86c9"), Island.GROVE: Color("3f8a2a")}[world]
+			var color: Color = {Island.FIRE: Color("b8431a"), Island.WATER: Color("5f9a2c"), Island.CRYSTAL: Color("3c5fb0"), Island.SKY: Color("6f86c9"), Island.GROVE: Color("2c6b34")}[world]
 			color = color.lerp(Color("74a838"), (1 - free) * 0.75)
 			blades.append(Transform3D(turned.scaled(Vector3(0.02, chance.randf_range(0.013, 0.028), 0.02) * small), place - Vector3(0, 0.001, 0)))
 			greens.append(color.lerp(Color("d9d060"), some * 0.3).darkened(chance.randf() * 0.25))
 		elif pick < (0.93 if world == Island.WATER else 0.865) or world == Island.WATER:
-			var kinds: Array = {Island.FIRE: ["ff7a2a", "ffc04a"], Island.WATER: ["ff8fc0", "ffe27a", "ffffff"], Island.CRYSTAL: ["8f9bff", "e08cff"], Island.SKY: ["dfe8ff", "9fc4ff"], Island.GROVE: ["fff3b0", "b6ff8a", "ffd0f0"]}[world]
+			var kinds: Array = {Island.FIRE: ["ff7a2a", "ffc04a"], Island.WATER: ["ff8fc0", "ffe27a", "ffffff"], Island.CRYSTAL: ["8f9bff", "e08cff"], Island.SKY: ["dfe8ff", "9fc4ff"], Island.GROVE: ["fff3b0", "d9a8ff", "ff9fd0"]}[world]
 			flowers.append(Transform3D((turned * Basis(Vector3.RIGHT, chance.randf_range(-0.4, 0.4))).scaled(Vector3.ONE * chance.randf_range(0.75, 1.35) * small), place + Vector3(0, 0.013 * small, 0)))
 			petals.append(Color(kinds[chance.randi() % kinds.size()]))
 		else:
 			caps.append(Transform3D((turned * Basis(Vector3.RIGHT, chance.randf_range(-0.2, 0.2))).scaled(Vector3.ONE * chance.randf_range(0.6, 1.5) * small), place - Vector3(0, 0.001, 0)))
-			lights.append(Color({Island.FIRE: "ff6a2a", Island.WATER: "ffb04a", Island.CRYSTAL: "4fe3ff", Island.SKY: "a8b8ff", Island.GROVE: "8dff6a"}[world]))
+			lights.append(Color({Island.FIRE: "ff6a2a", Island.WATER: "ffb04a", Island.CRYSTAL: "4fe3ff", Island.SKY: "a8b8ff", Island.GROVE: "5fd8a0"}[world]))
 	_grow(_tuft(), Look._shader(BLADES), blades, greens)
 	_grow(Shapes.star(5, 0.0026, 0.0088, 0.0018), Look._shader(SHINING), flowers, petals)
 	_grow(Shapes.turned([Vector2(0.0002, 0.0135), Vector2(0.0075, 0.0125), Vector2(0.0085, 0.0145), Vector2(0.0062, 0.0195), Vector2(0.003, 0.0215), Vector2(0, 0.022)], 12), Look._shader(SHINING, {"opens": 0.35, "glow": 0.7}), caps, lights)

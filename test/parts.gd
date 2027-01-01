@@ -1021,7 +1021,7 @@ func _test_stack() -> void:
 	root.add_child(camera)
 	camera.fov = 42
 	camera.look_at_from_position(Vector3(0, 2.4, 2), Vector3(0, Look.TABLE_HEIGHT, 0))
-	for which: Array in [[2, false], [3, false], [4, false], [4, true]]:
+	for which: Array in [[2, false], [3, false], [4, false], [5, false], [6, false], [2, true], [4, true], [6, true]]:
 		for count: int in [1, 2, 5, 8, 14]:
 			var players: int = which[0]
 			var layout := TableLayout.new(players, 0)
@@ -1377,7 +1377,7 @@ func _test_seats() -> void:
 		await process_frame
 	var cast: int = main.look.characters().size()
 	for who in cast:
-		for opponents in range(1, mini(4, cast)):
+		for opponents in range(1, TableShape.MOST):
 			main.start.wish.merge({"who": who, "opponents": opponents}, true)
 			main._show_choice()
 			var here: Array = main._cast.values().filter(func(one: TableCharacter) -> bool: return one.visible)
@@ -1385,7 +1385,12 @@ func _test_seats() -> void:
 			for one: TableCharacter in here:
 				_check(one.position.length() > Look.HALF, "everybody sits at the table before the game")
 				for other: TableCharacter in here:
-					_check(one == other or one.position.distance_to(other.position) > 0.8, "nobody sits in somebody else")
+					_check(one == other or one.position.distance_to(other.position) > 0.59, "nobody sits in somebody else")
+			var colors := {}
+			for at: int in main.start.sitting_now():
+				colors[main.look.about(at).color] = true
+			_check(colors.size() == opponents + 1, "two players have the same color, %d opponents" % opponents)
+			_check(main._board.shape.players == opponents + 1 and main.rig.shape == main._board.shape, "the table on the start screen is for %d" % (opponents + 1))
 	main.start.wish.opponents = 1
 	main._settings.delay = 0.0
 	main.start._begin()

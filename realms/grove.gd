@@ -25,7 +25,7 @@ void fragment() {
 }"
 const LANTERN := "
 shader_type spatial;
-uniform vec3 color : source_color = vec3(0.75, 1.0, 0.35);
+uniform vec3 color : source_color = vec3(1.0, 0.72, 0.28);
 instance uniform float lit = 0.0;
 instance uniform float own = 0.0;
 void fragment() {
@@ -78,7 +78,7 @@ func _build() -> void:
 	root.add_child(_canopy())
 	_grow_lanterns(root, bark)
 	_raise_stones()
-	_light = _lamp(Color("b8ff7a"), Vector3(0, 0.3, 0.02), 0.95, 0.6)
+	_light = _lamp(Color("ffe08a"), Vector3(0, 0.26, 0.08), 0.8, 0.4)
 	_flies = _fireflies()
 	Quality.only(_flies, "scenery")
 	add_child(_flies)
@@ -90,15 +90,15 @@ func _canopy() -> MultiMeshInstance3D:
 	var places: Array[Transform3D] = []
 	var colors: Array[Color] = []
 	for one: Array in BRANCHES:
-		for i in 130:
+		for i in 170:
 			var way := Vector3(chance.randfn(), chance.randfn(), chance.randfn()).normalized()
 			var far := pow(chance.randf(), 0.3)
 			var at: Vector3 = one[0] + way * Vector3(0.088, 0.046, 0.088) * far
 			var turned := Basis(Vector3.UP, chance.randf() * TAU) * Basis(Vector3.RIGHT, chance.randf_range(-0.9, 0.9))
 			places.append(Transform3D(turned.scaled(Vector3.ONE * chance.randf_range(0.8, 1.5)), at))
 			# Lighter on top, and some glow from inside
-			var color := Color("1f5a22").lerp(Color("a8d84a"), clampf(0.38 + way.y * 0.42 + chance.randf_range(-0.2, 0.2), 0, 1)).srgb_to_linear()
-			color.a = 1.0 if chance.randf() < 0.12 else 0.0
+			var color := Color("0f4630").lerp(Color("8fc93a"), clampf(0.30 + way.y * 0.45 + chance.randf_range(-0.2, 0.2), 0, 1)).srgb_to_linear()
+			color.a = 1.0 if chance.randf() < 0.14 else 0.0
 			colors.append(color)
 	var out := _many(Shapes.star(3, 0.0055, 0.0142, 0.002), _leaves, places, colors)
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -109,7 +109,7 @@ func _canopy() -> MultiMeshInstance3D:
 ## Fruits that shine, on threads below the branches.
 func _grow_lanterns(root: Node3D, thread: Material) -> void:
 	var paint := Look._shader(LANTERN)
-	var fruit := Shapes.turned([Vector2(0, -0.017), Vector2(0.006, -0.0145), Vector2(0.0105, -0.006), Vector2(0.0098, 0.003), Vector2(0.005, 0.0095), Vector2(0.0018, 0.0125), Vector2(0, 0.013)], 14)
+	var fruit := Shapes.turned([Vector2(0, -0.026), Vector2(0.009, -0.022), Vector2(0.0158, -0.009), Vector2(0.0147, 0.0045), Vector2(0.0075, 0.0143), Vector2(0.0027, 0.0188), Vector2(0, 0.0195)], 14)
 	var line := Shapes.turned([Vector2(0.0006, 0), Vector2(0.0006, 1)], 5)
 	for i in NOTES.size():
 		var end: Vector3 = BRANCHES[[8, 0, 9, 1, 4, 5, 6][i]][0]
@@ -130,7 +130,7 @@ func _raise_stones() -> void:
 	var sign_ := _matte(Color("0e1c0c"))
 	sign_.emission_enabled = true
 	sign_.emission = Color("8dff6a")
-	sign_.emission_energy_multiplier = 0.9
+	sign_.emission_energy_multiplier = 1.6
 	for one: Array in [[1, 0.90, 0.135, 0.085], [1, 0.78, 0.15, 0.065], [-1, 0.88, 0.14, 0.075], [-1, 0.76, 0.155, 0.09], [1, 0.99, 0.12, 0.05]]:
 		var high: float = one[3]
 		var at := _beside(one[0], one[1], one[2])
@@ -139,7 +139,7 @@ func _raise_stones() -> void:
 		var stone := Look._shape(self, Shapes.stone(Vector3(0.019, high * 0.62, 0.011), int(high * 1000), 0.25), grey, at + Vector3(0, high * 0.45, 0))
 		stone.basis = turned * Basis(Vector3.BACK, 0.1 * sin(high * 200))
 		for i in 3:
-			_glow(_ball(0.0019), sign_, Vector3(0.004 * (i - 1), high * (0.28 - 0.12 * absf(i - 1)), -0.0112), stone)
+			_glow(_ball(0.0028), sign_, Vector3(0.0055 * (i - 1), high * (0.28 - 0.12 * absf(i - 1)), -0.0112), stone)
 
 
 func _fireflies() -> GPUParticles3D:
@@ -179,14 +179,14 @@ func _ring(i: int, loud: float) -> void:
 	sounded.emit("stone", loud, pow(2, NOTES[i] / 12.0) * 0.5)
 	create_tween().tween_method(func(t: float) -> void: fruit.set_instance_shader_parameter("lit", t), 1.0, 0.0, 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_lit = 1.0
-	_sparks.sparks(to_local(fruit.global_position), Color("c8ff6a"), 8, 0.22, 0.008)
+	_sparks.sparks(to_local(fruit.global_position), Color("ffc860"), 8, 0.22, 0.008)
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	awake = move_toward(awake, 0, delta * 0.35)
 	_lit = move_toward(_lit, 0, delta * 0.8)
-	_light.light_energy = 0.6 + 0.08 * sin(_time * 1.2) + 0.9 * _lit * _lit
+	_light.light_energy = 0.38 + 0.05 * sin(_time * 1.2) + 0.8 * _lit * _lit
 	_leaves.set_shader_parameter("awake", awake)
 	for i in _lanterns.size():
 		_lanterns[i].rotation = Vector3(0.09 * sin(_time * 1.1 + i * 1.7), 0, 0.09 * sin(_time * 0.9 + i * 2.3))
