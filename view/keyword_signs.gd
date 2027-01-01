@@ -35,6 +35,15 @@ const int FLYING = 1;
 const int TRAMPLE = 2;
 const int DEATHTOUCH = 4;
 const int LIFELINK = 8;
+const int STRIKES = 48;
+const int HASTE = 64;
+const int VIGILANCE = 128;
+const int HEXPROOF = 256;
+const int WARD = 512;
+const int INDESTRUCTIBLE = 1024;
+const int MENACE = 2048;
+// What has something around the card all the time. The others only have it while they matter.
+const int ALWAYS = TRAMPLE | DEATHTOUCH | LIFELINK | HEXPROOF | WARD | INDESTRUCTIBLE;
 
 varying flat int part;
 varying flat int which;
@@ -69,7 +78,7 @@ void vertex() {
 	bool there = false;
 	if (part == AROUND) {
 		at = VERTEX.xz;
-		there = level > 1 && ((powers & (TRAMPLE | DEATHTOUCH | LIFELINK)) != 0 || max(stir, spread) > 0.01);
+		there = level > 1 && ((powers & ALWAYS) != 0 || max(stir, spread) > 0.01);
 	} else if (part == SIGN) {
 		which = (signs >> (which * 5)) & 31;
 		there = which > 0 && level > 0;
@@ -119,6 +128,15 @@ vec3 color_of(int number) {
 	switch (number) {
 		case 2: return vec3(1.0, 0.52, 0.14);
 		case 3: return vec3(0.42, 0.90, 0.16);
+		case 5: case 6: return vec3(0.74, 0.84, 1.0);
+		case 7: return vec3(1.0, 0.80, 0.16);
+		case 8: return vec3(1.0, 0.76, 0.42);
+		case 9: return vec3(0.12, 0.84, 0.70);
+		case 10: return vec3(0.64, 0.42, 1.0);
+		case 11: return vec3(0.34, 0.66, 1.0);
+		case 12: return vec3(0.92, 0.20, 0.66);
+		case 13: return vec3(0.66, 0.74, 0.30);
+		case 14: return vec3(0.70, 0.60, 0.50);
 		default: return vec3(1.0, 0.36, 0.42);
 	}
 }
@@ -134,6 +152,31 @@ float heart(vec2 p) {
 	}
 	float low = length(p - 0.5 * max(p.x + p.y, 0.0));
 	return min(length(p - vec2(0.0, 1.0)), low) * sign(p.x - p.y) * 1.12;
+}
+float line(vec2 p, vec2 a, vec2 b) {
+	return length(p - a - (b - a) * clamp(dot(p - a, b - a) / dot(b - a, b - a), 0.0, 1.0));
+}
+float triangle(vec2 p, vec2 a, vec2 b, vec2 c) {
+	vec2 x = normalize(b - a);
+	vec2 y = normalize(c - b);
+	vec2 z = normalize(a - c);
+	float side = sign(x.x * y.y - x.y * y.x);
+	return max(max(side * dot(p - a, vec2(x.y, -x.x)), side * dot(p - b, vec2(y.y, -y.x))), side * dot(p - c, vec2(z.y, -z.x)));
+}
+// Turned to the right
+float sword(vec2 p, float turn) {
+	p = vec2(p.x * cos(turn) - p.y * sin(turn), p.x * sin(turn) + p.y * cos(turn));
+	p.x = abs(p.x);
+	float d = max(p.x - min(0.135, (0.9 - p.y) * 0.5), -0.25 - p.y);
+	d = min(d, box(p - vec2(0.0, -0.28), vec2(0.33, 0.075)));
+	return min(d, box(p - vec2(0.0, -0.58), vec2(0.075, 0.25)));
+}
+float shield(vec2 p) {
+	return max(p.y - 0.66, length(vec2(abs(p.x) + 0.42, min(p.y - 0.24, 0.0))) - 1.06);
+}
+float six(vec2 p) {
+	p = abs(p);
+	return max(p.x * 0.8660254 + p.y * 0.5, p.y);
 }
 // How far outside the drawing this point is, in a circle of size 1.
 float icon(int number, vec2 p) {
@@ -151,6 +194,38 @@ float icon(int number, vec2 p) {
 			d = max(d, 0.155 - length(p - vec2(0.215, 0.05)));
 			d = max(d, 0.07 - length(p - vec2(0.0, -0.2)));
 			return max(d, 0.03 - box(p - vec2(0.09, -0.58), vec2(0.005, 0.14)));
+		case 5: // A sword
+			return sword(p, 0.72);
+		case 6: // Two of them, one over the other
+			d = sword(p, 0.72);
+			return min(d, max(sword(p, -0.72), 0.10 - d));
+		case 7: // A flash of lightning
+			return min(triangle(p, vec2(0.34, 0.86), vec2(-0.50, -0.10), vec2(0.16, -0.06)), triangle(p, vec2(-0.34, -0.86), vec2(0.50, 0.10), vec2(-0.16, 0.06)));
+		case 8: // An eye
+			d = length(vec2(p.x, abs(p.y) + 0.62)) - 1.03;
+			return max(d, 0.085 - abs(length(p) - 0.25));
+		case 9: // A shield with a honeycomb in it
+			return max(shield(p), 0.07 - abs(six(p - vec2(0.0, 0.06)) - 0.30));
+		case 10: // A star in a ring
+			d = abs(length(p) - 0.66) - 0.085;
+			return min(d, (pow(sqrt(abs(p.x)) + sqrt(abs(p.y)), 2.0) - 0.50) * 0.5);
+		case 11: // A diamond
+			d = max(max(p.y - 0.52, dot(vec2(abs(p.x) - 0.78, p.y - 0.14), vec2(0.73, 0.68))), dot(vec2(abs(p.x) - 0.78, p.y - 0.14), vec2(0.753, -0.658)));
+			d = max(d, 0.045 - abs(p.y - 0.14));
+			return max(d, 0.045 - line(vec2(abs(p.x), p.y), vec2(0.30, 0.14), vec2(0.0, -0.74)));
+		case 12: // Angry eyes and teeth
+			p.x = abs(p.x);
+			d = triangle(p, vec2(0.13, 0.06), vec2(0.72, 0.56), vec2(0.62, 0.02));
+			return min(d, max(abs(p.y + 0.43 - 0.34 * p.x * p.x - 0.42 * abs(fract(p.x * 2.7 + 0.5) - 0.5)) - 0.10, p.x - 0.60));
+		case 13: // A bow with an arrow
+			d = max(abs(length(p - vec2(0.0, -0.50)) - 0.84) - 0.075, -0.20 - p.y);
+			d = min(d, line(vec2(abs(p.x), p.y), vec2(0.76, -0.18), vec2(0.0, -0.52)) - 0.04);
+			d = min(d, line(p, vec2(0.0, -0.66), vec2(0.0, 0.6)) - 0.055);
+			return min(d, triangle(p, vec2(0.0, 0.88), vec2(-0.25, 0.46), vec2(0.25, 0.46)));
+		case 14: // A tower with a gate
+			d = min(box(p - vec2(0.0, -0.22), vec2(0.42, 0.46)), box(p - vec2(0.0, 0.28), vec2(0.56, 0.12)));
+			d = min(d, box(vec2(abs(abs(p.x) - 0.21) - 0.21, p.y - 0.48), vec2(0.13, 0.15)));
+			return max(d, -min(length(p - vec2(0.0, -0.24)) - 0.17, box(p - vec2(0.0, -0.5), vec2(0.17, 0.26))));
 		default:
 			return heart(p);
 	}
@@ -161,6 +236,25 @@ vec4 over(vec4 below, vec3 color, float much) {
 	much = clamp(much, 0.0, 1.0);
 	float all = much + below.a * (1.0 - much);
 	return vec4((color * much + below.rgb * below.a * (1.0 - much)) / max(all, 0.0001), all);
+}
+
+// How far this point is from the border of its cell in a honeycomb, and which cell it is.
+vec3 comb(vec2 p) {
+	const vec2 STEP = vec2(1.0, 1.7320508);
+	vec2 a = mod(p, STEP) - STEP * 0.5;
+	vec2 b = mod(p - STEP * 0.5, STEP) - STEP * 0.5;
+	vec2 c = dot(a, a) < dot(b, b) ? a : b;
+	return vec3(0.5 - max(abs(c.x) * 0.5 + abs(c.y) * 0.8660254, abs(c.x)), p - c);
+}
+// Strokes of a letter that nobody can read, in a square from 0 to 1.
+float letter(vec2 p, float which_one) {
+	float d = line(p, vec2(0.5, 0.08), vec2(0.5, 0.92));
+	for (int i = 0; i < 2; i++) {
+		float n = which_one * 7.0 + float(i) * 3.0;
+		float side = chance2(vec2(n, 1.0)) < 0.5 ? 0.0 : 1.0;
+		d = min(d, line(p, vec2(0.5, 0.25 + 0.5 * chance2(vec2(n, 2.0))), vec2(mix(0.08, 0.92, side), floor(chance2(vec2(n, 3.0)) * 3.0) * 0.42 + 0.08)));
+	}
+	return d;
 }
 
 // What lies on the cloth around the card. `far` is how far outside the card this is.
@@ -211,6 +305,61 @@ vec4 around(float time) {
 			out_ = over(out_, vec3(0.75, 0.9, 1.0) * 1.15, line * pow(tail, 2.5) * 0.9 * max(stir, spread));
 		}
 	}
+	if ((powers & MENACE) != 0 && stir > 0.01) {
+		// A shadow with an edge like claws
+		float turn = atan(at.y / 0.07, at.x / 0.05) / 6.2831853;
+		float claw = abs(fract(turn * 22.0 + 0.15 * sin(time * 3.0)) - 0.5) * 2.0;
+		float deep = far / (0.006 + 0.016 * claw * stir);
+		out_ = over(out_, mix(vec3(0.03, 0.0, 0.03), vec3(0.85, 0.10, 0.55), smoothstep(0.55, 1.0, deep)), smoothstep(1.0, 0.85, deep) * 0.9 * stir);
+	}
+	if ((powers & VIGILANCE) != 0 && stir > 0.01) {
+		float turn = atan(at.y, at.x);
+		float ray = pow(0.5 + 0.5 * sin(turn * 28.0 + time * 0.8) * sin(turn * 11.0 - time * 0.5), 3.0);
+		out_ = over(out_, vec3(1.3, 0.72, 0.20), max(exp(-far / 0.0018), 0.55 * exp(-far / (0.0015 + 0.011 * ray))) * 0.85 * stir);
+	}
+	if ((powers & HASTE) != 0 && stir > 0.01) {
+		// Hot air that stays behind
+		float cell = floor(at.x * 260.0);
+		float run = fract(time * (1.6 + chance2(vec2(cell, own * 9.0))) + chance2(vec2(cell, 4.0)));
+		float streak = smoothstep(0.5, 0.1, abs(fract(at.x * 260.0) - 0.5)) * exp(-abs(far - 0.022 * run) / 0.006) * (1.0 - run);
+		out_ = over(out_, vec3(1.7, 1.05, 0.25), (streak * step(0.055, at.y) + 0.7 * exp(-far / 0.0035)) * stir);
+	}
+	if ((powers & HEXPROOF) != 0) {
+		// Honeycombs that get thinner towards the outside
+		vec3 cell = comb(at * 185.0);
+		float here = smoothstep(0.016 + 0.007 * stir, 0.001, far + 0.006 * chance2(cell.yz + own));
+		float border = smoothstep(0.13, 0.05, cell.x);
+		out_ = over(out_, vec3(0.03, 0.17, 0.15) * (1.0 + 2.0 * stir), here * 0.5);
+		out_ = over(out_, mix(vec3(0.07, 0.36, 0.31), vec3(0.3, 1.5, 1.25), stir), border * here * 0.85);
+	}
+	if ((powers & WARD) != 0) {
+		// A line, and letters that wander around the card very slowly
+		float turn = atan(at.y / 0.07, at.x / 0.05) / 6.2831853;
+		float along = (turn + time * (0.0022 + 0.012 * stir)) * 26.0;
+		vec2 p = vec2(fract(along), (0.0195 - far) / 0.0085);
+		float ink = smoothstep(0.17, 0.07, letter(p, floor(mod(along, 26.0)) + floor(own * 50.0))) * step(0.0, p.y) * step(p.y, 1.0);
+		float ring = exp(-pow((far - 0.0085) / 0.0008, 2.0));
+		out_ = over(out_, vec3(0.05, 0.02, 0.10), smoothstep(0.022, 0.012, far) * 0.45);
+		out_ = over(out_, mix(vec3(0.24, 0.15, 0.42), vec3(1.1, 0.72, 1.9), stir), max(ink, ring) * 0.9);
+	}
+	if ((powers & STRIKES) != 0 && stir > 0.01) {
+		// Light that runs along a blade, twice for who strikes twice
+		float turn = atan(at.y / 0.07, at.x / 0.05) / 6.2831853;
+		float many = (powers & 32) != 0 ? 2.0 : 1.0;
+		float tail = pow(fract(turn * many - time * 1.1), 5.0);
+		out_ = over(out_, vec3(1.3, 1.5, 1.9), exp(-pow((far - 0.0022) / 0.0011, 2.0)) * (0.25 + tail) * stir);
+	}
+	if ((powers & INDESTRUCTIBLE) != 0) {
+		// A frame of dark steel, broader at the corners
+		vec2 corner = abs(at) - vec2(0.05, 0.07);
+		float wide = 0.0022 + 0.0026 * smoothstep(-0.0172, -0.0164, min(corner.x, corner.y));
+		float in_ = far / wide;
+		float shine = 0.5 + 0.5 * sin((at.x - at.y) * 62.0 + 1.0);
+		vec3 steel = mix(vec3(0.014, 0.022, 0.036), vec3(0.10, 0.15, 0.23), shine * shine * (1.0 - in_ * 0.6));
+		float gleam = exp(-pow((fract((at.x + at.y) * 2.2 - time * 0.9) - 0.5) / 0.09, 2.0));
+		steel = mix(steel, vec3(1.3, 1.6, 2.0), smoothstep(0.22, 0.05, abs(in_ - 0.5)) * (0.05 + 0.5 * stir) + gleam * stir * 0.8);
+		out_ = over(out_, steel, smoothstep(1.0, 0.9, in_));
+	}
 	out_.a *= smoothstep(0.0255, 0.018, far);
 	return out_;
 }
@@ -224,7 +373,9 @@ vec4 sign_now() {
 	float border = smoothstep(0.76 - soft, 0.76 + soft, far);
 	vec3 inside = mix(vec3(0.075, 0.055, 0.10), vec3(0.02, 0.014, 0.03), 0.5 - p.y * 0.5) + color * (0.10 + 0.5 * stir) * (1.0 - far);
 	inside = mix(inside, mix(color, vec3(1.0), 0.45) * (1.0 + stir), smoothstep(soft, -soft, shape));
-	return vec4(mix(inside, color * (0.72 + 0.28 * p.y + stir), border), smoothstep(1.0, 1.0 - 2.0 * soft, far));
+	// Dark again outside the ring, so that it is seen on white cards too.
+	vec3 ring = mix(color * (0.72 + 0.28 * p.y + stir), vec3(0.03, 0.02, 0.05), smoothstep(0.90 - soft, 0.90 + soft, far) * 0.85);
+	return vec4(mix(inside, ring, border), smoothstep(1.0, 1.0 - 2.0 * soft, far));
 }
 
 // Feathers in a row: `at.x` from the shoulder to the tip, `at.y` from the front to the back.

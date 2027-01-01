@@ -688,6 +688,89 @@ func _test_keyword_moments(view: TableView, me: int, heard: Array[String]) -> vo
 		_check(view.moments.get_child_count() == 0, "nothing of it stays")
 	view.game.settings.effects = true
 	view.use_settings()
+	await _test_more_moments(view, ids, me)
+
+
+## What these events begin: how many moments on the table, and how many on the two cards. All of it is gone afterwards.
+func _begins(view: TableView, events: Array) -> Array:
+	view._story.tell(events.map(func(e: Dictionary) -> Dictionary: return {"event": e, "text": ""}))
+	var of_cards := func() -> int:
+		return view.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool:
+			return m.get_parent() is Card3D and m.material_override in KeywordMoments._paints.values() and not m.is_queued_for_deletion()).size()
+	var out := [view.moments.get_child_count(), of_cards.call()]
+	for i in 100:
+		if view.moments.get_child_count() == 0 and of_cards.call() == 0:
+			break
+		await create_timer(0.05).timeout
+	_check(view.moments.get_child_count() == 0 and of_cards.call() == 0, "nothing of it stays")
+	return out
+
+
+func _test_more_moments(view: TableView, ids: Array, me: int) -> void:
+	var a: Card3D = view.cards[ids[0]]
+	var b: Card3D = view.cards[ids[1]]
+	var have := func(mine: Array, theirs: Array, mine_too := {}, theirs_too := {}) -> void:
+		var one := _permanent(ids[0], me, "creature").merged(mine_too, true)
+		var other := _permanent(ids[1], 1 - me, "creature").merged(theirs_too, true)
+		one.now.merge({"keywords": mine, "colors": []})
+		other.now.merge({"keywords": theirs, "colors": []})
+		a.write(one, true, "1/1")
+		b.write(other, true, "1/1")
+	var attack := [{"type": "attackers_declared", "player": me, "attackers": [ids[0]]}]
+	var hit := {"type": "damage", "source": ids[0], "to": {"object": ids[1]}, "amount": 1, "combat": true}
+	var back := {"type": "damage", "source": ids[1], "to": {"object": ids[0]}, "amount": 1, "combat": true}
+	var first := {"type": "step_began", "step": "first_strike_damage"}
+	var then := {"type": "step_began", "step": "combat_damage"}
+	have.call(["haste"], [], {"sick": true})
+	_check(await _begins(view, attack) == [1, 0], "who attacks on the turn it came rushes")
+	have.call(["haste"], [])
+	_check(await _begins(view, attack) == [0, 0], "but not later")
+	have.call(["vigilance", "menace"], [])
+	_check(await _begins(view, attack) == [0, 2], "an eye opens, and jaws close")
+	have.call(["vigilance"], [], {"tapped": true})
+	_check(await _begins(view, attack) == [0, 0], "no eye opens on a tapped card")
+	have.call(["first_strike"], [])
+	_check(await _begins(view, [first, hit]) == [1, 0], "a cut before the others strike")
+	_check(await _begins(view, [then, hit]) == [0, 0], "and none together with them")
+	have.call(["double_strike"], [])
+	_check(await _begins(view, [first, hit, then, hit, back]) == [2, 0], "two cuts for who strikes twice")
+	have.call([], ["reach", "defender"])
+	_check(await _begins(view, [{"type": "blocked", "blocker": ids[1], "attacker": ids[0], "first": true}]) == [1, 0], "a wall, and no threads for what walks")
+	have.call(["flying"], ["reach"])
+	_check(await _begins(view, [{"type": "blocked", "blocker": ids[1], "attacker": ids[0], "first": true}]) == [1, 1], "threads and a net for what flies")
+	have.call([], ["ward"])
+	var aimed := {"type": "became_target", "target": {"object": ids[1]}, "item": ids[0], "by": me}
+	var wards := {"type": "ability_triggered", "player": 1 - me, "source": ids[1], "item": -5, "targets": []}
+	_check(await _begins(view, [wards]) == [0, 0], "another ability of a creature with ward is no ward")
+	_check(await _begins(view, [aimed, wards]) == [0, 1], "letters rise when somebody aims at it")
+	_check(await _begins(view, [{"type": "countered", "item": ids[0]}]) == [1, 0], "and a bolt hits whoever did not pay")
+	_check(await _begins(view, [{"type": "countered", "item": ids[0]}]) == [0, 0], "once")
+	_check(await _begins(view, [aimed, wards, {"type": "resolved", "item": ids[0]}, {"type": "countered", "item": ids[0]}]) == [0, 1], "but not whoever paid")
+	# What lies on the battlefield is what the engine says, so these two lie there now.
+	var state: Dictionary = view.game.state
+	var was: Array = state.view.battlefield
+	var decision: Variant = state.decision
+	have.call([], ["indestructible", "hexproof"], {}, {"damage": 1})
+	state.view.battlefield = [a.data, b.data]
+	_check(await _begins(view, [then, hit]) == [0, 1], "what others die from turns it to steel")
+	_check(await _begins(view, [then, hit, hit]) == [0, 1], "once, however many hit it")
+	b.data.damage = 0
+	_check(await _begins(view, [then, hit]) == [0, 0], "and a scratch does not")
+	a.data.now.keywords = ["deathtouch"]
+	a.write(a.data, true, "1/1")
+	_check(await _begins(view, [then, hit]) == [0, 2], "but poison does, after it covered it")
+	state.decision = {"player": me, "kind": {"choose_target": {"source": 7, "index": 0}}, "options": [{"choice": {"target": {"object": ids[0]}}, "text": ""}]}
+	if view.game.my_turn_to_choose():
+		_check(await _begins(view, []) == [0, 1], "a shield stands over what cannot be chosen")
+		_check(await _begins(view, []) == [0, 0], "only when you begin to choose")
+		_check(view._story.refuse(ids[1]) and not view._story.refuse(ids[0]), "and again if you try it")
+		state.decision.options = [{"choice": {"target": {"player": me}}, "text": ""}]
+		_check(not view._story.is_safe(ids[1]), "but not if no creature can be chosen")
+	else:
+		_check(false, "it is my turn to choose in this test")
+	state.decision = decision
+	state.view.battlefield = was
+	await _begins(view, [])
 
 
 # ---- Where cards lie ----
@@ -1430,25 +1513,33 @@ func _test_powers() -> void:
 	var about := _permanent(1, 0, "creature")
 	_check(CardPowers.of(about) == 0, "a card without keywords has none")
 	about.now.keywords = ["vigilance", {"ward": {"mana": "{2}"}}, "trample", "flying"]
-	_check(CardPowers.of(about) == CardPowers.FLYING | CardPowers.TRAMPLE, "keywords are read, also beside those with a cost")
+	_check(CardPowers.of(about) == CardPowers.FLYING | CardPowers.TRAMPLE | CardPowers.VIGILANCE | CardPowers.WARD, "keywords are read, also those with a cost")
+	var fast := _permanent(1, 0, "creature")
+	fast.now.keywords = ["first_strike", "double_strike", "banding"]
+	_check(CardPowers.of(fast) == CardPowers.DOUBLE_STRIKE, "one sign says that it strikes first and twice")
 	var all := 0
 	for word: String in CardPowers.BITS:
 		_check(CardPowers.BITS[word] == 1 << CardPowers.BITS.values().find(CardPowers.BITS[word]) and not all & CardPowers.BITS[word], "%s has a bit of its own, at its place" % word)
 		all |= CardPowers.BITS[word]
 	var vehicle := about.duplicate(true)
 	vehicle.now.types = ["artifact"]
-	_check(CardPowers.of(vehicle) == 0, "what is no creature does not fly")
+	_check(CardPowers.of(vehicle) == CardPowers.WARD, "what is no creature does not fly, but it can have ward")
 	var card := Card3D.new()
 	root.add_child(card)
 	card.write(_permanent(1, 0, "creature"), true, "1/1")
 	_check(card.signs == null, "nothing is made for a card without keywords")
 	card.write(about, true, "1/1")
 	_check(card.signs != null and card.signs.visible, "a card shows its keywords")
-	_check(card.signs.get_instance_shader_parameter("signs") == 2 << 5, "the highest place is for the wings")
+	_check(card.signs.get_instance_shader_parameter("signs") == (2 << 5 | 8 << 10 | 10 << 15), "the highest place is for the wings")
 	var nurse := _permanent(1, 0, "creature")
 	nurse.now.keywords = ["lifelink", "trample"]
 	card.write(nurse, true, "1/1")
 	_check(card.signs.get_instance_shader_parameter("signs") == (2 | 4 << 5), "without wings the signs begin there, without gaps")
+	var hero := _permanent(1, 0, "creature")
+	hero.now.keywords = CardPowers.BITS.keys()
+	card.write(hero, true, "1/1")
+	var signs: int = card.signs.get_instance_shader_parameter("signs")
+	_check(signs >> (5 * KeywordSigns.MOST) == 0 and signs >> (5 * (KeywordSigns.MOST - 1)) > 0, "no more signs than fit on a card: %x" % signs)
 	card.write(about, true, "1/1", 0)
 	_check(not card.signs.visible, "but not below the top of a pile")
 	card.write(about, true, "1/1")

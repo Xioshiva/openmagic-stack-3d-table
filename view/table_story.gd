@@ -13,6 +13,15 @@ var _hits := {}
 var _poisoned := {}
 ## The latest blow with lifelink: {seat: who gains the life, from, wait}.
 var _gives := {}
+## Who has shown in these events that it is indestructible.
+var _lasted := {}
+## The step of the turn, as far as the events have told.
+var _step := ""
+## Who was aimed at by what, until that is over, and which ward is meant for which spell: {creature: spell}, {spell: creature}.
+var _aimed := {}
+var _warded := {}
+## For which choice of a target the table has already shown who cannot be chosen.
+var _told_for := -1
 
 
 func _init(for_view: TableView) -> void:
@@ -29,11 +38,16 @@ func tell(events: Array) -> void:
 	_hits.clear()
 	_poisoned.clear()
 	_gives.clear()
+	_lasted.clear()
 	_run_over = _trampled(events)
 	for e: Dictionary in events:
 		var about: Dictionary = e.event
 		match about.type:
+			"step_began":
+				_step = about.step
 			"turn_began":
+				_aimed.clear()
+				_warded.clear()
 				eyes.notice(eyes.face(about.player), 0.09, 0.9, [about.player], 0.5)
 				var words := Wording.new_turn(view.game, about.player)
 				if words and not view.game.is_bot(view.game.seat):
@@ -55,15 +69,22 @@ func tell(events: Array) -> void:
 						get_tree().call_group("board", "stir", card.now.colors, 1.0 if about.type == "spell_cast" else 0.4)
 			"ability_triggered":
 				view.sounds.play("trigger", _place_of(about.source, about.player))
+				_warn(about)
+			"became_target":
+				if about.target.has("object"):
+					_aimed[about.target.object] = {"by": about.by, "item": about.item}
+			"resolved", "did_not_resolve":
+				_warded.erase(about.item)
 			"stack_copied":
 				view.sounds.play("ability", view.life_point(about.player))
 			"attackers_declared":
 				if about.attackers:
 					eyes.notice(eyes.card(about.attackers[0]), 0.1, 0.9)
 					view.sounds.play("attack", Vector3(0, Look.TABLE_HEIGHT, 0))
-					_take_wing(about.attackers)
+					_set_out(about.attackers)
 			"blocked":
 				view.sounds.play("block", _place_of(about.blocker, view.game.seat))
+				_stop(about)
 			"tapped", "untapped":
 				if view.cards.has(about.object):
 					view.cards[about.object].bump()
@@ -74,16 +95,24 @@ func tell(events: Array) -> void:
 				view.sounds.play("discard", view.pile_place(about.player, "graveyard").origin)
 			"token_created":
 				view.sounds.play("token", _place_of(about.token, about.controller))
+				_arrive(about.token)
 			"transformed", "turned_face_up", "turned_face_down":
 				if view.cards.has(about.object):
 					view.sounds.play("flip", view.cards[about.object].global_position)
 			"moved":
 				if about.to == "exile" and about.from in ["battlefield", "stack", "graveyard"]:
 					view.sounds.play("exile", _place_of(about.old, about.owner))
+				elif about.to == "battlefield" and about.new != null:
+					_arrive(about.new)
 			"shuffled":
 				view.sounds.play("shuffle", view.pile_place(about.player, "library").origin)
 			"destroyed", "sacrificed", "countered":
 				var card := view.card_of(about.get("object", about.get("item")))
+				if about.type == "countered" and _warded.has(about.item):
+					var from := view.card_of(_warded[about.item])
+					if from and card:
+						view.moments.refuse(from.global_position, card.global_position)
+					_warded.erase(about.item)
 				if card:
 					_later(_poisoned.get(about.get("object"), 0.3 if blows else 0.0), _show_end.bind(card.global_position, _color_of(card.data), "counter" if about.type == "countered" else "destroy"))
 			"damage":
@@ -153,6 +182,7 @@ func tell(events: Array) -> void:
 			_later(later[p.id], view.show_life.bind(p.id))
 		else:
 			view.show_life(p.id)
+	_show_who_is_safe()
 	var result: Variant = view.game.state.view.result
 	if result != null and not _over:
 		_over = true
@@ -187,14 +217,107 @@ func _show_gain(seat: int, amount: int) -> void:
 
 # ---- Keywords ----
 
-## Who of them flies takes off, one after the other.
-func _take_wing(attackers: Array) -> void:
+## They go to fight, one after the other: who flies takes off, who came this turn rushes, who stays awake opens an eye,
+## and who cannot be stopped by one alone shows teeth.
+func _set_out(attackers: Array) -> void:
 	var before := 0
 	for id: int in attackers:
 		var card := view.card_of(id)
-		if card and card.powers & CardPowers.FLYING and before < KeywordMoments.MOST:
-			view.moments.take_wing(card, before * 0.09)
+		if not card or not card.data or before >= KeywordMoments.MOST:
+			continue
+		var wait := before * 0.09
+		if card.powers & CardPowers.FLYING:
+			view.moments.take_wing(card, wait)
+		if card.powers & CardPowers.HASTE and card.data.sick:
+			view.moments.rush(card, wait)
+			_stir(card, wait)
+		if card.powers & CardPowers.VIGILANCE and not card.data.tapped:
+			view.moments.watch(card, wait + 0.3)
+			_stir(card, wait + 0.3)
+		if card.powers & CardPowers.MENACE:
+			view.moments.threaten(card, wait + 0.15)
+			_stir(card, wait + 0.4)
+		if card.powers:
 			before += 1
+
+
+## The signs of this card light up for a moment.
+func _stir(card: Card3D, wait := 0.0) -> void:
+	if card.signs and view.effects.strong:
+		card.signs.stir(wait)
+
+
+## What has haste says so when it comes, because it can attack at once.
+func _arrive(id: int) -> void:
+	var card := view.card_of(id)
+	if card and card.powers & CardPowers.HASTE:
+		_stir(card, 0.45)
+
+
+## Something that flies is caught from the ground, or a wall stands in the way.
+func _stop(about: Dictionary) -> void:
+	var by := view.card_of(about.blocker)
+	var whom := view.card_of(about.attacker)
+	if not by or not whom:
+		return
+	if by.powers & CardPowers.REACH and whom.powers & CardPowers.FLYING and not by.powers & CardPowers.FLYING:
+		view.moments.catch(whom, by.goal.origin, 0.3)
+		_stir(by, 0.25)
+	if by.powers & CardPowers.DEFENDER:
+		view.moments.wall(by, 0.25)
+		_stir(by, 0.25)
+
+
+## Somebody else aims at a creature with ward, and that is what its ability is about.
+func _warn(about: Dictionary) -> void:
+	var card := view.card_of(about.source)
+	var aimed: Dictionary = _aimed.get(about.source, {})
+	if not card or not card.powers & CardPowers.WARD or aimed.is_empty() or aimed.by == about.player:
+		return
+	_aimed.erase(about.source)
+	_warded[aimed.item] = about.source
+	view.moments.warn(card)
+	_stir(card)
+
+
+## When you begin to choose a target: what belongs to others and is safe from you because of hexproof shows its shield.
+func _show_who_is_safe() -> void:
+	var game := view.game
+	if not game.my_turn_to_choose() or TableGame.kind_of(game.state.decision) != "choose_target":
+		_told_for = -1
+		return
+	var source: int = TableGame.details_of(game.state.decision).get("source", -1)
+	if source == _told_for:
+		return
+	_told_for = source
+	var before := 0
+	for id: int in view.cards:
+		if is_safe(id):
+			view.moments.guard(view.cards[id], view.life_point(game.seat), before * 0.07)
+			_stir(view.cards[id], before * 0.07)
+			before += 1
+
+
+## Whether only hexproof keeps you from choosing this now: something else of its kind can be chosen.
+func is_safe(id: int) -> bool:
+	var game := view.game
+	var card: Card3D = view.cards.get(id)
+	if not card or not card.data or not card.powers & CardPowers.HEXPROOF or card.data.now.controller == game.seat or view.can_use(id):
+		return false
+	if not game.my_turn_to_choose() or TableGame.kind_of(game.state.decision) != "choose_target":
+		return false
+	return game.state.decision.options.any(func(o: Dictionary) -> bool:
+		var other: Variant = view.find(TableGame.aim_of(o).get("object", -1))
+		return other != null and other.now.types.any(func(type: String) -> bool: return type in card.data.now.types))
+
+
+## Somebody tried to choose it anyway: shows once more why that does not work.
+func refuse(id: int) -> bool:
+	if not is_safe(id):
+		return false
+	view.moments.guard(view.cards[id], view.life_point(view.game.seat))
+	_stir(view.cards[id])
+	return true
 
 
 ## Creatures with trample that hit a player and somebody who stood in their way: {who: whom}.
@@ -219,9 +342,15 @@ func _trampled(events: Array) -> Dictionary:
 ## What the keywords of whoever deals this damage add to it. It hits after `wait`.
 func _show_keywords(about: Dictionary, wait: float) -> void:
 	var by := view.card_of(about.source)
+	var target := view.card_of(about.to.object) if about.to.has("object") else null
+	if target and target.powers & CardPowers.INDESTRUCTIBLE and not _lasted.has(target.id) and _outlasts(target, by):
+		_lasted[target.id] = true
+		# First the poison covers it, and then it turns out that this is not enough.
+		var later := KeywordMoments.POISONED if by and by.powers & CardPowers.DEATHTOUCH else 0.0
+		view.moments.withstand(target, by.goal.origin if by else target.goal.origin + Vector3.FORWARD, wait + later)
+		_stir(target, wait + later)
 	if not by or not by.powers:
 		return
-	var target := view.card_of(about.to.object) if about.to.has("object") else null
 	if by.powers & CardPowers.DEATHTOUCH and target and target.data and "creature" in target.data.now.types and view.effects.strong:
 		view.moments.poison(target, wait)
 		_poisoned[about.to.object] = wait + KeywordMoments.POISONED
@@ -229,10 +358,24 @@ func _show_keywords(about: Dictionary, wait: float) -> void:
 		target.hold(wait + KeywordMoments.POISONED + 0.15)
 	if by.powers & CardPowers.LIFELINK and by.data and view.effects.strong:
 		_gives = {"seat": by.data.now.controller, "from": target.global_position if target else view.life_point(about.to.player), "wait": wait}
+	if about.combat and _strikes_now(by):
+		var at := target.global_position if target else view.life_point(about.to.player)
+		view.moments.cut(at, maxf(wait - KeywordMoments.CUTS / 2, 0), _step != "first_strike_damage")
 	if by.signs and view.effects.strong:
 		by.signs.stir(maxf(wait - 0.2, 0))
 		if by.powers & CardPowers.FLYING:
 			by.signs.open_wings(maxf(wait - 0.25, 0), 0.2)
+
+
+## Whether it strikes now because of first strike or double strike: before the others, or for the second time.
+func _strikes_now(by: Card3D) -> bool:
+	return by.powers & CardPowers.DOUBLE_STRIKE or (by.powers & CardPowers.FIRST_STRIKE and _step == "first_strike_damage")
+
+
+## Whether this damage would have destroyed it, and it is still there.
+func _outlasts(target: Card3D, by: Card3D) -> bool:
+	var now: Variant = view.find(target.id)
+	return now != null and "creature" in now.now.types and (now.damage >= now.now.toughness or (by != null and by.powers & CardPowers.DEATHTOUCH))
 
 
 ## Damage: a creature that fights strikes, everything else hits from where it is. Returns when it hits.
