@@ -30,8 +30,16 @@ func _ready() -> void:
 		var place := view.life_point(seat) - Vector3(0, 0.055, 0)
 		# Away from the hands that hold the cards, and one's own away from the list of the steps.
 		pool.global_position = place + (Vector3(0.16, 0, 0) if seat == view.game.seat else -Vector3(place.x, 0, place.z).normalized() * 0.07)
+		pool.floated.connect(_sound.bind("mana", pool))
+		pool.lost.connect(_sound.bind("mana_gone", pool))
 	view.game.changed.connect(_show)
 	_show([])
+
+
+## A glass note for each, and not more than three when they fall.
+func _sound(count: int, name: String, pool: ManaPool) -> void:
+	for i in mini(count, 3 if name == "mana_gone" else Sounds.LONGEST):
+		view.sounds.play(name, pool.global_position)
 
 
 func _show(events: Array) -> void:

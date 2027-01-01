@@ -457,6 +457,18 @@ func _test_mana() -> void:
 	var free := all.free_mana()
 	_check(free.keys() == [1, 2] and free[1].size() == 1 and free[2].size() == 2, "only what gives mana for nothing, and no creatures")
 
+	# What is heard of it: what floats and what is lost, but not what is spent, nor what was there when the table opened.
+	var pool := ManaPool.new()
+	root.add_child(pool)
+	var heard := []
+	pool.floated.connect(func(count: int) -> void: heard.append(["floats", count]))
+	pool.lost.connect(func(count: int) -> void: heard.append(["lost", count]))
+	var nowhere := func(_id: int) -> Variant: return null
+	for one: Array in [["upkeep", [0, 0, 1, 0, 0, 0]], ["upkeep", [0, 0, 1, 0, 2, 0]], ["upkeep", [0, 0, 0, 0, 1, 0]], ["draw", [0, 0, 0, 0, 1, 0]], ["precombat_main", none]]:
+		pool.follow({"turn": 1, "step": one[0], "players": [{"mana": one[1]}]}, 0, [], nowhere, Vector3.ZERO)
+	_check(heard == [["floats", 2], ["lost", 1]], "what is heard of mana: %s" % [heard])
+	pool.free()
+
 
 ## Stops ask on an empty stack, in the turns that they are for, also on the way to somewhere else.
 func _test_stops() -> void:

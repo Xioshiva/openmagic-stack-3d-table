@@ -13,12 +13,12 @@ const APART := 45
 ## But these come one after another, so that ten cards that untap together sound like many cards: how long after
 ## the one before, in milliseconds.
 const IN_LINE := {"tap": 60, "untap": 45, "place": 60, "block": 90, "counters": 90, "draw": 95, "discard": 110,
-		"token": 110, "ability": 130, "trigger": 130}
+		"token": 110, "ability": 130, "trigger": 130, "mana": 70, "mana_gone": 120}
 ## How many of them there are at most. More would still sound when it is long over.
 const LONGEST := 7
 ## What has a tune stays in tune with the music. Everything else is a little higher or lower each time.
 const TUNED := ["cast", "cast_w", "cast_u", "cast_b", "cast_g", "ability", "trigger", "counter", "heal", "loss", "exile",
-		"turn", "turn_other", "win", "lose", "stone", "rise", "arrive", "flip", "token", "counters", "pluck", "pad"]
+		"turn", "turn_other", "win", "lose", "stone", "rise", "arrive", "flip", "token", "counters", "mana", "mana_gone", "pluck", "pad"]
 ## For these the music steps back, for so many seconds.
 const HUSHED := {"turn": 1.0, "big_hit": 1.2, "roar": 1.8, "arrive": 2.0, "win": 4.0, "lose": 4.5}
 ## If a look brings the first of these, it stands for the others too, unless the look has them as well.

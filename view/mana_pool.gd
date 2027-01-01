@@ -6,6 +6,11 @@ extends Node3D
 ##
 ## It only needs `follow` after every change of the game, and does nothing at all while there is no mana.
 
+## So much new mana floats here now.
+signal floated(count: int)
+## So much of it was lost, because a step ended.
+signal lost(count: int)
+
 const KINDS: Array[String] = ["W", "U", "B", "R", "G", "C"]
 ## The glass, and the sign in it.
 const GLASS := {
@@ -112,7 +117,8 @@ func follow(view: Dictionary, seat: int, events: Array, place_of: Callable, spen
 	for i in mini(pool.size(), KINDS.size()):
 		now[i] = int(pool[i])
 	var when := [view.turn, view.step]
-	var ended := not _when.is_empty() and when != _when
+	var first := _when.is_empty()
+	var ended := not first and when != _when
 	_when = when
 	# Where new mana of each kind comes from, the latest last.
 	var sources: Array = KINDS.map(func(_kind: String) -> Array: return [])
@@ -133,6 +139,15 @@ func follow(view: Dictionary, seat: int, events: Array, place_of: Callable, spen
 					after += 1
 		sources[i] = came
 	if now != _mana:
+		var more := 0
+		var fewer := 0
+		for i in KINDS.size():
+			more += maxi(0, now[i] - _mana[i])
+			fewer += maxi(0, _mana[i] - now[i])
+		if more and not first:
+			floated.emit(more)
+		if fewer and ended:
+			lost.emit(fewer)
 		_mana = now
 		_arrange(sources, null if ended else spent_at)
 	set_process(not _marbles.is_empty() or not _going.is_empty())
