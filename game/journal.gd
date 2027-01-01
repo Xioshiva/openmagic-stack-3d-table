@@ -23,6 +23,8 @@ var seen := {}
 ## Tells the time, in seconds. Tests have their own.
 var clock: Callable = Time.get_unix_time_from_system
 
+## Events after which other life totals count, in a game within the game or in a new one.
+const OTHER_GAME := ["subgame_began", "subgame_ended", "game_restarted"]
 const PLACES := {"graveyard": "the graveyard", "hand": "the hand", "library": "the library", "command": "the command zone", "battlefield": "the battlefield"}
 
 var _engine: RefCounted
@@ -132,7 +134,9 @@ func _time_of(index: int) -> int:
 
 ## Learns the names of everything that these events are about. A card in the hand gets its name from what is played later.
 func _learn(events: Array, view: Dictionary) -> void:
-	for p: Dictionary in view.get("players", []):
+	# In a game within the game, everybody has another life total. So nothing is known until that is over or goes on.
+	var same := not events.any(func(e: Dictionary) -> bool: return e.event.type in OTHER_GAME)
+	for p: Dictionary in view.get("players", []) if same else []:
 		_life[int(p.id)] = int(p.life)
 	_said = {}
 	for e: Dictionary in events:
@@ -155,10 +159,10 @@ func _learn(events: Array, view: Dictionary) -> void:
 			"land_played":
 				_said[int(about.land)] = true
 			# The engine only tells changes, so this finds out how much life everybody had before all this.
-			"life_gained":
-				_life[int(about.player)] = _life.get(int(about.player), 0) - int(about.amount)
-			"life_lost":
-				_life[int(about.player)] = _life.get(int(about.player), 0) + int(about.amount)
+			"life_gained" when same:
+				_life[int(about.player)] -= int(about.amount)
+			"life_lost" when same:
+				_life[int(about.player)] += int(about.amount)
 	var cards: Array = view.get("battlefield", []) + view.get("hand", []) + view.get("looking_at", [])
 	for p: Dictionary in view.get("players", []):
 		cards += p.get("graveyard", []) + p.get("command", [])
@@ -277,6 +281,9 @@ func _tell(e: Dictionary, next: Dictionary, at: int) -> bool:
 			_add(at, "turn", "Turn %d: %s" % [_turn, who], [me])
 		"game_started":
 			_add(at, "game", "%s goes first" % _player(about.first), [{"player": about.first}])
+		"subgame_began", "subgame_ended", "game_restarted":
+			_life = {}
+			_add(at, "game", e.text, [{"player": about.get("winner") if about.get("winner") != null else about.get("by", -1)}])
 
 		# ---- Cards ----
 		"drew":
@@ -352,9 +359,11 @@ func _tell(e: Dictionary, next: Dictionary, at: int) -> bool:
 		# ---- Life ----
 		"life_lost", "life_gained":
 			var more: bool = about.type == "life_gained"
-			var was: int = _life.get(seat, 0)
-			_life[seat] = was + int(about.amount) * (1 if more else -1)
-			_add(at, "life", "%s %s %d life: %d → %d" % [who, "gains" if more else "loses", about.amount, was, _life[seat]], [me])
+			var line := _add(at, "life", "%s %s %d life" % [who, "gains" if more else "loses", about.amount], [me])
+			if _life.has(seat):
+				var was: int = _life[seat]
+				_life[seat] = was + int(about.amount) * (1 if more else -1)
+				line.text += ": %d → %d" % [was, _life[seat]]
 		"player_got_counters", "player_lost_counters":
 			_add(at, "life", "%s %s %s" % [who, "gets" if about.type == "player_got_counters" else "loses", _counters(about)], [me])
 		"player_lost":

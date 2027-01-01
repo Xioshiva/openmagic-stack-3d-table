@@ -60,6 +60,8 @@ var table_turn := 0
 var _fight := FightPlan.new()
 ## Who began a turn since the whole table began one, in this order.
 var _had_turn: Array[int] = []
+## The same two of the games around this one, while a game within the game is played.
+var _outside: Array[Array] = []
 var _seen := 0
 var _hurried := false
 
@@ -289,6 +291,15 @@ func float_all() -> void:
 
 func _count(event: Dictionary) -> void:
 	match event.type:
+		"subgame_began":
+			_outside.append([table_turn, _had_turn])
+			_begin_turns()
+		"subgame_ended" when _outside:
+			var before: Array = _outside.pop_back()
+			table_turn = before[0]
+			_had_turn = before[1]
+		"game_restarted":
+			_begin_turns()
 		"turn_began":
 			# One more turn right after one's own belongs to the same turn of the table.
 			if _had_turn.is_empty() or event.player in _had_turn and event.player != _had_turn[-1]:
@@ -303,6 +314,11 @@ func _count(event: Dictionary) -> void:
 				tally[event.to.player].damage += event.amount
 		"player_lost":
 			tally[event.player].out = event.reason
+
+
+func _begin_turns() -> void:
+	table_turn = 0
+	_had_turn = []
 
 
 func choose(option: Dictionary) -> void:
@@ -498,62 +514,29 @@ func _way_to_skip() -> String:
 	return "before" if left > 0 else "past" if left < 0 else "there"
 
 
+## What the engine may answer for the player: "Answers without asking" in its docs/SESSION.md.
+func prefs() -> Dictionary:
+	var way: Variant = null
+	if skip:
+		way = {"turn": skip.turn, "step": skip.step if skip.step else null, "whatever_happens": skip.get("whatever_happens", false)}
+	return {"stops": settings.stops, "stop_at": Stops.in_full(stops()), "full_control": full_control, "auto_pay": settings.auto_pay, "skip": way}
+
+
 ## The option to take without asking the player, or null to ask.
-## The rules offer a decision at every step; most of them are not interesting.
+## The rules offer a decision at every step; most of them are not interesting, and the engine knows which. Only what the
+## table does in another way is here: the order of triggers, and `answers`, which can also let a trigger pass.
 func auto_choice() -> Variant:
 	var decision: Dictionary = state.decision
-	var view: Dictionary = state.view
 	var options: Array = decision.options
-	var kind := kind_of(decision)
-	var way := _way_to_skip()
-	var skipping := way == "before"
-
-	if kind == "pay_mana":
-		var costs_life: bool = details_of(decision).get("life", 0) > 0
-		return _find(options, "auto_pay") if settings.auto_pay and not costs_life else null
-	if full_control:
-		return null
-	if kind == "order_triggers" and whose() == seat and settings.get("order_triggers", true):
-		# The last one on the stack resolves first. So what triggered first also happens first.
-		return options[-1]
-	var always := answers.of(answers.about(decision, view, whose()).get("key", ""))
-	var past_all: bool = skipping and skip.get("whatever_happens", false)
-	var stop := not past_all and Stops.here(stops(), view, seat)
-	if kind == "declare_attackers" and skipping and not stop:
-		return _find(options, "done")
-	if kind != "priority":
-		if always:
+	if not full_control:
+		if kind_of(decision) == "order_triggers" and whose() == seat and settings.get("order_triggers", true):
+			# The last one on the stack resolves first. So what triggered first also happens first.
+			return options[-1]
+		var always := answers.of(answers.about(decision, state.view, whose()).get("key", ""))
+		if always and not (always == "pass" and _tapped and fleeting_mana()):
 			return _find(options, always)
-		# Somebody is shown cards, which they would never see otherwise.
-		if kind == "look":
-			return null
-		return options[0] if options.size() == 1 and choice_of(options[0]) == "done" else null
-
-	var pass_on: Variant = _find(options, "pass")
-	var can_act := options.any(func(o: Dictionary) -> bool: return choice_of(o) not in ["pass", "tap_for_mana"])
-	var top: Variant = view.stack[-1] if view.stack else null
-	var me := whose()
-	var theirs: bool = top != null and top.controller != me
-	# No step ends before everybody has passed on an empty stack, so this misses none.
-	if stop and top == null:
-		return null
-	if always and not (_tapped and fleeting_mana()):
-		return pass_on
-	# Mana that is lost at the end of the step should not go without a word.
-	var loses := top == null and can_act and not fleeting_mana().is_empty()
-	if skipping:
-		return null if (theirs and can_act or loses) and not past_all else pass_on
-	if settings.stops == "always" or way == "there" or loses or _tapped and fleeting_mana():
-		return null
-	if not can_act:
-		return pass_on
-	if settings.stops == "possible":
-		return null
-	if top != null:
-		return null if theirs else pass_on
-	var useful := ["precombat_main", "declare_blockers", "postcombat_main"] if view.active == me \
-		else ["declare_attackers", "declare_blockers", "end"]
-	return null if view.step in useful else pass_on
+	var option: Variant = engine.handle(seat, {"type": "automatic", "prefs": prefs()}).get("option")
+	return options[option] if option != null else null
 
 
 func _find(options: Array, choice: String) -> Variant:

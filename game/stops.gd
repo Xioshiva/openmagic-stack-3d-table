@@ -37,6 +37,9 @@ static func mark(stops: Dictionary, whose: String, step: String, on: bool) -> vo
 		steps.append(step)
 
 
-## Whether the player marked where the game is now.
-static func here(stops: Dictionary, view: Dictionary, seat: int) -> bool:
-	return has(stops, "mine" if view.active == seat else "theirs", view.step)
+## The same with every step by its own name, for the engine.
+static func in_full(stops: Dictionary) -> Dictionary:
+	var out := {}
+	for whose: String in none():
+		out[whose] = (NAMES.keys() + SHARES.keys()).filter(func(step: String) -> bool: return has(stops, whose, step))
+	return out

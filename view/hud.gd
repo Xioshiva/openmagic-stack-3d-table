@@ -135,6 +135,9 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 		pill.theme_type_variation = &"StepNow" if PHASES[i][1] == step else &"StepButton"
 	(_phases.get_child(-1) as Button).disabled = not game.can_skip()
 	_turn.text = "Turn %d\n%s" % [game.table_turn, game.state.names[view.active]] if view.turn else "Opening\nhands"
+	# A few cards begin a game within the game.
+	if view.get("within", 0):
+		_turn.text = "Inner game\n" + _turn.text
 	_show_question(game, plain, by_player)
 	_show_plates(game, by_player)
 	if _menu is JournalPage:
@@ -181,8 +184,11 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 		Style.sign(_add_button("Play again", func() -> void: again_wanted.emit(), true), "again")
 		return
 	if view.players[game.seat].lost and not game.is_bot(game.seat):
-		_question.text = "You are out. The others play on."
-		_add_button("Leave the game", func() -> void: leave_wanted.emit())
+		if view.get("within", 0):
+			_question.text = "You lost the inner game. The others play on, and then the outer game goes on for everybody."
+		else:
+			_question.text = "You are out. The others play on."
+			_add_button("Leave the game", func() -> void: leave_wanted.emit())
 		if not game.rush:
 			_add_button("Go to the end", func() -> void: game.rush = true)
 		return
