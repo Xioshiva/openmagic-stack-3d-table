@@ -6,6 +6,13 @@ extends Node
 var view: TableView
 
 var _over := false
+## What trample did in these events: {who tramples: whom it ran over on its way to a player}.
+var _run_over := {}
+## When each of those hits, and when what was poisoned is covered: {id: seconds from now}.
+var _hits := {}
+var _poisoned := {}
+## The latest blow with lifelink: {seat: who gains the life, from, wait}.
+var _gives := {}
 
 
 func _init(for_view: TableView) -> void:
@@ -19,6 +26,10 @@ func tell(events: Array) -> void:
 	var later := {}  # seat: when the last blow hits it
 	var last_hit := []
 	var eyes := view.attention
+	_hits.clear()
+	_poisoned.clear()
+	_gives.clear()
+	_run_over = _trampled(events)
 	for e: Dictionary in events:
 		var about: Dictionary = e.event
 		match about.type:
@@ -50,6 +61,7 @@ func tell(events: Array) -> void:
 				if about.attackers:
 					eyes.notice(eyes.card(about.attackers[0]), 0.1, 0.9)
 					view.sounds.play("attack", Vector3(0, Look.TABLE_HEIGHT, 0))
+					_take_wing(about.attackers)
 			"blocked":
 				view.sounds.play("block", _place_of(about.blocker, view.game.seat))
 			"tapped", "untapped":
@@ -73,12 +85,13 @@ func tell(events: Array) -> void:
 			"destroyed", "sacrificed", "countered":
 				var card := view.card_of(about.get("object", about.get("item")))
 				if card:
-					_later(0.3 if blows else 0.0, _show_end.bind(card.global_position, _color_of(card.data), "counter" if about.type == "countered" else "destroy"))
+					_later(_poisoned.get(about.get("object"), 0.3 if blows else 0.0), _show_end.bind(card.global_position, _color_of(card.data), "counter" if about.type == "countered" else "destroy"))
 			"damage":
 				var wait := _strike(about, blows)
 				blows += 1
+				_show_keywords(about, wait)
 				if about.to.has("player"):
-					later[about.to.player] = wait
+					later[about.to.player] = maxf(wait, later.get(about.to.player, 0.0))
 					# All look at who was hit, who looks at what it was.
 					eyes.notice(eyes.face(about.to.player), 0.09, 1.3, [about.to.player], 0.8, wait)
 					eyes.turn_to(about.to.player, eyes.card(about.source), 0.08, 0.9, wait)
@@ -128,10 +141,13 @@ func tell(events: Array) -> void:
 				view.people[about.player].feel("sad", 1000)
 				eyes.notice(eyes.face(about.player), 0.09, 2.4, [about.player], 1.0, 0.3)
 			"life_gained":
-				view.people[about.player].feel("relaxed", 2.0)
-				view.sounds.play("heal", view.life_point(about.player))
-				view.effects.number("+%d" % about.amount, Color("9df0a8"), view.life_point(about.player))
-				view.effects.sparks(view.life_point(about.player), Color("7fe59a"), 14, 0.4)
+				var wait := 0.0
+				if _gives.get("seat") == about.player:
+					view.moments.give_life(_gives.from, view.life_point(about.player), about.amount, _gives.wait)
+					wait = _gives.wait + KeywordMoments.ARRIVES
+					later[about.player] = maxf(wait, later.get(about.player, 0.0))
+					_gives.clear()
+				_later(wait, _show_gain.bind(about.player, about.amount))
 	for p: Dictionary in view.game.state.view.players:
 		if later.has(p.id):
 			_later(later[p.id], view.show_life.bind(p.id))
@@ -162,6 +178,63 @@ func _later(seconds: float, what: Callable) -> void:
 		create_tween().tween_callback(what).set_delay(seconds)
 
 
+func _show_gain(seat: int, amount: int) -> void:
+	view.people[seat].feel("relaxed", 2.0)
+	view.sounds.play("heal", view.life_point(seat))
+	view.effects.number("+%d" % amount, Color("9df0a8"), view.life_point(seat))
+	view.effects.sparks(view.life_point(seat), Color("7fe59a"), 14, 0.4)
+
+
+# ---- Keywords ----
+
+## Who of them flies takes off, one after the other.
+func _take_wing(attackers: Array) -> void:
+	var before := 0
+	for id: int in attackers:
+		var card := view.card_of(id)
+		if card and card.powers & CardPowers.FLYING and before < KeywordMoments.MOST:
+			view.moments.take_wing(card, before * 0.09)
+			before += 1
+
+
+## Creatures with trample that hit a player and somebody who stood in their way: {who: whom}.
+func _trampled(events: Array) -> Dictionary:
+	var blocked := {}
+	var through := {}
+	for e: Dictionary in events:
+		var about: Dictionary = e.event
+		if about.type == "damage" and about.combat:
+			if about.to.has("player"):
+				through[about.source] = true
+			else:
+				blocked[about.source] = about.to.object
+	var out := {}
+	for id: int in blocked:
+		var card := view.card_of(id)
+		if through.has(id) and card and card.powers & CardPowers.TRAMPLE and view.card_of(blocked[id]):
+			out[id] = blocked[id]
+	return out
+
+
+## What the keywords of whoever deals this damage add to it. It hits after `wait`.
+func _show_keywords(about: Dictionary, wait: float) -> void:
+	var by := view.card_of(about.source)
+	if not by or not by.powers:
+		return
+	var target := view.card_of(about.to.object) if about.to.has("object") else null
+	if by.powers & CardPowers.DEATHTOUCH and target and target.data and "creature" in target.data.now.types and view.effects.strong:
+		view.moments.poison(target, wait)
+		_poisoned[about.to.object] = wait + KeywordMoments.POISONED
+		# It lies there until the poison has covered it.
+		target.hold(wait + KeywordMoments.POISONED + 0.15)
+	if by.powers & CardPowers.LIFELINK and by.data and view.effects.strong:
+		_gives = {"seat": by.data.now.controller, "from": target.global_position if target else view.life_point(about.to.player), "wait": wait}
+	if by.signs and view.effects.strong:
+		by.signs.stir(maxf(wait - 0.2, 0))
+		if by.powers & CardPowers.FLYING:
+			by.signs.open_wings(maxf(wait - 0.25, 0), 0.2)
+
+
 ## Damage: a creature that fights strikes, everything else hits from where it is. Returns when it hits.
 func _strike(about: Dictionary, before: int) -> float:
 	var target := view.card_of(about.to.object) if about.to.has("object") else null
@@ -171,7 +244,22 @@ func _strike(about: Dictionary, before: int) -> float:
 	var by := view.card_of(about.source)
 	var wait := minf(before * 0.09, 0.6)
 	if by and about.combat and view.effects.strong and not by.is_queued_for_deletion():
-		wait = by.strike(at, wait)
+		if _run_over.has(about.source):
+			# One blow, at whoever stands in the way. The ground tears on the way there, and from there as far as the player.
+			if not _hits.has(about.source):
+				var over := view.card_of(_run_over[about.source]).global_position
+				_hits[about.source] = by.strike(over, wait)
+				view.moments.tear(by.goal.origin, over, maxf(_hits[about.source] - 0.14, 0), [], 0.14)
+			wait = _hits[about.source]
+			if not target:
+				var from := view.card_of(_run_over[about.source]).global_position
+				view.moments.tear(from, at, wait, view.cards.values())
+				wait += KeywordMoments.TEARS
+		else:
+			wait = by.strike(at, wait)
+		if target:
+			# It is still there when it is hit, also if it dies of this.
+			target.hold(wait + 0.12)
 	_later(wait, _hit.bind(at, about.amount, target, about.to.has("player"), about.combat))
 	return wait
 

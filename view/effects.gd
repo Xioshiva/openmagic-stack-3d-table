@@ -169,6 +169,62 @@ func puff(at: Vector3, wide := 0.08, weight := 0.2) -> void:
 	_once(at, how, _paint(Color(0.78, 0.83, 0.78, 0.12 + 0.2 * weight), 1.0, false), roundi(12 + 20 * weight), 0.65 + 0.3 * weight, 0.045 + 0.03 * weight)
 
 
+## Feathers that burst from something that takes off, and then sail down.
+func feathers(at: Vector3, picture: Texture2D, count := 9) -> void:
+	if not strong or _bursts >= MOST:
+		return
+	var how := ParticleProcessMaterial.new()
+	how.direction = Vector3.UP
+	how.spread = 80
+	how.initial_velocity_min = 0.25
+	how.initial_velocity_max = 0.6
+	how.gravity = Vector3(0, -0.22, 0)
+	how.damping_min = 0.5
+	how.damping_max = 0.8
+	how.angle_min = -180
+	how.angle_max = 180
+	how.angular_velocity_min = -110
+	how.angular_velocity_max = 110
+	how.scale_min = 0.6
+	how.scale_curve = _falling()
+	how.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	how.emission_sphere_radius = 0.05
+	var paint := _paint(Color("dcefff"), 1.15, false)
+	paint.albedo_texture = picture
+	_once(at, how, paint, count, 1.5, 0.05).draw_pass_1 = _plume()
+	_ring(at, Color("9fd0ff"), 0.45)
+
+
+## A feather is twice as long as it is wide.
+static func _plume() -> QuadMesh:
+	var out := QuadMesh.new()
+	out.size = Vector2(0.5, 1.0)
+	return out
+
+
+## Poisonous smoke that rises from a card.
+func fumes(at: Vector3) -> void:
+	if not strong or _bursts >= MOST:
+		return
+	var how := ParticleProcessMaterial.new()
+	how.direction = Vector3.UP
+	how.spread = 30
+	how.initial_velocity_min = 0.03
+	how.initial_velocity_max = 0.12
+	how.gravity = Vector3(0, 0.05, 0)
+	how.scale_min = 0.5
+	how.alpha_curve = _swell()
+	how.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	how.emission_box_extents = Vector3(0.045, 0.004, 0.06)
+	_once(at, how, _paint(Color(0.30, 0.62, 0.12, 0.3), 1.0, false), 16, 1.1, 0.06).explosiveness = 0.5
+
+
+## Pebbles and dust that jump out of a crack.
+func rubble(at: Vector3) -> void:
+	puff(at, 0.05, 0.5)
+	sparks(at, Color("ffa24d"), 12, 0.5, 0.008)
+
+
 ## One lamp for all flashes. A new one takes it over.
 func _shine(at: Vector3, color: Color, power: float) -> void:
 	if not _flash:
@@ -223,6 +279,8 @@ void fragment() {
 
 func _once(at: Vector3, how: ParticleProcessMaterial, paint: Material, count: int, seconds: float, size: float) -> GPUParticles3D:
 	var out := _particles(how, paint, count, seconds, size)
+	# They emit from the start, and then they would never say that they have finished.
+	out.emitting = false
 	out.one_shot = true
 	out.explosiveness = 0.95
 	out.position = at

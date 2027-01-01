@@ -140,6 +140,10 @@ inside, which `tools/licences.py` collects.
   damage from commanders, and their life while something hides its fire. Whoever chooses with the keyboard
   sees names and numbers for everybody.
 - Cards face their owner, as on a real table, and numbers on them face you, larger the farther away they are. **Options** can turn all cards to you.
+- Creatures show their keywords: what flies hovers over the cloth on small wings, and at the left edge of the card are a
+  bull for trample, a skull for deathtouch and a heart for lifelink. In a fight more happens: wings open, a
+  creature that tramples tears the ground as far as the player behind the blocker, poison runs over what was touched, and
+  life flows to whoever gains it.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
   drag over the table.
 - **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
@@ -152,7 +156,7 @@ inside, which `tools/licences.py` collects.
   and whether the table is heard while you use another window.
 - **Graphics** has the full screen, blows, sparks and the shaking view, and three levels. You can change each part
   yourself: how large the table is drawn before it is stretched to the window, smooth edges, fur, shadows, light, scenery,
-  and pictures a second. The first start is on Low. If the program or the computer stopped without closing the table, the next start is on Low too, and
+  keywords on cards, and pictures a second. The first start is on Low. If the program or the computer stopped without closing the table, the next start is on Low too, and
   says so. While you use another window, the table draws 30 pictures a second.
 - The game is saved once a turn, and the start screen goes on with it. **Options** also saves a game under its
   own name. Saves are in `records` in the program's folder for user files, and hold everyone's hidden cards.
@@ -227,6 +231,9 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/stop_marks.gd` | The marks for stops and the switch for full control | Leave out `offer_stops` in `main.gd` |
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
 | `view/zzz.gd` | Letters that rise from creatures with summoning sickness | Change its shader, or leave it out in `card_3d.gd` |
+| `view/card_powers.gd` | Which keywords the table shows with signs and effects, read from what the engine says about a card | Add one to `BITS` |
+| `view/keyword_signs.gd` | The signs at the edge of a card, its wings, and the mist, light and cracks around it, all drawn by one shader | Add a colour, a shape in `icon` and something in `around` for each new one, or leave it out in `card_3d.gd` |
+| `view/keyword_moments.gd` | What happens when a keyword matters: wings open, poison runs over a card, life streams to its player, the ground tears | Change the shaders, or leave out the calls in `table_story.gd` |
 | `view/card_drawer.gd` | Draws cards as text, with an own sign for each type | Change the drawing |
 | `view/quality.gd` | The parts of the graphics, and what Low, Medium and High mean | Change the levels, or hide things of your own with `Quality.only(node, "scenery")` |
 | `looks/model_loader.gd` | Reads glTF files while the program runs, with smaller pictures and simpler shapes for far away | Reuse it in any Godot project |
