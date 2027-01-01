@@ -436,8 +436,8 @@ void fragment() {
 	vec2 p = (UV - 0.5) * vec2(1.0, 1.4);
 	float far = length(p - hit);
 	// Only where the wave is now, so that the card is never covered as a whole.
-	float edge = smoothstep(0.0, 1.0, t) * 1.85 - far;
-	float covered = smoothstep(0.0, 0.05, edge) * smoothstep(0.50, 0.26, edge);
+	float edge = smoothstep(0.0, 1.0, t) * 2.1 - far;
+	float covered = smoothstep(0.0, 0.05, edge) * smoothstep(0.75, 0.40, edge);
 	float front = exp(-pow((edge - 0.02) / 0.035, 2.0)) * (1.0 - smoothstep(0.75, 1.0, t));
 	// Brushed along the card, with the faces of a cut stone below
 	float brushed = cloud(vec2(p.x * 5.0 + seed, p.y * 190.0)) * 0.5 + cloud(vec2(p.x * 13.0, p.y * 430.0 + seed)) * 0.5;
@@ -645,7 +645,7 @@ func rush(card: Card3D, wait := 0.0) -> void:
 	# It leaps forward before it turns.
 	var big := card.goal.basis.x.length()
 	var there := card.strike(card.global_position + way * LEAP * big / 0.6, wait)
-	var far := (LEAP + 0.11) * big
+	var far := (LEAP + 0.06) * big
 	var out := _mesh("rush", RUSH, _card_sheet(), self)
 	# Below the cards
 	out.position = card.global_position + way * (LEAP * big - far / 2)

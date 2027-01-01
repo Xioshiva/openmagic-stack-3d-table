@@ -105,10 +105,10 @@ void vertex() {
 		float beat = mix(0.05 * sin(time * 1.2 + own * 6.28), 0.7 * sin(time * 12.5 + own), spread);
 		float along = UV.x;
 		float turn = mix(0.95, 0.42, spread) + beat * (0.35 + 0.65 * along) - 0.5 * along;
-		float span = mix(0.027, 0.112, spread) * along * mix(0.3, 1.0, shows(FLYING));
+		float span = mix(0.027, 0.09, spread) * along * mix(0.3, 1.0, shows(FLYING));
 		float side = which == 0 ? -1.0 : 1.0;
-		float back = mix(0.012, 0.05, spread) * along * along;
-		vec2 there_ = vec2(side * (reach.x + cos(turn) * span), back + UV.y * mix(0.04, 0.085, spread) - reach.y);
+		float back = mix(0.012, 0.042, spread) * along * along;
+		vec2 there_ = vec2(side * (reach.x + cos(turn) * span), back + UV.y * mix(0.04, 0.072, spread) - reach.y);
 		place = vec3(r.x * there_.x - r.y * there_.y, 0.0025 + sin(turn) * span, r.y * there_.x + r.x * there_.y);
 	} else {
 		// Only while it matters, so that the table is calm while somebody thinks.
