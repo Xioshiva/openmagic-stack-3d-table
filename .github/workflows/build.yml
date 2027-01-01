@@ -47,6 +47,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo build --locked --release --manifest-path engine/Cargo.toml
+        env:
+          # On Windows, the library then needs nothing that has to be installed first.
+          RUSTFLAGS: ${{ matrix.system == 'Windows' && '-C target-feature=+crt-static' || '' }}
       - name: Get Godot and its empty programs
         env:
           TEMPLATES_SHA512: 1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307

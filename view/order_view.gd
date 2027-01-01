@@ -55,7 +55,8 @@ func show_plan(for_plan: OrderPlan, title: String, cards: Dictionary, whose: Str
 	(%Title as Label).text = title
 	_hint.text = Wording.order_hint(plan)
 	var names := Wording.order_sides(plan, whose)
-	var room := screen * CardList.WIDEST - 24
+	# It is in the middle, and the question at the right stays free.
+	var room := minf(screen * CardList.WIDEST, screen - 2 * TableLayout.QUESTION) - get_theme_stylebox("panel").get_minimum_size().x
 	var wide := maxf(plan.size() * (CARD.x + GAP) - GAP + 2 * ROOM, NARROWEST)
 	wide = minf(wide, (room - ROOM * (names.size() - 1)) / names.size())
 	var high := HEAD + CARD.y + FOOT

@@ -48,8 +48,8 @@ inside, which `tools/licences.py` collects.
 - **Each opponent has a deck of their own choice**: a ready one, one you saved, the same as yours, or something different each
   time. In a room with others, each free seat has this choice beside **Add a bot**.
 - Lists from other programs and websites work as they are, with set codes, foil marks and categories. Above the field, the table
-  says what it read. From sites that allow it, the table gets the deck itself: put the link to the deck there and press **Load**.
-  For the others it tells you where to copy the list.
+  says what it read. From Archidekt and MTGTop8, which allow it, the table gets the deck itself: put the link to the deck there
+  and press **Load**. For other sites, such as Moxfield, export the deck there, copy the list and paste it.
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
   more than one way to use it, a menu opens.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
