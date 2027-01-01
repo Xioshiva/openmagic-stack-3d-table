@@ -1289,6 +1289,20 @@ func _test_journal() -> void:
 		event.call("damage", {"source": 15, "to": {"object": 14}, "amount": 3, "combat": false}), moved.call(2, 15, 16, "stack", "graveyard", 1),
 		event.call("destroyed", {"object": 14}), moved.call(1, 14, 17, "battlefield", "graveyard")]
 	_check(texts.call(lands + bear + zap).slice(5) == ["Player 2 casts Zap from the graveyard targeting Player 1's Bear", "Player 2's Zap resolves", "Player 2's Zap deals 3 damage to Player 1's Bear", "Player 1's Bear is destroyed"], "what dies is told once: %s" % [texts.call(lands + bear + zap)])
+	# Somebody else's creature, which changes sides later. It is the same, read bit by bit or again in one go.
+	var stolen := [[moved.call(1, 60, 61, "graveyard", "battlefield"), event.call("tapped", {"object": 61})], [event.call("untapped", {"object": 61})],
+		[event.call("control_changed", {"object": 61, "from": 1, "to": 0}), event.call("tapped", {"object": 61})], [event.call("untapped", {"object": 61}), event.call("control_changed", {"object": 61, "from": 0, "to": 1}), event.call("tapped", {"object": 61})]]
+	var bits := Journal.new(Names.new())
+	var at := 0
+	for i in stolen.size():
+		bits.read(stolen[i], at, view.merged({"battlefield": [{"id": 61, "card": 1, "owner": 0, "now": {"name": "Bear", "controller": [1, 1, 0, 1][i]}}]}, true), func(_e: Dictionary) -> int: return 2)
+		at += stolen[i].size()
+	var sides: Array = bits.lines.map(func(l: Dictionary) -> String: return l.text)
+	_check(sides.filter(func(t: String) -> bool: return "taps Bear" in t) == ["Player 2 taps Bear", "Player 2 untaps Bear", "Player 1 taps Bear", "Player 1 untaps Bear", "Player 2 taps Bear"], "who taps a stolen creature: %s" % [sides])
+	# Later it is gone, and only what was kept tells who had it first.
+	var reread := Journal.new(Names.new(), bits.times.duplicate(true), bits.seen.duplicate(true))
+	reread.read(stolen[0] + stolen[1] + stolen[2] + stolen[3], 0, view, func(_e: Dictionary) -> int: return 2)
+	_check(reread.lines.slice(0, sides.size()).map(func(l: Dictionary) -> String: return l.text) == sides, "read again, it says something else: %s" % [reread.lines.map(func(l: Dictionary) -> String: return l.text)])
 	var draws := [moved.call(null, null, 50, "library", "hand"), event.call("drew", {"player": 0, "card": 50}), moved.call(null, 9, 51, "library", "hand"), event.call("drew", {"player": 0, "card": 51}),
 		moved.call(null, null, null, "library", "hand", 1), event.call("drew", {"player": 1, "card": null}), moved.call(null, null, null, "library", "hand", 1), event.call("drew", {"player": 1, "card": null}), moved.call(null, null, null, "library", "hand", 1)]
 	_check(texts.call(draws) == ["Player 1 draws Zap and a card", "Player 2 draws 2 cards", "Player 2 puts a card from the library into the hand"], "only own cards have names: %s" % [texts.call(draws)])
