@@ -3342,6 +3342,13 @@ func _test_board_page() -> void:
 	_check(fighters.call() == [["Bo", [5, 6, 1, 4, 3]], ["Ann", [7]]], "what is attacked belongs to the fight: %s" % [fighters.call()])
 	board[5].now.types = ["land"]
 	game.state.view.combat.pop_back()
+	_check(BoardPage.without_cards(game, [1, 0]) == "", "both have creatures: %s" % BoardPage.without_cards(game, [1, 0]))
+	var all := game.state.view.battlefield as Array
+	game.state.view.battlefield = all.filter(func(c: Dictionary) -> bool: return TableLayout.side_of(c) != 0)
+	_check(BoardPage.without_cards(game, [1, 0]) == "Ann has no creatures", "names who has none: %s" % BoardPage.without_cards(game, [1, 0]))
+	game.state.view.battlefield = []
+	_check(BoardPage.without_cards(game, [1, 0]) == "", "nobody has any")
+	game.state.view.battlefield = all
 	# With more players, a fight between two others does not matter for the player's own.
 	var three := _game("declare_blockers", 1, "priority", ["pass"])
 	three.state.view.merge({"battlefield": board + [_permanent(8, 2, "creature")], "players": [seat.call(0), seat.call(1), seat.call(2)]}, true)
