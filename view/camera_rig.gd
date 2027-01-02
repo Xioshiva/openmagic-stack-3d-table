@@ -2,16 +2,16 @@ class_name CameraRig
 extends Node3D
 ## A camera to move around the table with, as in Tabletop Simulator: hold the right button to turn,
 ## the middle one to move, the wheel to go closer. W A S D also move, Q and E turn.
-## From above and in the essential view, the table is a plain board for reading: there the camera only looks straight down,
-## and stays over it.
+## From above and in the essential view, the cards lie for us to read: there the camera looks down and does not turn, and stays
+## over the table.
 
 ## Another view now: ABOVE, ESSENTIAL, HOME, the number of the seat that we look at, or "" after the player moved it by hand.
 signal view_changed(view: String)
-## Somebody wants to turn a view that looks straight down, which stays as it is.
+## Somebody wants to turn a view from above, which stays as it is.
 signal not_turned
 
 const ABOVE := "above"
-## Also from above, at a board that gives everybody an equal part of the screen. See Quarters.
+## Also from above, at a table that gives everybody an equal part of the screen. See Quarters.
 const ESSENTIAL := "essential"
 const HOME := "seat"
 const FOV := 42.0
@@ -120,7 +120,8 @@ func go_essential(at_once := false) -> void:
 
 
 func essential() -> Dictionary:
-	return {"target": Vector3(0, Look.TABLE_HEIGHT, 0), "turn": 0.0, "height": PI / 2, "distance": Quarters.FAR, "fov": Quarters.FOV}
+	var seen := Quarters.pose(get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1600, 900))
+	return {"target": Vector3(0, Look.TABLE_HEIGHT, seen.ahead), "turn": 0.0, "height": PI / 2 - deg_to_rad(Quarters.LEAN), "distance": seen.distance, "fov": Quarters.FOV}
 
 
 func _place_of(one: String) -> Dictionary:
@@ -130,7 +131,7 @@ func _place_of(one: String) -> Dictionary:
 		_: return above()
 
 
-## Whether this is one of the views straight down at a board without anybody around it.
+## Whether this is one of the views down at the table, without anybody around it.
 static func looks_down(one: String) -> bool:
 	return one in [ABOVE, ESSENTIAL]
 
@@ -165,14 +166,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			_to.distance = minf(_to.distance * 1.1, 4.6)
 
 
-## Looking straight down: closer to what is under the mouse, or back until the whole board can be seen.
+## From above: closer to what is under the mouse, or back until the whole table can be seen.
 func _go_closer(by: float, mouse: Vector2) -> void:
 	var all := _place_of(view)
 	var was: float = _to.distance
 	_to.distance = clampf(was * by, all.distance * CLOSEST, all.distance)
-	var from_middle := (mouse / get_viewport().get_visible_rect().size - Vector2(0.5, 0.5)) * Vector2(_shape(), 1) * 2
-	var moved: Vector2 = from_middle * tan(deg_to_rad(camera.fov) / 2) * (was - _to.distance)
-	_to.target += Vector3(moved.x, 0, moved.y)
+	var from_middle := (mouse / get_viewport().get_visible_rect().size - Vector2(0.5, 0.5)) * Vector2(_shape(), -1) * 2 * tan(deg_to_rad(camera.fov) / 2)
+	var around := Basis(Vector3.RIGHT, -_to.height)
+	var way := around * Vector3(from_middle.x, from_middle.y, -1)
+	# The point of the table under the mouse stays there.
+	var there: Vector3 = around.z * was - way * (around.z.y * was / way.y)
+	_to.target += there * (1 - _to.distance / was)
+	_to.target.y = all.target.y
 	_keep_over_board()
 
 

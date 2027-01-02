@@ -125,24 +125,67 @@ void fragment() {
 	ALPHA = inside;
 }"
 
+## A part of the wide table in the essential view: velvet that is easy to tell apart from the others, with a thread of gold
+## around it. Whoever's turn it is has the brightest.
+const WIDE := "
+shader_type spatial;
+render_mode depth_draw_never;
+" + Cloth.PATTERN + "
+instance uniform vec2 size = vec2(0.1, 0.1);
+instance uniform vec4 color : source_color = vec4(1.0);
+instance uniform float lit = 0.0;
+instance uniform float sign_of = 0.0;
+varying vec2 at;
+varying vec2 place;
+void vertex() {
+	at = VERTEX.xz;
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+" + DRAWN + "
+void fragment() {
+	float soft = max(length(fwidth(at)) * 0.6, 0.00005);
+	float edge = -box(at, size * 0.5, 0.03);
+	// Dark and strong, so that the cards are the brightest.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 own = color.rgb * 1.2;
+#else
+	vec3 own = pow(color.rgb, vec3(1.35));
+#endif
+	vec3 velvet = own * mix(0.15, 0.3, lit);
+	velvet *= mix(0.92, 1.22, woven(place, soft));
+	velvet *= mix(0.55, 1.0, smoothstep(0.0, 0.05, edge));
+	float thread = inked(abs(edge - 0.016) - 0.0011, soft);
+	ALBEDO = mix(velvet, vec3(0.72, 0.46, 0.17), thread * 0.8);
+	EMISSION = color.rgb * lit * (exp(-edge / 0.05) * 0.55 + thread * 0.5);
+	NORMAL_MAP = fibre_normal(place);
+	NORMAL_MAP_DEPTH = 0.45;
+	METALLIC = 0.5 * thread;
+	ROUGHNESS = mix(0.95, 0.45, thread);
+	SPECULAR = 0.15;
+	ALPHA = smoothstep(-soft, soft, edge);
+}"
+
 static var _paint: ShaderMaterial
 static var _plain_paint: ShaderMaterial
+static var _wide_paint: ShaderMaterial
 
 var _fields: Array[MeshInstance3D] = []
 var _marks: Array[MeshInstance3D] = []
 var _drawn := []
 var _marked := []
-var _plain := false
+## What the parts of the players are painted with, and the places of the piles.
+var _area_paint: ShaderMaterial
+var _mark_paint: ShaderMaterial
 
 
-## Draws them for this layout. `piles` are the names of the piles that this game has. `plain` is for the view from above.
+## Draws them for this layout. `piles` are the names of the piles that this game has. `plain` is for the views from above.
 func show_for(layout: TableLayout, colors: Array[Color], piles: Array[String], active: int, plain := false) -> void:
 	var now := [layout.shape, colors, plain]
 	var around := range(layout.players).map(func(place: int) -> Color: return colors[(layout.me + place) % layout.players])
 	get_tree().call_group("board", "show_players", around, layout.place_of(active) if active >= 0 else -1)
 	if now != _drawn:
 		_drawn = now
-		_plain = plain
+		_choose_paint(layout.is_flat(), plain)
 		_lay_fields(layout, colors)
 	now = [layout.shape.piles.hash(), layout.size, layout.facing, colors, piles, plain]
 	if now != _marked:
@@ -183,18 +226,24 @@ func _mark(layout: TableLayout, colors: Array[Color], piles: Array[String]) -> v
 			_marks[-1].sorting_offset = 10
 
 
-func _sheet(place: Transform3D, size: Vector2, color: Color, sign_of: float) -> MeshInstance3D:
+func _choose_paint(wide: bool, plain: bool) -> void:
 	if not _paint:
 		_paint = Look._shader(CODE, {"fibres": Cloth.fibres()})
-		# Below the shadows of cards
-		_paint.render_priority = -2
 		_plain_paint = Look._shader(Plain.AREA)
-		_plain_paint.render_priority = -2
+		_wide_paint = Look._shader(WIDE, {"fibres": Cloth.fibres()})
+		for one: ShaderMaterial in [_paint, _plain_paint, _wide_paint]:
+			# Below the shadows of cards
+			one.render_priority = -2
+	_mark_paint = _plain_paint if plain and not wide else _paint
+	_area_paint = _wide_paint if wide else _mark_paint
+
+
+func _sheet(place: Transform3D, size: Vector2, color: Color, sign_of: float) -> MeshInstance3D:
 	var out := MeshInstance3D.new()
 	var mesh := PlaneMesh.new()
 	mesh.size = size
 	out.mesh = mesh
-	out.material_override = _plain_paint if _plain else _paint
+	out.material_override = _mark_paint if sign_of else _area_paint
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	out.layers = 2
 	add_child(out)

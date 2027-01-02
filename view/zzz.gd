@@ -14,8 +14,9 @@ void vertex() {
 	// UV2 says which letter this is, from 0 to 1.
 	float t = fract(TIME * 0.27 + own + UV2.x);
 	float card = length(MODEL_MATRIX[0].xyz);
-	// To the right, up, and away from us, so that they also rise for a camera that looks down.
-	vec3 way = vec3(0.018 + 0.02 * t + 0.005 * sin(t * 8.0 + own * 6.0), 0.012 + 0.06 * t, -0.01 - 0.035 * t);
+	// Up, and away from us, so that they also rise for a camera that looks down. They begin at the upper right corner, beside
+	// the words on the card, and do not reach over the next one.
+	vec3 way = vec3(0.023 + 0.006 * t + 0.004 * sin(t * 8.0 + own * 6.0), 0.012 + 0.06 * t, -0.022 - 0.035 * t);
 	vec4 middle = VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz + way * card, 1.0);
 	float turn = 0.22 * sin(t * 7.0 + own * 9.0) - 0.1;
 	vec2 p = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * VERTEX.xy;

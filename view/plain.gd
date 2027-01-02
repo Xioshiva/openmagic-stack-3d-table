@@ -1,5 +1,5 @@
 class_name Plain
-## The views straight down are for reading: cards on plain areas, without the room, the island and everybody around it. Here is
+## The view from above is for reading: cards on plain areas, without the room, the island and everybody around it. Here is
 ## the light for that, and how the areas are painted. Main hides the rest, and TableView lays out the cards.
 
 const GROUND := Color("0f121b")

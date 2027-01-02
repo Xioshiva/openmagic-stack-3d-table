@@ -1,29 +1,37 @@
 class_name Quarters
 extends TableShape
-## The board of the essential view. It is made for the screen and not for people who sit around it: everybody has an equal
+## Where everything lies in the essential view. Its table is made for the screen and not for people who sit around it: everybody has an equal
 ## part of it, like four who each take a quarter of a square table. We are at the bottom left, and turns go around the way
 ## the hands of a clock do. In every part the lands lie at the outer edge and the creatures towards the middle, and a strip
 ## at the left has the name and the life of that player. All cards are equally large, also those on the piles, which lie
 ## on the same lines as the others.
 ##
-## Everything here is in pixels of the screen first. `at` makes them places on the table.
+## Everything here is in pixels first, as large as they are on the screen for a camera that looks straight down. `at` makes them
+## places on the table. The camera leans a little, so that one sees that it is a real table, and `seen` says where a place
+## is on the screen then: what is further away is a little smaller.
 
-## How far the camera is away and how much it sees, in metres and degrees.
+## How far the camera would be away if it looked straight down, how much it sees in degrees, and how far it leans.
 const FAR := 2.35
 const FOV := 53.0
+const LEAN := 11.0
 ## What other parts of the screen need: the steps at the left, the last lines of the journal and the buttons at the top, and
-## one's own hand at the bottom, as a part of the height.
-const LEFT := 200.0
-const TOP := 54.0
-const RIGHT := 10.0
-const HAND := 0.15
+## one's own hand at the bottom, as a part of the height. At the right, one sees a little of the world beside the table.
+const LEFT := 214.0
+const TOP := 78.0
+const RIGHT := 58.0
+const HAND := 0.163
 ## Between two parts, and between the edge of a part and what lies in it.
-const APART := 8.0
+const APART := 18.0
 const INSIDE := 9.0
 ## How wide the strip of a player is, and how much of it the name and the life need.
 const STRIP := 136.0
-const NAME := 84.0
+const NAME := 92.0
 const LIFE := 70.0
+## What the words about an attack need beyond the life. Where a part is wide, no pile lies there.
+const WORDS := 46.0
+const WIDE_PARTS := 3
+## How wide a name is on the screen.
+const PLATE := STRIP - INSIDE
 ## Between two lines of cards, and between two piles.
 const GAP := 7.0
 ## Those who fight step forward by so much.
@@ -36,9 +44,15 @@ const PILES: Array[String] = ["command", "library", "graveyard", "exile"]
 ## The size of the screen, and how many metres one pixel is.
 var screen: Vector2
 var dot: float
+## Where the camera is, see `pose`.
+var _camera: Dictionary
 ## The part of each player, and where their name goes, both on the screen. One's own name has its place beside the hand.
 var cells: Array[Rect2] = []
 var names: Array[Rect2] = []
+
+
+## How much smaller things are on the screen at the outer edge of each part.
+var shrinks: Array[float] = []
 
 
 ## Where cards of one size lie in the part of one player. The first line is at the outer edge.
@@ -52,20 +66,19 @@ class Lines:
 
 
 func _init(how_many: int, on_screen: Vector2) -> void:
-	super(how_many)
+	super(0)
+	players = how_many
 	name = "Quarters"
 	screen = on_screen
 	dot = 2 * FAR * tan(deg_to_rad(FOV) / 2) / screen.y
 	step = Vector2(0.013, 0.002)
-	seats.clear()
-	turns.clear()
-	fields.clear()
-	middles.clear()
-	alone.clear()
-	piles.clear()
+	_camera = pose(screen)
 	var across := ceili(players / 2.0)  # at the top
 	var near := maxi(1, players - across)
-	var board := Rect2(LEFT, TOP, screen.x - LEFT - RIGHT, screen.y * (1 - HAND) - TOP)
+	var low := screen.y * (1 - HAND)
+	# The lower edge is the nearest one, so there the table can be less wide to reach as far on the screen.
+	var by := 1 / _shrink(low)
+	var board := Rect2(screen.x / 2 + (LEFT - screen.x / 2) * by, TOP, (screen.x - LEFT - RIGHT) * by, low - TOP)
 	# Whoever shares their row with fewer others has a wider part, so the row is a little less high.
 	var high := (board.size.y - APART) * (0.5 if near == across else 0.46)
 	var bottom := _row(Rect2(board.position.x, board.end.y - high, board.size.x, high), near)
@@ -105,13 +118,15 @@ func _settle(place: int, at_top: bool) -> void:
 	# From the outer edge towards the middle: the name and the life, and beyond them there may be room for a pile.
 	var outer := cell.position.y if at_top else cell.end.y
 	var inwards := 1.0 if at_top else -1.0
-	names.append(Rect2(cell.position.x + INSIDE / 2, outer + INSIDE if at_top else outer - INSIDE - NAME, STRIP - INSIDE, NAME))
-	piles.append({"life": in_space(place, Vector2(cell.position.x + STRIP / 2, outer + inwards * (_covered(place) - LIFE / 2)))})
+	shrinks.append(_shrink(outer))
+	var name_size := Vector2(PLATE, NAME) / shrinks[-1]
+	names.append(Rect2(Vector2(cell.position.x + INSIDE / 2, outer + INSIDE if at_top else outer - INSIDE - name_size.y), name_size))
+	piles.append({"life": in_space(place, Vector2(cell.position.x + STRIP / shrinks[-1] / 2, outer + inwards * (_covered(place) - LIFE / 2)))})
 
 
 ## How much of the strip the name and the life need, from the outer edge on. Our own name is beside the hand.
 func _covered(place: int) -> float:
-	return INSIDE + LIFE + (NAME if place > 0 else 0.0)
+	return INSIDE + LIFE + (NAME / shrinks[place] if place > 0 else 0.0)
 
 
 ## How high cards can be so that two lines of them always fit.
@@ -137,7 +152,7 @@ func lines(place: int, high: float, above: PackedFloat32Array, many: int) -> Lin
 	var cell := cells[place]
 	var at_top := turns[place] != 0
 	var wide := high * Card3D.WIDTH / Card3D.HEIGHT
-	var strip := maxf(STRIP, wide + 2 * INSIDE)
+	var strip := maxf(STRIP / shrinks[place], wide + 2 * INSIDE)
 	var count := above.size()
 	var apart := cell.size.y - 2 * INSIDE - STEP - count * high
 	for i in count:
@@ -152,7 +167,7 @@ func lines(place: int, high: float, above: PackedFloat32Array, many: int) -> Lin
 		if at_top:
 			from_edge += above[i]
 		out.high.append(cell.position.y + from_edge + high / 2 if at_top else cell.end.y - from_edge - high / 2)
-		if out.piles.size() < many and from_edge >= _covered(place):
+		if out.piles.size() < many and from_edge >= _covered(place) + (WORDS if players <= WIDE_PARTS else 0.0):
 			out.piles.append(Vector2(cell.position.x + strip / 2, out.high[i]))
 		from_edge += high + apart + (0.0 if at_top else above[i])
 	while out.piles.size() < many:
@@ -178,7 +193,38 @@ func in_space(place: int, point: Vector2) -> Vector2:
 	return Vector2(own.x, own.z)
 
 
-## Where this point of the screen is on the table while the whole board is to be seen.
+## Where the camera goes for a screen of this size, so that the table reaches from TOP to the hand: how far beyond the middle
+## of the screen it looks, towards us, and how far it is from there.
+static func pose(on_screen: Vector2) -> Dictionary:
+	var lean := deg_to_rad(LEAN)
+	var half := on_screen.y / 2
+	# How many pixels high something is that is as far away as it is high.
+	var focal := half / tan(deg_to_rad(FOV) / 2)
+	var edges := [TOP - half, on_screen.y * (1 - HAND) - half]
+	# For a camera one metre from where it looks: how far from there both edges are.
+	var near := edges.map(func(y: float) -> float: return y / (focal * cos(lean) + y * sin(lean)))
+	var metres := FAR / focal
+	var distance: float = (edges[1] - edges[0]) * metres / (near[1] - near[0])
+	return {"ahead": edges[0] * metres - near[0] * distance, "distance": distance}
+
+
+## How large things are on the screen at this height of the board, compared to `dot`.
+func _shrink(y: float) -> float:
+	return FAR / (_camera.distance - (at(Vector2(0, y)).y - _camera.ahead) * sin(deg_to_rad(LEAN)))
+
+
+## Where a point of the board is on the screen while all of it is to be seen.
+func seen(point: Vector2) -> Vector2:
+	var by := _shrink(point.y)
+	return Vector2(screen.x / 2 + (point.x - screen.x / 2) * by, screen.y / 2 + (at(point).y - _camera.ahead) * cos(deg_to_rad(LEAN)) * by / dot)
+
+
+## All parts together.
+func all() -> Rect2:
+	return cells.reduce(func(sum: Rect2, cell: Rect2) -> Rect2: return sum.merge(cell), cells[0])
+
+
+## A point of the board as a place on the table.
 func at(point: Vector2) -> Vector2:
 	return (point - screen / 2) * dot
 
@@ -189,7 +235,7 @@ func on_screen(on_table: Vector2) -> Vector2:
 
 ## Where all parts meet.
 func middle() -> Vector2:
-	return at(Vector2((LEFT + screen.x - RIGHT) / 2, cells[0].position.y - APART / 2))
+	return at(Vector2(all().get_center().x, cells[0].position.y - APART / 2))
 
 
 ## The place whose part this point of the table belongs to, or -1.
