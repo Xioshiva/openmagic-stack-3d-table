@@ -1017,6 +1017,11 @@ func _test_library() -> void:
 	var room := Look.new().room()
 	_check(room.find_children("*", "Light3D", true, false).size() <= 4, "few real lamps")
 	room.free()
+	# A look from a folder has it only without a room of its own.
+	var own := FolderLook.new("user://", {"room": "room.glb"})
+	var none := FolderLook.new("user://", {"velvet": "#102030"})
+	_check(own.deep() == Opening.DEEP and not own.environment().has_meta(Quality.CRISP), "a room of one's own has a floor and far walls")
+	_check(none.deep() > Opening.DEEP and none.environment().has_meta(Quality.CRISP), "and without one, the island comes out of the deep")
 
 
 ## A battle lies in front of whoever protects it, turned so that we can read it.
