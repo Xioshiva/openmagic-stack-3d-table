@@ -33,8 +33,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			view.plan_anew(game.mulligan.undo)
 		elif game.state.can_take_back:
 			game.take_back()
-		elif game.fight.size() or game.fight.picked:
-			view.plan_anew(game.fight.clear)
+		elif game.fight.can_undo():
+			view.plan_anew(game.fight.undo)
 	elif event.is_action_pressed("journal", false, true):
 		view.hud.open_journal()
 	elif event.is_action_pressed("cards_large", false, true):

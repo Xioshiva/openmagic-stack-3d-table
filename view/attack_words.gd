@@ -1,7 +1,7 @@
 class_name AttackWords
 extends Node3D
-## Writes above everybody who is attacked how much is coming: the damage, and how many attack. While the player still
-## makes up their mind, the words are gold.
+## Writes above everybody who is attacked how much is coming: the damage, and what becomes of their life, or how many attack.
+## While the player still makes up their mind, the words are gold.
 
 const PLANNED := Color("ffe2a0")
 const COMING := Color("ffb49c")
@@ -14,22 +14,28 @@ const BELOW := 0.15
 const LIST := 142.0
 const EDGE := 10.0
 
+## How far from a life total they begin, where they stand beside it, in metres.
+const ASIDE := 0.085
+
+## What one's own hand covers at the lower edge of the screen, in pixels.
+var hand_shows := 0.0
+
 var _labels := {}  # target: [Label3D, where it stands]
 
 
-## `sums` are from Wording.attacks, `place_of` gives a function that finds a target.
-func show_for(sums: Dictionary, planned: bool, place_of: Callable) -> void:
+## `words` are from Wording.over_players, `place_of` gives a function that finds a target.
+func show_for(words: Dictionary, planned: bool, place_of: Callable) -> void:
 	for target: Dictionary in _labels.keys():
-		if not sums.has(target):
+		if not words.has(target):
 			_labels[target][0].queue_free()
 			_labels.erase(target)
-	for target: Dictionary in sums:
+	for target: Dictionary in words:
 		if not _labels.has(target):
 			_labels[target] = [_new_label(), Callable()]
 			add_child(_labels[target][0])
 		_labels[target][1] = place_of.call(target)
 		var label: Label3D = _labels[target][0]
-		label.text = Wording.coming(sums[target])
+		label.text = words[target]
 		label.modulate = PLANNED if planned else COMING
 	_process(0)
 
@@ -38,7 +44,17 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	for one: Array in _labels.values():
 		var life: Vector3 = one[1].call()
-		one[0].position = in_sight(camera, beside(camera, life), size_of(one[0])) if camera else life + Vector3(0, UP, 0)
+		one[0].position = place(camera, life, size_of(one[0]), hand_shows) if camera else life + Vector3(0, UP, 0)
+
+
+## Where words of this size about this life total go. There may be no room for them between it and one's own hand, and then
+## they stand at its right.
+static func place(camera: Camera3D, life: Vector3, size: Vector2, covered := 0.0) -> Vector3:
+	var at := beside(camera, life)
+	var low := at - camera.global_basis.y * size.y / 2
+	if covered and not camera.is_position_behind(low) and camera.unproject_position(low).y > camera.get_viewport().get_visible_rect().size.y - covered:
+		at = life + camera.global_basis.x * (ASIDE + size.x / 2)
+	return in_sight(camera, at, size)
 
 
 ## Where the words about this life total go.

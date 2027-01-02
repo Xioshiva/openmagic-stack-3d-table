@@ -106,25 +106,35 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   the game is in. It is off when a game starts.
 - Your triggered abilities go on the stack by themselves, and what triggered first happens first. To choose the order
   yourself, switch off **Auto order triggered abilities** in the options. Targets are always asked for.
+- When several copies of the same trigger wait on the stack, **Resolve all** lets them resolve one after the other, quickly.
+  It stops as soon as something else comes that you could answer.
 - When a triggered ability says "you may", **Always yes** and **Always no** answer it for the rest of the game, for all copies
   of that card. A trigger that came back can get **Always pass**, if you could answer it and it has no target. The options list
   these answers under Gameplay, where you can change them or be asked again. Full control asks about everything.
 - To attack, click the creatures that shall attack, and then whom: a character, their life total, their part of the table, a
   planeswalker or a battle. Attackers step in front of whoever they attack, and above that player you read how much damage
   is coming. With only one player to attack, clicking the creatures is enough. Dragging a creature to its target works as well.
+  **Attack with all** sends everybody at once, and with several players to attack there is one such button for each of them.
+- Before you confirm an attack or blocks, the table shows how the fight would end, as the rules engine foresees it: a skull lies
+  on every creature that would die, an empty one on those that may die or that somebody could block and kill, and beside a
+  life total you read the damage and what is left. It knows nothing about hidden cards. The same is shown once blocks are made.
 - To block, click a creature and then the attacker. Nothing is final before you press the button with the number of
-  creatures: click one again to change your mind, or "Start over".
+  creatures: click one again to change your mind, take the last step back with **Undo** or Z, or **Start over**.
 - Arrows show who fights whom and what a spell is aimed at. While you choose a target, an arrow goes from the spell or the
   card with the ability to your mouse, and to whatever a click would choose. A spell from your hand can be dragged onto its
   target too.
+- While you have to choose something on the table, only what you can choose stays bright, and everything else goes dark.
 - After an attack with creatures that have banding, click one, or drag it onto another one, to form a band. Those who
   fight together lie side by side, with a yellow arrow.
 - A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.
+- The power and toughness on a creature are as they stand now. Each number is green if it is more than what is printed, and red
+  if it is less. After damage the toughness is what is left, in red.
 - A card that phased out stays at its place, but is faded.
 - If you control another player's turn, their hand lies open before you, and the question says for whom you decide.
 - A companion lies in the corner of the command zone. Click it to put it into your hand.
 - To aim at a player, click their character, their life total or their button.
-- What the others cast appears large at the top right, and stays while you can answer it.
+- What the others cast, and their abilities, come close at the right for a moment, one after the other so that you miss none,
+  and then stand large at the top right. They stay while you can answer them.
 - While you choose a target or a mode for an ability, a card at the top right has nothing on it but what this ability does.
   Abilities on the stack look the same, with only the mode that was chosen.
 - Spells and abilities that wait to resolve float over the middle of the table: the first one at the left, and the one that

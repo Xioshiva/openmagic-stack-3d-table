@@ -16,10 +16,13 @@ const GLOW := {
 
 ## How far the glow reaches beyond the card.
 const HALO := 0.03
+## The color of a number that is less than what is printed, as much, or more.
+const TONES := {-1: Color("ff7d62"), 0: Color.WHITE, 1: Color("8df29b")}
 
 static var _mesh: ArrayMesh
 static var _halo_mesh: ArrayMesh
 static var _halo_paint: ShaderMaterial
+static var _aura_paint: ShaderMaterial
 static var _edge_paint: ShaderMaterial
 static var _badge_font: Font
 static var _tap_sign: ImageTexture
@@ -62,13 +65,26 @@ var on_screen := false:
 	set(now):
 		if on_screen != now:
 			on_screen = now
-			for part: GeometryInstance3D in [_body, _glow, _badge, _notes, _badge_plate, _notes_plate]:
+			for part: GeometryInstance3D in [_body, _glow, _badge, _badge_end, _notes, _badge_plate, _notes_plate]:
 				part.layers = HandView.LAYER if now else 1
 			# It is nowhere near the lamp that seems to shine on it.
 			_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if now else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+## Keeps its light while Veil darkens the table.
+var spared := false:
+	set(now):
+		if spared == now:
+			return
+		spared = now
+		for part: MeshInstance3D in [_body, _badge_plate, _notes_plate]:
+			Veil.spare(part, now)
+		if now and not _aura:
+			_aura = _new_halo(_aura_paint)
+		_show_glow()
 
 var _body: MeshInstance3D
 var _glow: MeshInstance3D
+## The same light once more, above the darkness.
+var _aura: MeshInstance3D
 ## How far around the table we look from, in radians. All words on cards can be read from there, see `turn_words`.
 static var facing := 0.0
 ## From where we look, and how many pixels of the screen something takes that is one metre high and one metre away.
@@ -83,6 +99,8 @@ const MOST := 1.9
 const MARGIN := 0.01
 
 var _badge: Label3D
+## The rest of the strength, if it has another color than its beginning. Both are in the middle then, each beside the other.
+var _badge_end: Label3D
 var _notes: Label3D
 var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
@@ -126,6 +144,9 @@ func _init() -> void:
 		_mesh = _rounded(WIDTH, HEIGHT, 0.005, true)
 		_halo_mesh = _halo()
 		_halo_paint = _paint_of(HALO_CODE)
+		_aura_paint = _halo_paint.duplicate()
+		_aura_paint.set_shader_parameter("beside", true)
+		_aura_paint.render_priority = Veil.PRIORITY
 		_edge_paint = _paint_of(EDGE_CODE)
 		number_font()
 		_plate_paint = _paint_of(PLATE_CODE)
@@ -137,18 +158,16 @@ func _init() -> void:
 	_body.mesh = _mesh
 	_body.set_surface_override_material(2, _edge_paint)
 	add_child(_body)
-	_glow = MeshInstance3D.new()
-	_glow.mesh = _halo_mesh
-	_glow.material_override = _halo_paint
-	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_glow.hide()
-	add_child(_glow)
+	_glow = _new_halo(_halo_paint)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(WIDTH, 0.003, HEIGHT)
 	shape.shape = box
 	add_child(shape)
 	_badge = _label(Vector3(WIDTH / 2 - 0.016, THICKNESS + 0.0016, HEIGHT / 2 - 0.008), 56)
+	_badge_end = _label(Vector3.ZERO, 56)
+	_badge_end.reparent(_badge, false)
+	_badge_end.rotation = Vector3.ZERO
 	_notes = _label(Vector3(0, THICKNESS + 0.0016, -0.012), 40)
 	_badge_plate = _plate_under(_badge)
 	_notes_plate = _plate_under(_notes)
@@ -162,6 +181,16 @@ func _init() -> void:
 	_shade.top_level = true
 	_shade.hide()
 	add_child(_shade)
+
+
+func _new_halo(paint: ShaderMaterial) -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	out.mesh = _halo_mesh
+	out.material_override = paint
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	out.hide()
+	add_child(out)
+	return out
 
 
 func _label(at: Vector3, font_size: int) -> Label3D:
@@ -197,11 +226,11 @@ func _plate_under(label: Label3D) -> MeshInstance3D:
 
 
 ## Makes the plate as big as the words. They are measured with their font, because the label itself
-## only knows its size in the next picture.
-func _fit_plate(plate: MeshInstance3D, label: Label3D) -> void:
+## only knows its size in the next picture. `more` stands beside the words, in another label.
+func _fit_plate(plate: MeshInstance3D, label: Label3D, more := "") -> void:
 	plate.visible = label.text != ""
 	if plate.visible:
-		var words := _badge_font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size) * label.pixel_size
+		var words := _badge_font.get_multiline_string_size(label.text + more, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size) * label.pixel_size
 		var size := Vector2(maxf(words.x + MARGIN, words.y * 0.9), words.y * 0.86)
 		(plate.mesh as PlaneMesh).size = size
 		plate.set_instance_shader_parameter("size", size)
@@ -258,6 +287,8 @@ shader_type spatial;
 render_mode unshaded, shadows_disabled, depth_draw_never;
 instance uniform vec4 color : source_color = vec4(1.0);
 instance uniform float pace = 2.2;
+// Only what is beside the card
+uniform bool beside = false;
 varying vec2 at;
 varying float on_face;
 void vertex() { at = VERTEX.xz; on_face = step(0.0, VERTEX.y); }
@@ -274,6 +305,7 @@ void fragment() {
 	float breath = 0.88 + 0.12 * sin(TIME * pace + dot(NODE_POSITION_WORLD.xz, vec2(3.0)));
 	ALBEDO = color.rgb * mix(1.15, 1.7, max(line, on_face)) * breath;
 	ALPHA = clamp(mix(max(line, light * 0.8 * breath), edge, on_face), 0.0, 1.0) * color.a;
+	if (beside) ALPHA *= 1.0 - on_face;
 }"
 
 ## Paper, in as many layers as there are cards on the pile.
@@ -360,20 +392,19 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 		powers = CardPowers.of(card)
 	_show_signs(powers if card and on_battlefield and count > 0 else 0)
 	if card.is_empty() or not on_battlefield or count == 0:
-		_show_words("", Color.WHITE, "", false)
+		_show_words([], "", false)
 		return
-	var strength := Wording.strength(card)
-	var hurt: int = card.damage
 	var notes := PackedStringArray()
 	if count > 1:
 		notes.append("×%d" % count)
-	notes.append_array(Wording.notes(card))
+	# The red number says it.
+	notes.append_array(Wording.notes(card, false))
 	notes.append_array(gained)
 	var sick := Wording.has_summoning_sickness(card)
 	# The letters above it say so already, and words would cover the picture of every new creature.
 	if sick and (pointed_at or not Zzz.are_shown):
 		notes.append("Summoning\nsickness")
-	_show_words(strength, Color("ff8a70") if hurt else Color.WHITE if strength == printed_strength else Color("9df0a8"), "\n".join(notes), sick)
+	_show_words(Wording.shown_strength(card, printed_strength), "\n".join(notes), sick)
 
 
 ## For when the same card has to say something else, because of the mouse or an option.
@@ -384,13 +415,14 @@ func write_again() -> void:
 
 ## Writes this on a card in the hand, or nothing any more.
 func mark(words: String) -> void:
-	_show_words("", Color.WHITE, words, false)
+	_show_words([], words, false)
 	_notes.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, THICKNESS + 0.0016, -0.012))
 
 
 ## Every step of the game comes here for every card, and letters are slow to build. So only what is new is written.
-func _show_words(strength: String, color: Color, notes: String, sick: bool) -> void:
-	var now := [strength, color, notes, sick, TableLayout.is_wide(data)]
+## `strength` is from Wording.shown_strength.
+func _show_words(strength: Array, notes: String, sick: bool) -> void:
+	var now := [strength, notes, sick, TableLayout.is_wide(data)]
 	if now == _written:
 		return
 	_written = now
@@ -399,13 +431,20 @@ func _show_words(strength: String, color: Color, notes: String, sick: bool) -> v
 		add_child(_zzz)
 	if _zzz:
 		_zzz.visible = sick
-	_badge.text = strength
-	_badge.modulate = Color(color, 0.45 if faded else 1.0)
+	_badge.text = strength[0][0] if strength else ""
+	_badge.modulate = Color(TONES[strength[0][1] if strength else 0], 0.45 if faded else 1.0)
+	_badge_end.text = strength[1][0] if strength.size() > 1 else ""
+	_badge.offset.x = 0
+	if _badge_end.text:
+		_badge_end.modulate = Color(TONES[strength[1][1]], _badge.modulate.a)
+		var wide := func(words: String) -> float: return _badge_font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, _badge.font_size).x
+		_badge.offset.x = -wide.call(_badge_end.text) / 2
+		_badge_end.offset.x = wide.call(_badge.text) / 2
 	_notes.text = notes
 	# Words need more room than "×3".
 	_notes.font_size = 40 if _notes.text.length() < 5 else 30
 	_notes.line_spacing = -8
-	_fit_plate(_badge_plate, _badge)
+	_fit_plate(_badge_plate, _badge, _badge_end.text)
 	_fit_plate(_notes_plate, _notes)
 	# Long ones get smaller, so that they don't reach over the cards beside it.
 	var wide: float = (_notes_plate.mesh as PlaneMesh).size.x
@@ -446,7 +485,7 @@ func fade(on: bool) -> void:
 	faded = on
 	for part: GeometryInstance3D in [_body, _badge_plate, _notes_plate]:
 		part.transparency = 0.68 if on else 0.0
-	for words: Label3D in [_badge, _notes]:
+	for words: Label3D in [_badge, _badge_end, _notes]:
 		words.modulate.a = 0.45 if on else 1.0
 	if signs:
 		signs.fade(on)
@@ -456,10 +495,7 @@ func shine(how: String) -> void:
 	if glow == how:
 		return
 	glow = how
-	_glow.visible = how != "none"
-	if how != "none":
-		_glow.set_instance_shader_parameter("color", GLOW[how])
-		_glow.set_instance_shader_parameter("pace", 5.0 if how in ["attack", "block", "picked", "pays"] else 2.2)
+	_show_glow()
 	if how == "pays" and not _taps:
 		_taps = _sign_for_tapping()
 		add_child(_taps)
@@ -482,6 +518,16 @@ static func _sign_for_tapping() -> Sprite3D:
 	out.render_priority = 2
 	out.double_sided = false
 	return out
+
+
+func _show_glow() -> void:
+	for halo: MeshInstance3D in [_glow, _aura]:
+		if not halo:
+			continue
+		halo.visible = glow != "none" and (halo == _glow or spared)
+		if halo.visible:
+			halo.set_instance_shader_parameter("color", GLOW[glow])
+			halo.set_instance_shader_parameter("pace", 5.0 if glow in ["attack", "block", "picked", "pays"] else 2.2)
 
 
 ## A small hop, when something happens to it.

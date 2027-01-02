@@ -120,6 +120,7 @@ func _run() -> void:
 	_test_own_places()
 	_test_hand()
 	await _test_choices()
+	_test_foreseen()
 	await _test_order()
 	await _test_mulligan()
 	await _test_stops()
@@ -568,7 +569,7 @@ func _test_abilities() -> void:
 	root.add_child(hud)
 	hud.add_child(faces)
 	await process_frame
-	hud.showcase(source, "Bo casts it", 60)
+	hud.showcase([{"card": source, "text": "Bo casts it", "seconds": 60.0, "color": Color.RED}])
 	hud.show_ability(ability)
 	hud.fade_showcase(false, 0.1)
 	_check(hud._showcase.visible and hud._showcase_card.texture == front.albedo_texture and not hud._showcase_text.is_visible_in_tree(), "the ability is not shown while you choose")
@@ -587,6 +588,29 @@ func _test_abilities() -> void:
 	hud._showcase_until = 0
 	hud.fade_showcase(false, 1)
 	_check(not hud._showcase.visible, "it stays for ever")
+	# Each of several plays is seen, and none of them hides because the player looks at a card at the left.
+	var seen := []
+	var plays: Array[Dictionary] = []
+	for i in Hud.WAITING + 2:
+		plays.append({"card": source, "text": "%d" % i, "seconds": 60.0, "color": Color.RED})
+	hud.preview(source, true)
+	hud.showcase(plays)
+	for i in Hud.WAITING + 2:
+		hud.fade_showcase(false, 0.01)
+		hud.fade_showcase(false, 0.01)
+		if hud._showcase.visible:
+			seen.append(hud._showcase_text.text)
+		hud._showcase_until = 0
+	_check(seen == ["2", "3", "4", "5"], "these plays were seen: %s" % [seen])
+	hud._showcase_since = Time.get_ticks_msec()
+	hud._showcase_until = hud._showcase_since + 60000
+	hud.showcase([plays[0]])
+	_check(hud._showcase_until == hud._showcase_since + int(Hud.SEEN * 1000), "a play waits for a minute until another one is over")
+	hud.preview({})
+	for top: float in [64, 200, 330]:
+		var from := Hud.grows_from(top, 430, 700)
+		var begins := top + from * (1 - Hud.CLOSE)
+		_check(begins >= 7.9 and (begins + 430 * Hud.CLOSE <= 700.1 or is_equal_approx(begins, 8) or from == 430), "what comes close at %d goes over the edge: from %f to %f" % [top, begins, begins + 430 * Hud.CLOSE])
 	hud.queue_free()
 	await process_frame
 	var places: Array[Vector2] = [Vector2(1300, 64), Vector2(178, 64)]
@@ -1759,17 +1783,19 @@ func _test_stops() -> void:
 	Style.theme()
 	var hud: Hud = load("res://view/hud.tscn").instantiate()
 	hud.game_settings = OPTIONS.duplicate()
+	hud.colors.assign([Color.RED, Color.GREEN, Color.BLUE])
 	root.add_child(hud)
 	# One button for a whole attack, also if only one creature is left to choose.
 	var one_attack := func(who: int, whom: int) -> Dictionary: return {"attack": {"attacker": who, "defender": {"player": whom}}}
-	for one: Array in [[[[7, 1]], [], "Attack with all"], [[[7, 1], [8, 1]], [], "Attack with all"], [[[7, 1], [7, 2]], [], "Attack with all"],
+	for one: Array in [[[[7, 1]], [], "Attack with all"], [[[7, 1], [8, 1]], [], "Attack with all"], [[[7, 1], [7, 2]], [], ["All attack Bo", "All attack Cy"]], [[[7, 1], [7, 2], [8, 1], [8, 2]], [7], ""],
 			[[[7, 1], [8, 1]], [7], "Attack with the others"], [[[7, 1]], [7], ""]]:
 		var charge: TableGame = at.call("declare_attackers", 0, [], "declare_attackers", ["done"] + one[0].map(func(a: Array) -> Dictionary: return one_attack.callv(a)))
 		charge.state.view.players = [{"lost": false}]
 		one[1].map(charge.fight.pick)
 		hud._show_question(charge, [], {})
 		var offered := hud._buttons.get_children().filter(func(b: Node) -> bool: return not b.is_queued_for_deletion()).map(func(b: Button) -> String: return b.text)
-		_check(offered.filter(func(text: String) -> bool: return text.begins_with("Attack with ") and not text.right(1).is_valid_int()) == ([one[2]] if one[2] else []), "no button for the whole attack: %s" % [offered])
+		var wanted: Array = one[2] if one[2] is Array else [one[2]] if one[2] else []
+		_check(offered.filter(func(text: String) -> bool: return text.begins_with("All attack ") or text.begins_with("Attack with ") and not text.right(1).is_valid_int()) == wanted, "no button for the whole attack: %s" % [offered])
 	game = _game("draw", 0, "priority", ["pass"])
 	game.settings.stop_at = {"mine": ["draw"], "theirs": []}
 	hud.offer_stops(game)
@@ -2253,11 +2279,21 @@ func _test_card_words() -> void:
 	_check(card._badge.text == "untouched", "the same words are not written twice")
 	about.damage = 1
 	card.write(about, true, "2/3")
-	_check(card._badge.text == "2/3" and card._badge.modulate != Color.WHITE and "1 damage" in card._notes.text and card._notes_plate.visible, "damage is written")
+	_check(card._badge.text == "2/" and card._badge_end.text == "2" and card._badge.modulate == Color.WHITE and card._badge_end.modulate == Card3D.TONES[-1], "after damage, what is left is not red")
+	# Both parts stand side by side in the middle, and on the same plate as if they were one.
+	var wide := func(words: String) -> float: return Card3D.number_font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, card._badge.font_size).x
+	var ends: float = card._badge.offset.x + wide.call("2/") / 2
+	_check(is_equal_approx(ends, card._badge_end.offset.x - wide.call("2") / 2) and is_equal_approx(card._badge.offset.x - wide.call("2/") / 2, -card._badge_end.offset.x - wide.call("2") / 2), "the two numbers are apart, or lie over each other")
+	var shown := func(power: int, toughness: int, damage: int, printed: String) -> Array:
+		return Wording.shown_strength(about.merged({"damage": damage, "now": about.now.merged({"power": power, "toughness": toughness}, true)}, true), printed)
+	_check(shown.call(2, 3, 0, "2/3") == [["2/3", 0]] and shown.call(4, 5, 0, "2/3") == [["4/5", 1]] and shown.call(1, 2, 0, "2/3") == [["1/2", -1]], "one color is enough if both are more or less")
+	_check(shown.call(4, 2, 0, "2/3") == [["4/", 1], ["2", -1]] and shown.call(5, 6, 1, "2/3") == [["5/", 1], ["5", -1]] and shown.call(2, 4, 0, "2/3") == [["2/", 0], ["4", 1]], "each number has the wrong color")
+	_check(shown.call(7, 7, 0, "*/*") == [["7/7", 0]] and shown.call(3, 4, 0, "3/1+*") == [["3/4", 0]] and shown.call(1, 1, 0, "") == [["1/1", 0]], "something is compared with a star")
 	card.fade(true)
+	_check(is_equal_approx(card._badge_end.modulate.a, 0.45), "only one of the numbers gets faint")
 	about.damage = 0
 	card.write(about, true, "2/3")
-	_check(is_equal_approx(card._badge.modulate.a, 0.45) and card._notes.text == "" and not card._notes_plate.visible, "what is half there keeps faint words")
+	_check(card._badge_end.text == "" and card._badge.offset.x == 0 and is_equal_approx(card._badge.modulate.a, 0.45) and card._notes.text == "" and not card._notes_plate.visible, "what is half there keeps faint words")
 	card.write(about, true, "2/3", 0)
 	_check(card._badge.text == "" and not card._badge_plate.visible, "nothing is written below the top of a pile")
 	card.fade(false)
@@ -2458,6 +2494,28 @@ func _test_triggers() -> void:
 	var spell := _game("precombat_main", 1, "priority", ["pass", {"cast": 5}], [item.call(33, 7, gain), {"id": 34, "kind": "spell", "controller": 1, "name": "Shock", "targets": [], "parts": []}])
 	spell.answers = first.answers
 	_check(_taken(spell) == "ask", "a spell above it passes as well")
+
+	# Many copies of one trigger resolve after one click.
+	var on := func(stack: Array, kind := "priority") -> TableGame: return _game("precombat_main", 1, kind, ["pass", {"cast": 5}] if kind == "priority" else ["yes", "no"], stack)
+	var shock := {"id": 50, "kind": "spell", "controller": 1, "name": "Shock", "targets": [], "parts": []}
+	var copies: Array = [41, 42, 43].map(func(id: int) -> Dictionary: return item.call(id, id, gain))
+	var mine: Dictionary = item.call(44, 7, gain)
+	mine.controller = 0
+	for case: Array in [[copies, 3], [[shock] + copies, 3], [copies.slice(0, 1), 0], [copies + [shock], 0], [copies + [item.call(45, 7, [{"draw": {}}])], 0], [[mine] + copies, 3], [copies + [mine], 0], [[], 0]]:
+		_check(on.call(case[0]).in_a_row().size() == case[1], "%d copies in a row, and not %d" % [case[1], on.call(case[0]).in_a_row().size()])
+	var many: TableGame = on.call(copies)
+	many.letting_go = [41, 42, 43]
+	many.full_control = true
+	_check(_taken(many) == "pass" and many._pace() < many.settings.delay, "the next copy waits for an answer")
+	for case: Array in [[copies.slice(0, 2), "pass", "what is left"], [copies.slice(0, 2) + [item.call(46, 7, [{"draw": {}}])], "pass", "a trigger that came of it"],
+			[copies.slice(0, 2) + [shock], "ask", "a spell above them"], [copies.slice(0, 2) + [item.call(47, 7, gain, [{"player": 0}])], "ask", "a trigger with a target above them"],
+			[[shock], "ask", "what lies below them"], [[], "ask", "an empty stack"]]:
+		var now: TableGame = on.call(case[0])
+		now.letting_go = [41, 42, 43]
+		_check(_taken(now) == case[1] and now.letting_go.is_empty() == (case[1] == "ask"), "%s: %s" % [case[2], _taken(now)])
+	var wonders: TableGame = on.call(copies, "may")
+	wonders.letting_go = [41, 42, 43]
+	_check(_taken(wonders) == "ask" and wonders.letting_go, "a question on the way is answered by itself, or ends it")
 
 
 ## A game in which we have the turn of Bo.
@@ -2928,6 +2986,81 @@ func _test_turns() -> void:
 	_check(turns == [1, 1, 1, 2, 0, 1, 1, 1, 2, 0, 1, 2, 2, 2, 2, 2, 3, 0, 1, 1, 1, 2], "wrong turns with a game within the game: %s" % [turns])
 
 
+## How a fight would end comes from the engine. The table only asks again when something changed, and shows it.
+class Foreseeing extends Still:
+	var questions := []
+	var answer := {}
+
+	func handle(seat: int, request: Dictionary) -> Dictionary:
+		if request.type != "foresee_fight":
+			return super(seat, request)
+		questions.append(request)
+		return answer.merged({"type": "fight_foreseen", "revision": request.revision}) if answer else {"type": "error", "code": "unknown", "message": "?"}
+
+
+func _test_foreseen() -> void:
+	var attack := func(who: int, whom: int) -> Dictionary: return {"attack": {"attacker": who, "defender": {"player": whom}}}
+	var game := _game("declare_attackers", 0, "declare_attackers", ["done", attack.call(7, 1), attack.call(7, 2), attack.call(8, 1), attack.call(8, 2)])
+	var engine := Foreseeing.new()
+	engine.state = game.engine.state
+	game.engine = engine
+	game.state.view.battlefield = [_permanent(7, 0, "creature"), _permanent(8, 0, "creature"), _permanent(9, 1, "creature"), _permanent(10, 1, "creature")]
+	for card: Dictionary in game.state.view.battlefield:
+		card.now.name = {7: "Bear", 8: "Bear", 9: "Elf", 10: ""}[card.id]
+		card.text = ""
+	game.state.view.players = range(3).map(func(_seat: int) -> Dictionary: return {"life": 20, "poison": 0})
+	game.foresee()
+	_check(engine.questions.is_empty() and game.outcome.is_empty(), "asks how a fight ends that nobody has begun")
+	# An engine that does not know the question.
+	game.fight.pick(7)
+	game.fight.aim({"player": 1})
+	game.foresee()
+	game.foresee()
+	_check(engine.questions == [{"type": "foresee_fight", "revision": game.state.revision, "plan": [{"creature": 7, "against": {"player": 1}}]}], "asks for something else, or twice: %s" % [engine.questions])
+	_check(game.outcome.is_empty() and game.problem == "" and Wording.over_players(game) == {{"player": 1}: "1 damage\n1 creature"}, "without an answer, the words are others: %s" % [Wording.over_players(game)])
+	engine.answer = {"gone": [], "may_go": [], "at_risk": [7, 8], "players": [{"player": 1, "damage": 5, "life": 15, "poison": 0, "lost": false}, {"player": 0, "damage": 0, "life": 25, "poison": 0, "lost": false}], "unsure": false}
+	game.fight.pick(8)
+	game.fight.aim({"player": 1})
+	game.foresee()
+	_check(engine.questions.size() == 2 and engine.questions[1].plan.size() == 2, "a new plan is not asked about")
+	_check(Wording.over_players(game) == {{"player": 1}: "5 damage\n20 → 15 life", {"player": 0}: "20 → 25 life"}, "wrong words above the players: %s" % [Wording.over_players(game)])
+	_check("Bo: 2 creatures, 5 damage" in Wording.question(game) and "If blocked, 2 × Bear could die." in Wording.question(game), "the question does not say what is foreseen: " + Wording.question(game))
+	_check("could block and kill it" in Wording.all_about(game, game.permanent(7), 0) and not "kill it" in Wording.all_about(game, game.permanent(9), 0), "the words about a card do not say it")
+	_check(FightSigns.of(game.outcome) == {7: FightSigns.RISK, 8: FightSigns.RISK}, "wrong signs: %s" % [FightSigns.of(game.outcome)])
+	# The same in a fight that is under way, which has no plan.
+	engine.answer = {"gone": [7, 9, 10], "may_go": [8], "at_risk": [], "players": [{"player": 1, "damage": 20, "life": 0, "poison": 0, "lost": true}, {"player": 2, "damage": 2, "life": 20, "poison": 2, "lost": false}], "unsure": true}
+	game.state.decision = null
+	game.state.revision += 1
+	game.state.view.step = "declare_blockers"
+	game.state.view.combat = [{"attacker": 7, "defender": {"player": 1}, "blockers": [9, 10]}, {"attacker": 8, "defender": {"player": 2}, "blockers": []}]
+	game.foresee()
+	_check(engine.questions.size() == 3 and not engine.questions[2].has("plan"), "a fight without a plan is not asked about: %s" % [engine.questions])
+	_check(Wording.over_players(game) == {{"player": 1}: "20 damage\nloses the game", {"player": 2}: "2 damage\n0 → 2 poison"}, "wrong words at the end: %s" % [Wording.over_players(game)])
+	_check(Array(Wording.foreseen(game)) == ["You lose Bear.", "Bo loses Elf and a face-down card.", "Bear may die.", "A trigger may still change this."], "wrong sentences: %s" % [Wording.foreseen(game)])
+	_check("does not survive" in Wording.all_about(game, game.permanent(7), 0) and "may die" in Wording.all_about(game, game.permanent(8), 0), "a card does not say that it dies")
+	# The marks are on the cards, and go with the fight.
+	var cards := {}
+	for id: int in [7, 8, 9]:
+		cards[id] = Card3D.new()
+		root.add_child(cards[id])
+	var signs := FightSigns.new()
+	root.add_child(signs)
+	signs.show_for(game.outcome, cards)
+	var on := func(id: int) -> Array: return cards[id].get_children().filter(func(n: Node) -> bool: return n is Sprite3D and not n.is_queued_for_deletion())
+	_check([7, 8, 9].all(func(id: int) -> bool: return on.call(id).size() == 1) and on.call(7)[0].texture != on.call(8)[0].texture, "the marks are not on the cards")
+	game.state.view.step = "combat_damage"
+	game.foresee()
+	_check(engine.questions.size() == 3 and game.outcome.is_empty(), "asks when the damage is done")
+	signs.show_for(game.outcome, cards)
+	_check([7, 8, 9].all(func(id: int) -> bool: return on.call(id).is_empty()), "a mark stays after the fight")
+	signs.free()
+	for card: Card3D in cards.values():
+		card.free()
+	# What comes from a server may be anything.
+	var told := OnlineMessage.outcome_of({"type": "fight_foreseen", "id": 3, "gone": [1, "x", null], "may_go": 5, "players": [{"player": 1}, 4, {"player": 0, "damage": 1, "life": 2, "poison": 0}]})
+	_check(told == {"type": "fight_foreseen", "id": 3, "gone": [1], "may_go": [], "at_risk": [], "players": [{"player": 0, "damage": 1, "life": 2, "poison": 0, "lost": false}], "unsure": false}, "reads something else from a server: %s" % [told])
+
+
 func _test_choices() -> void:
 	var attack := func(who: int, whom: int) -> Dictionary: return {"attack": {"attacker": who, "defender": {"player": whom}}}
 	var fight := _game("declare_attackers", 0, "declare_attackers", ["done", attack.call(7, 1), attack.call(7, 2), attack.call(8, 1), attack.call(8, 2)])
@@ -2952,6 +3085,33 @@ func _test_choices() -> void:
 	_check(not plan.aim({"player": 5}, 7) and plan.whom(7) == {"player": 1}, "attacks somebody who is not there")
 	plan.clear()
 	_check(plan.size() == 0 and plan.is_on(), "cannot start over")
+	# One step after the other is taken back, and starting over is one as well.
+	plan.undo()
+	_check(plan.whom(7) == {"player": 1} and plan.whom(8) == {"player": 1}, "what was cleared does not come back")
+	plan.pick(7)
+	_check(plan.picked == [7] and plan.whom(7) == {}, "a creature that attacks is not picked")
+	plan.undo()
+	_check(plan.picked.is_empty() and plan.whom(7) == {"player": 1}, "the picked creature does not attack again")
+	plan.undo()
+	_check(plan.whom(7) == {"player": 2} and plan.whom(8) == {"player": 1}, "the drag is not taken back")
+	plan.undo()
+	_check(plan.whom(7) == {"player": 2} and plan.whom(8) == {"player": 2}, "picking and aiming are not one step")
+	plan.undo()
+	_check(plan.size() == 0 and plan.picked.is_empty() and not plan.can_undo(), "the first step is not taken back")
+	plan.pick(7)
+	plan.pick(7)
+	_check(not plan.can_undo(), "there is something to undo, although nothing is different")
+	plan.pick(8)
+	plan.aim({"player": 1})
+	plan.send_rest({"player": 2})
+	_check(plan.whom(7) == {"player": 2} and plan.whom(8) == {"player": 1}, "sending all changes those that attack already")
+	plan.clear()
+	plan.send_rest({"player": 9})
+	plan.send_rest({"player": 2})
+	_check(plan.size() == 2 and plan.whom(8) == {"player": 2}, "all do not attack with one click")
+	plan.undo()
+	_check(plan.size() == 0 and plan.can_undo(), "sending all is not one step")
+	plan.clear()
 
 	var siege := _permanent(9, 0, "battle")
 	siege.protector = 2
@@ -4117,7 +4277,9 @@ func _test_picking() -> void:
 	for i in 30:
 		signs._process(0.05)
 	_check(signs._signs.all(func(one: Node3D) -> bool: return not one.visible), "the rings go when the choice is over")
-	await _test_aiming(main)
+	_test_aiming(main)
+	_test_veil(main)
+	_test_plays(main)
 	main.leave()
 	for i in 3:
 		await process_frame
@@ -4166,6 +4328,86 @@ func _test_aiming(main: Node) -> void:
 	input.hovered = null
 	main.game.state.decision = asked
 	view._sort_options()
+
+
+## What the others play is shown large, one after the other, and the same trigger only once.
+func _test_plays(main: Node) -> void:
+	var view: TableView = main.view
+	var source: int = view.hand.cards[0].id
+	var event := func(kind: String, player: int, text: String) -> Dictionary: return {"event": {"type": kind, "player": player, "source": source, "item": -5}, "text": text}
+	main.hud._plays.clear()
+	main.game.hold = 0
+	view._story._show_large([event.call("spell_cast", 1, "One casts a spell"), event.call("ability_triggered", 2, "It triggers"), event.call("ability_triggered", 2, "It triggers"),
+		event.call("ability_triggered", 2, "It triggers"), event.call("ability_triggered", 3, "Another one"), event.call("spell_cast", 0, "This one is ours"), event.call("land_played", 1, "No spell")])
+	_check(main.hud._plays.map(func(one: Dictionary) -> String: return one.text) == ["One casts a spell", "It triggers\n3 times", "Another one"], "these are shown: %s" % [main.hud._plays.map(func(one: Dictionary) -> String: return one.text)])
+	_check(is_equal_approx(0.55 * (1 + main.game.hold), 1.9 + 1.3 + 1.3), "the game does not wait until all are seen, but %f" % main.game.hold)
+	main.hud._plays.clear()
+	main.game.hold = 0
+
+
+## While something on the table has to be chosen, only that keeps its light.
+func _test_veil(main: Node) -> void:
+	var view: TableView = main.view
+	var veil := view._veil
+	var asked: Dictionary = main.game.state.decision
+	var held: Array = view.hand.cards
+	var source: int = held[0].id
+	var ask := func(kind: Variant, whom: Array) -> void:
+		main.game.state.decision = {"player": 0, "question": "", "kind": kind, "options": range(whom.size()).map(func(i: int) -> Dictionary: return {"index": i, "text": "", "choice": {"target": whom[i]}})}
+		view._sort_options()
+		view.darken()
+	var bright := func() -> Array: return view.cards.values().filter(func(c: Card3D) -> bool: return c.spared).map(func(c: Card3D) -> int: return c.id)
+	var players := func() -> Array: return range(4).filter(func(seat: int) -> bool: return view._lives[seat].spared)
+	var fade := func() -> void:
+		veil._process(1)
+		view.hand.follow(1)
+	# For the question about the first hand, the hand is up.
+	var up := view.hand.asked_for
+	view.hand.asked_for = false
+	view.darken()
+	fade.call()
+	_check(veil.goal == 0 and not veil.visible and bright.call().is_empty() and players.call().is_empty(), "it is dark while a hand is kept")
+	ask.call({"choose_target": {"source": source}}, [{"player": 2}, {"player": 3}])
+	fade.call()
+	_check(veil.visible and veil.dark == Veil.DARK, "it does not get dark")
+	_check(bright.call() == [source] and players.call() == [2, 3], "these stay bright: %s and the players %s" % [bright.call(), players.call()])
+	for seat in 4:
+		var marked := func(part: MeshInstance3D) -> bool: return part.material_overlay != null
+		var parts := view.people[seat].find_children("*", "MeshInstance3D", true, false)
+		_check(parts.all(marked) if seat >= 2 else not parts.any(marked), "the character of seat %d has the wrong light" % seat)
+	_check(held[0]._aura.visible == (held[0].glow != "none") and view.hand._sheet.modulate.r == 1, "the card that is used is dark")
+	ask.call({"choose_target": {"source": -1}}, [{"player": 2}])
+	fade.call()
+	_check(is_equal_approx(view.hand._sheet.modulate.r, 1 - Veil.DARK), "the hand is as bright as before: %f" % view.hand._sheet.modulate.r)
+	# Choosing in the hand alone, or doing this and that, needs no darkness. What was bright stays so until it is light again.
+	ask.call({"choose": {"source": source}}, [{"object": held[1].id}])
+	_check(veil.goal == 0 and players.call() == [2], "it is dark while a card in the hand is chosen")
+	ask.call("priority", [{"player": 2}])
+	_check(veil.goal == 0, "it is dark while the player may do anything")
+	fade.call()
+	_check(not veil.visible and bright.call().is_empty() and players.call().is_empty() and view.hand._sheet.modulate.r == 1, "something stays dark")
+	_check(not view.people[2].find_children("*", "MeshInstance3D", true, false).any(func(part: MeshInstance3D) -> bool: return part.material_overlay != null), "a character is still marked")
+	# In a fight, only once it is asked whom a creature fights, and not as dark.
+	var fight := func(picked: Array) -> void:
+		var options := [1, 2].map(func(seat: int) -> Dictionary: return {"index": seat, "text": "", "choice": {"attack": {"attacker": source, "defender": {"player": seat}}}})
+		main.game.state.decision = {"player": 0, "question": "", "kind": "declare_attackers", "options": options + [{"index": 0, "text": "", "choice": "done"}]}
+		main.game.fight.follow(main.game.state.decision, -2)
+		picked.map(main.game.fight.pick)
+		view._sort_options()
+		view.darken()
+	fight.call([])
+	_check(veil.goal == 0, "it is dark before a creature is picked")
+	fight.call([source])
+	_check(veil.goal == Veil.FIGHT and bright.call() == [source] and players.call() == [1, 2], "these could be attacked: %s" % [players.call()])
+	main.game.fight.put_back()
+	view.darken()
+	_check(veil.goal == 0, "it stays dark after the creature is put back")
+	main.game.state.decision = asked
+	main.game.fight.follow(asked, main.game.state.revision)
+	view._sort_options()
+	view.darken()
+	fade.call()
+	view.hand.asked_for = up
 
 
 ## The hand on the screen, and the blank cards that one's own character holds.

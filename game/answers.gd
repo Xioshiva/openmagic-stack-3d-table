@@ -22,13 +22,23 @@ func follow(before: Array, now: Array) -> void:
 	for item: Dictionary in now:
 		if item.get("id", -1) > _last:
 			_last = item.id
-			if _is_plain(item):
+			if is_plain(item):
 				_met[_key(item)] = _met.get(_key(item), 0) + 1
 
 
 ## A trigger without targets. Those with targets can do something else every time.
-static func _is_plain(item: Dictionary) -> bool:
+static func is_plain(item: Dictionary) -> bool:
 	return item.get("kind") == "triggered" and item.targets.is_empty()
+
+
+## How many of these on top of the stack are copies of the same trigger, or of the same spell: same effects, same player.
+static func alike(stack: Array) -> Array:
+	var out := []
+	for i in range(stack.size() - 1, -1, -1):
+		if stack[i].controller != stack[-1].controller or _key(stack[i]) != _key(stack[-1]):
+			break
+		out.append(stack[i])
+	return out
 
 
 static func _key(item: Dictionary) -> String:
@@ -50,7 +60,7 @@ func about(decision: Dictionary, view: Dictionary, whose: int) -> Dictionary:
 			}
 		"priority":
 			var top: Dictionary = view.stack[-1] if view.stack else {}
-			if top and _is_plain(top) and (_met.get(_key(top), 0) > 1 or all.has(_key(top))):
+			if top and is_plain(top) and (_met.get(_key(top), 0) > 1 or all.has(_key(top))):
 				return {"key": _key(top), "ways": ["pass"], "name": top.name, "text": _words(top)}
 	return {}
 

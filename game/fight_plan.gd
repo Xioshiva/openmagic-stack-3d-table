@@ -19,6 +19,8 @@ var note := ""
 var _whom := {}  # creature: whom it fights, as in TableGame.aim_of
 var _can := {}  # creature: everything it can fight
 var _revision := -1
+## `_whom` as it was before each step. Picking a creature and then whom it fights is one step.
+var _before: Array[Dictionary] = []
 
 
 ## Begins anew whenever the engine asks something else. `decision` is null while the player has nothing to decide.
@@ -34,6 +36,7 @@ func follow(decision: Variant, revision: int) -> void:
 	picked.clear()
 	_whom.clear()
 	_can.clear()
+	_before.clear()
 	if not kind:
 		return
 	for o: Dictionary in decision.options:
@@ -98,8 +101,12 @@ func rest() -> Array:
 
 ## A creature was clicked: it is picked, or put back. One that has somebody to fight can choose anew.
 func pick(id: int) -> void:
-	if not can(id):
-		return
+	if can(id):
+		_remember()
+		_pick(id)
+
+
+func _pick(id: int) -> void:
 	note = ""
 	var had := _whom.erase(id)
 	if id in picked:
@@ -111,8 +118,17 @@ func pick(id: int) -> void:
 
 
 func pick_rest() -> void:
+	_remember()
+	rest().map(_pick)
+
+
+## All that have nothing to do yet fight this one, if they can.
+func send_rest(target: Dictionary) -> void:
+	_remember()
 	for id: int in rest():
-		pick(id)
+		if target in targets_of(id):
+			_whom[id] = target
+	note = ""
 
 
 func put_back() -> void:
@@ -120,9 +136,30 @@ func put_back() -> void:
 
 
 func clear() -> void:
+	_remember()
 	picked.clear()
 	_whom.clear()
 	note = ""
+
+
+func can_undo() -> bool:
+	return not picked.is_empty() or _before.any(func(one: Dictionary) -> bool: return one != _whom)
+
+
+## Takes the last step back, also if that was starting over.
+func undo() -> void:
+	note = ""
+	while _before:
+		var one: Dictionary = _before.pop_back()
+		if picked or one != _whom:
+			_whom = one
+			break
+	picked.clear()
+
+
+func _remember() -> void:
+	if picked.is_empty():
+		_before.append(_whom.duplicate())
 
 
 ## Everybody who is picked fights this one, if they can. Returns whether somebody does. With `by`, it is only that
@@ -130,6 +167,7 @@ func clear() -> void:
 func aim(target: Dictionary, by := -1) -> bool:
 	var who: Array = picked.duplicate() if by < 0 or by in picked else [by]
 	var some := false
+	_remember()
 	for id: int in who:
 		if target in targets_of(id):
 			_whom[id] = target

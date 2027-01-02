@@ -11,7 +11,11 @@ signal target_picked(target: Dictionary)
 ## All other creatures shall be picked as well, those that are picked go back, or the whole plan of the fight.
 signal rest_picked
 signal picked_put_back
+signal all_resolve
 signal plan_cleared
+signal plan_undone
+## Everybody who can attack this one does.
+signal all_sent(target: Dictionary)
 signal fight_confirmed
 signal order_confirmed
 ## The hand is kept, if the cards that it costs are chosen first. Then not yet, or for good.
@@ -51,6 +55,13 @@ const LISTED := 60
 ## How big the pictures beside the table are.
 const PREVIEW := Vector2(286, 400)
 const SHOWCASE := Vector2(257, 360)
+## What the others play comes closer at first: so much larger, for so many seconds.
+const CLOSE := 1.4
+const CLOSE_FOR := 0.75
+## Every play is seen for so long, in seconds, before the next one takes its place. With more waiting than this, the
+## oldest are left out.
+const SEEN := 0.9
+const WAITING := 4
 ## The second one in the essential view, where it has its place over the steps.
 const SHOWCASE_LEFT := Vector2(172, 241)
 ## Where the steps and their marks end.
@@ -78,7 +89,11 @@ var _main: Button
 var _showcase_shows := {}
 ## The ability that the player chooses something for. It takes the place of what others do.
 var _ability := {}
+var _showcase_since := 0
 var _showcase_until := 0
+## What others played in the meantime, see `showcase`.
+var _plays: Array[Dictionary] = []
+var _comes_close: Tween
 var _showcase_on := false
 var _preview_right := false
 ## How far up from the lower edge the card in the hand reaches that the words are about, or 0.
@@ -276,6 +291,11 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 			continue
 		var last := TableGame.choice_of(o) in ["pass", "done", "keep", "auto_pay", "yes"]
 		_add_button(Wording.button(game, o), func() -> void: chosen.emit(o), last and not _main and not Wording.gives_up(game, o))
+	var alike := game.in_a_row().size()
+	if alike:
+		var all := _add_button("Resolve all %d" % alike, func() -> void: all_resolve.emit())
+		Style.sign(all, "again")
+		all.tooltip_text = "One after the other, until something else happens that you can answer"
 	var again := game.asks_again()
 	var answered := game.answers.of(again.get("key", ""))
 	for answer: String in again.get("ways", []):
@@ -311,9 +331,17 @@ func _show_fight(game: TableGame) -> void:
 		_add_button("Put it back" if plan.picked.size() == 1 else "Put them back", func() -> void: picked_put_back.emit())
 		return
 	if plan.attacks() and plan.rest():
-		Style.sign(_add_button("Attack with the others" if plan.size() else "Attack with all", func() -> void: rest_picked.emit()), "attack")
-	if plan.size():
-		Style.sign(_add_button("Start over", func() -> void: plan_cleared.emit()), "untap")
+		# With several players to attack, one click is enough as well.
+		var players := plan.everybody().filter(func(target: Dictionary) -> bool: return target.has("player"))
+		if plan.size() == 0 and players.size() > 1:
+			for target: Dictionary in players:
+				Style.mark(_add_button("All attack %s" % game.state.names[target.player], func() -> void: all_sent.emit(target)), colors[target.player])
+		else:
+			Style.sign(_add_button("Attack with the others" if plan.size() else "Attack with all", func() -> void: rest_picked.emit()), "attack")
+	if plan.can_undo():
+		Style.sign(_add_button("Undo", func() -> void: plan_undone.emit()), "untap")
+	if plan.size() > 1:
+		_add_button("Start over", func() -> void: plan_cleared.emit())
 	for o: Dictionary in game.state.decision.options:
 		if TableGame.choice_of(o) == "done":
 			_add_button(Wording.button(game, o), func() -> void: fight_confirmed.emit(), not Wording.gives_up(game, o))
@@ -462,18 +490,20 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aim
 	var right := screen.x - 16
 	for one: Control in [_showcase, _preview_box] if _preview_right else [_showcase]:
 		one.position = beside_corner(corner, taken.slice(2), right, one.size, _prompt.position.y - 8)
-		if not _ability or board:
+		if board or not _ability and not _is_new():
 			continue
-		if one == _showcase:
+		if one == _showcase and _ability:
 			# Beside the steps, if it would be over something that can be chosen.
 			one.position = clear_of(aims, [one.position, Vector2(BESIDE_STEPS, one.position.y)], one.size)
 			if one.position.x == BESIDE_STEPS:
 				_preview_box.position.x = maxf(_preview_box.position.x, BESIDE_STEPS + one.size.x + 8)
 				continue
-		right = one.position.x - 8
+		right = one.position.x - one.size.x * (one.scale.x - 1) - 8
+	_showcase.pivot_offset = Vector2(_showcase.size.x, grows_from(_showcase.position.y, _showcase.size.y, _prompt.position.y - 8))
 	if board:
 		# At the left, over the steps of the turn, nobody has cards.
 		_showcase.position = Vector2(8, _last_lines.position.y + _last_lines.size.y + 6)
+		_showcase.pivot_offset = Vector2.ZERO
 
 
 ## Where a large picture at the right goes, which ends at `right` if it can. What stands in the corner may be long in a
@@ -487,6 +517,12 @@ static func beside_corner(corner: Rect2, names: Array[Rect2], right: float, size
 		at.x = corner.position.x - size.x
 		at.y = top_below(names, at.x, size.y, end)
 	return at
+
+
+## From where a picture grows by CLOSE, so that it neither ends below this nor begins above the screen: how far below its
+## upper edge.
+static func grows_from(top: float, height: float, end: float) -> float:
+	return clampf((top + height * CLOSE - end) / (CLOSE - 1), 0, minf(height, (top - 8) / (CLOSE - 1)))
 
 
 ## The first of these places where a picture of this size is over none of these points, or the first one of all.
@@ -542,16 +578,40 @@ func seat_at(point: Vector2) -> int:
 # ---- What somebody else does ----
 
 ## Shows a spell or ability large for a while, with words about it.
-func showcase(card: Dictionary, text: String, seconds: float) -> void:
-	_showcase_shows = card
-	_showcase_text.text = Signs.text(text)
-	_showcase_until = Time.get_ticks_msec() + int(seconds * 1000)
+## Several that happened at once come one after the other, so that none is missed: {card, text, seconds, color}.
+func showcase(plays: Array[Dictionary]) -> void:
+	_plays.append_array(plays)
+	_plays = _plays.slice(-WAITING)
+	# What was there before does not hold up the new one for long.
+	_showcase_until = mini(_showcase_until, _showcase_since + int(SEEN * 1000))
+
+
+func _show_play(play: Dictionary) -> void:
+	_showcase_shows = play.card
+	_showcase_text.text = Signs.text(play.text)
+	_showcase_text.add_theme_color_override("font_color", play.color.lerp(Style.CREAM, 0.35))
+	_showcase_since = Time.get_ticks_msec()
+	_showcase_until = _showcase_since + int(play.seconds * 1000)
 	_refresh_showcase()
-	_showcase.pivot_offset = Vector2(_showcase.size.x, 0)
+	_showcase.reset_size()
 	_showcase.modulate.a = 1.0
-	_showcase.scale = Vector2.ONE * 0.9
-	create_tween().tween_property(_showcase, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_showcase.scale = Vector2.ONE
 	_showcase_on = true
+	if _comes_close:
+		_comes_close.kill()
+	# The ability that one chooses something for stays where it is.
+	if _ability:
+		return
+	_showcase.scale = Vector2.ONE * 0.9
+	_comes_close = create_tween()
+	_comes_close.tween_property(_showcase, "scale", Vector2.ONE * CLOSE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_comes_close.tween_interval(CLOSE_FOR)
+	_comes_close.tween_property(_showcase, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+## Whether the player can hardly have read it yet.
+func _is_new() -> bool:
+	return _showcase_on and Time.get_ticks_msec() < _showcase_until
 
 
 ## Shows what one ability does, without the rest of its card, as long as the player chooses targets or a mode for it.
@@ -580,11 +640,14 @@ func _refresh_showcase() -> void:
 
 ## `stays` while the player may still answer it.
 func fade_showcase(stays: bool, delta: float) -> void:
+	if _plays and not _is_new():
+		_show_play(_plays.pop_front())
 	if _showcase_on and not stays and Time.get_ticks_msec() > _showcase_until:
 		_showcase.modulate.a = move_toward(_showcase.modulate.a, 0, delta * 5)
 		_showcase_on = _showcase.modulate.a > 0
-	# A card that the player looks at takes its place, but not that of an ability, whose targets one looks at.
-	_showcase.visible = not _ability.is_empty() or _showcase_on and not (_preview_right and _preview_box.visible)
+	# A card that the player looks at takes its place, but not that of an ability, whose targets one looks at, and not as
+	# long as it is new.
+	_showcase.visible = not _ability.is_empty() or _showcase_on and (_is_new() or not (_preview_right and _preview_box.visible))
 	if _ability:
 		_showcase.modulate.a = 1.0
 
