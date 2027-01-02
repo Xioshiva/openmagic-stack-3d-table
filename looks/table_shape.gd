@@ -315,7 +315,8 @@ func lines(place: int, high: float, above: PackedFloat32Array, _many: int) -> Li
 	for one in above:
 		apart -= one
 	apart /= maxi(count - 1, 1)
-	if apart < (BETWEEN - 0.0001 if count > 1 else 0.0):
+	# One line of the smallest cards has to fit, whatever is attached to them.
+	if apart < (BETWEEN - 0.0001 if count > 1 else 0.0) and (count > 1 or high > least * Card3D.HEIGHT + 0.0001):
 		return null
 	var out := Lines.new()
 	var at := field.end.y

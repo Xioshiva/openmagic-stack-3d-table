@@ -2,15 +2,14 @@ class_name CameraRig
 extends Node3D
 ## A camera to move around the table with, as in Tabletop Simulator: hold the right button to turn,
 ## the middle one to move, the wheel to go closer. W A S D also move, Q and E turn.
-## From above and in the essential view, the cards lie for us to read: there the camera looks down and does not turn, and stays
-## over the table.
+## From above and in the essential view, the camera looks down, does not turn and stays over the table.
 
 ## Another view now: ABOVE, ESSENTIAL, HOME, or "" after the player moved it by hand.
 signal view_changed(view: String)
 ## Somebody wants to turn a view from above, which stays as it is.
 signal not_turned
 
-## Straight down at the table. See FromAbove.
+## Straight down at the same table as from one's own seat. See FromAbove.
 const ABOVE := "above"
 ## Also from above, at a table that gives everybody an equal part of the screen. See Quarters.
 const ESSENTIAL := "essential"
@@ -54,6 +53,13 @@ var _to := {"target": _target, "turn": 0.0, "height": 0.8, "distance": 2.0, "fov
 @onready var camera: Camera3D = $Camera
 
 
+func _ready() -> void:
+	# How far away the camera is from above depends on the shape of the window.
+	get_viewport().size_changed.connect(func() -> void:
+		if looks_down(view):
+			_go_to(_place_of(view), false, view))
+
+
 ## Goes to a view: around `target`, turned by `turn`, looking down by `height` (both in radians). `named` is what it is
 ## called, if it is one of the known ones.
 func go(target: Vector3, turn: float, height: float, distance: float, at_once := false, fov := FOV, named := "") -> void:
@@ -61,7 +67,7 @@ func go(target: Vector3, turn: float, height: float, distance: float, at_once :=
 	view = named
 	# The short way around.
 	turn = _turn + wrapf(turn - _turn, -PI, PI)
-	# These two tables are made for the screen.
+	# In these two, everything fits into the screen as it is.
 	_to = {"target": target, "turn": turn, "height": height, "distance": distance, "fov": fov, "wide": 0.0 if looks_down(named) else shape.wide}
 	if at_once:
 		_wide = _to.wide
@@ -105,13 +111,17 @@ func _aside() -> float:
 	return shape.aside * smoothstep(1.3, 1.5, _shape()) * (1 - smoothstep(WIDE, 2.1, _shape()))
 
 
+func _screen() -> Vector2:
+	return get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1600, 900)
+
+
 ## Straight from above.
 func go_above(at_once := false) -> void:
 	_go_to(above(), at_once, ABOVE)
 
 
 func above() -> Dictionary:
-	return {"target": Vector3(0, Look.TABLE_HEIGHT, 0), "turn": 0.0, "height": PI / 2, "distance": Quarters.FAR, "fov": Quarters.FOV}
+	return FromAbove.of(shape.players, _screen()).place()
 
 
 func go_essential(at_once := false) -> void:
@@ -119,7 +129,7 @@ func go_essential(at_once := false) -> void:
 
 
 func essential() -> Dictionary:
-	var seen := Quarters.pose(get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1600, 900))
+	var seen := Quarters.pose(_screen())
 	return {"target": Vector3(0, Look.TABLE_HEIGHT, seen.ahead), "turn": 0.0, "height": PI / 2 - deg_to_rad(Quarters.LEAN), "distance": seen.distance, "fov": Quarters.FOV}
 
 

@@ -1,19 +1,18 @@
 class_name WideTable
 extends Node3D
-## The tables that are as wide as the screen, and at which nobody sits. In the essential view it lies in the middle of the sky:
-## the cloth, the runes and the island with its worlds. In the view from above it is the cloth with its rim, and nothing
-## else. Places paints the parts of the players, and Quarters says where they are.
+## The tables at which nobody sits. In the essential view it is as wide as the screen and lies in the middle of the sky: the
+## cloth, the runes and the island with its worlds. In the view from above it is the one that people sit at, in the same
+## place, but only the cloth with its rim, and nothing else. Places paints the parts of the players.
 
 var board: Board
-## What it was made for.
-var quarters: Quarters
+## What it was made for: Quarters or FromAbove.
+var plan: RefCounted
 
 
-func _init(look: Look, for_board: Quarters) -> void:
-	quarters = for_board
-	var shape := quarters.table()
-	board = look.table(quarters.players, shape)
-	var middle := quarters.middle_of_table()
+func _init(look: Look, for_plan: RefCounted) -> void:
+	plan = for_plan
+	board = look.table(plan.players, plan.table())
+	var middle: Vector2 = plan.middle_of_table()
 	board.position = Vector3(middle.x, 0, middle.y)
 	# What flies around the other tables would fly between us and the cards.
 	if board.around:
@@ -35,9 +34,10 @@ func _init(look: Look, for_board: Quarters) -> void:
 	add_child(sun)
 
 
-## Whether it fits this board as well. Then only the camera is somewhere else.
-func fits(other: Quarters) -> bool:
-	return other.players == quarters.players and other.all().size.is_equal_approx(quarters.all().size) and is_equal_approx(other.dot, quarters.dot)
+## Whether it fits this plan as well. Then only the camera is somewhere else. From above, the table is the one that people
+## sit at, whatever the screen is like.
+func fits(other: RefCounted) -> bool:
+	return other.players == plan.players and (plan is FromAbove or other.all().size.is_equal_approx(plan.all().size) and is_equal_approx(other.dot, plan.dot))
 
 
 ## Even light, so that all cards can be read equally well.

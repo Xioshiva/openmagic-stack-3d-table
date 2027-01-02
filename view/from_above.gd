@@ -1,312 +1,285 @@
 class_name FromAbove
-extends Quarters
-## Where everything lies in the view from above. It shows the real table, with the outline that it has for this number of
-## players, and everybody has the part of it at which they sit: we are at the bottom, and turns go around the way the hands of
-## a clock do. The cards lie as in the essential view, upright, equally large and in rows, as far as the cloth reaches there.
-## Who sits at the side with four players has a part that is higher than wide, with the name and the life at its top.
+extends RefCounted
+## Where the camera is for the view from above, and where the names go there. It looks straight down at the table from one's own
+## seat: every card, every pile and every life total stays where it is, and only the camera moves. The table is as large as it
+## can be without anything of the players being under the steps, the buttons, the question or one's own hand.
+##
+## Places on the table are in metres, and places on the screen in pixels while the whole table is to be seen.
 
-## Everything needs to lie so far inside the edge of the cloth, in metres. And how round the corners of a part are.
-const BEYOND := 0.045
-const ROUND := 0.055
-## With so many players, which part of the real table belongs to whom, from us on: left, top, right and bottom, in metres from
-## its middle. The outer ones go as far as the table does.
-const ALL := 9.0
-const PARTS := [[], [[-ALL, -ALL, ALL, ALL]],
-	[[-ALL, 0.0, ALL, ALL], [-ALL, -ALL, ALL, 0.0]],
-	[[-ALL, 0.2, ALL, ALL], [-ALL, -ALL, 0.0, 0.2], [0.0, -ALL, ALL, 0.2]],
-	[[-SIDE, 0.0, SIDE, ALL], [-ALL, -ALL, -SIDE, ALL], [-SIDE, -ALL, SIDE, 0.0], [SIDE, -ALL, ALL, ALL]],
-	[[-0.34, -0.18, 0.4, ALL], [-ALL, -0.18, -0.34, ALL], [-ALL, -ALL, 0.02, -0.18], [0.02, -ALL, ALL, -0.18], [0.4, -0.18, ALL, ALL]],
-	[[-0.44, 0.0, 0.44, ALL], [-ALL, 0.0, -0.44, ALL], [-ALL, -ALL, -0.44, 0.0], [-0.44, -ALL, 0.44, 0.0], [0.44, -ALL, ALL, 0.0], [0.44, 0.0, ALL, ALL]]]
-const SIDE := 0.46
-## Those whose lands lie at the top, and those at the side.
-const AT_TOP := [[], [], [1], [1, 2], [2], [2, 3], [2, 3, 4]]
-const AT_SIDE := [[], [], [], [], [1, 3], [], []]
-## In so many steps, from the top to the bottom, is measured how far a part reaches.
-const TRIES := 44
-## How high the name and the life need to be at the side, with the words about an attack below the life.
-const HEAD := 118.0
-## Between two lines at the side there is never more than this.
-const LOOSE := 24.0
-## The places of the piles have a frame that is so wide.
-const FRAME := 5.0
+## How much the camera sees, in degrees.
+const FOV := 53.0
+## Between the table and the edge of the screen or of something else.
+const GAP := 6.0
+## What else is on the screen, as wide and as high as it is: the steps of the turn at the lower left, the last lines of the
+## journal at the upper left, the buttons at the upper right, and the question at the lower right.
+const STEPS := Vector2(178, 430)
+const LINES := Vector2(360, 52)
+const BUTTONS := Vector2(592, 52)
+const QUESTION := Vector2(TableLayout.QUESTION, 200)
+## How much wider the question can become, for an answer with many words. Only the stack makes room for that.
+const WIDE_QUESTION := 1.5
+## On a smaller screen than this, all of these are smaller as well. Otherwise nothing would be left for the table.
+const SMALLEST := Vector2(1280, 720)
+## So much of the cloth may be beyond the upper edge of the screen, in metres, if nothing lies there. With six players, two
+## long points go there.
+const POINTS := 0.16
+## How large a name is: with a line for each thing, or with all in one line below it.
+const HIGH_NAME := Vector2(128, 88)
+const LOW_NAME := Vector2(176, 56)
+## How far apart the places for a name are that are tried, in pixels.
+const STEP := 6.0
+## Half of the room that a life total with three digits needs on the table, in metres.
+const NUMBER := Vector2(0.13, 0.065)
+## How large the words about an attack can be that stand above or below it, in metres, see AttackWords.
+const WORDS := Vector2(0.42, 0.16)
+## Further away from the life total than this, in pixels, a name does not tell whose it is. Then the camera goes a little
+## further away, up to so many times.
+const NEAR := 160.0
+const TIMES := 8
 
-var outline: StretchedShape
-## The part of everybody as it is painted, on the screen.
-var parts: Array[PackedVector2Array] = []
-var _belongs: Array[Rect2] = []
-## For each part: where it begins at the `top`, how `high` each step of TRIES is, and how far it reaches there to the `left` and
-## the `right`. What is `known` about several steps together is not searched again.
-var _reaches: Array[Dictionary] = []
+var players: int
+var shape: TableShape
+## What it was made for.
+var screen: Vector2
+## How many metres one pixel is, and what is in the middle of the screen.
+var dot: float
+var middle: Vector2
+## Where the name of each player goes, from us on. One's own name is beside the hand.
+var names: Array[Rect2] = []
+
+## What belongs to the players, as corners on the table: their fields, piles and life totals, and the places for attackers.
+var _parts: Array[PackedVector2Array] = []
+var _bounds: Array[Rect2] = []
+## The parts of the screen that belong to something else, and the numbers of the life totals on it.
+var _others: Array[Rect2] = []
+var _numbers: Array[Rect2] = []
+static var _last: FromAbove
+
+
+## The one for so many players on a screen of this size.
+static func of(how_many: int, on_screen: Vector2) -> FromAbove:
+	how_many = clampi(how_many, 1, TableShape.MOST)
+	if not _last or _last.players != how_many or _last.screen != on_screen.max(Vector2.ONE):
+		_last = FromAbove.new(how_many, on_screen)
+	return _last
 
 
 func _init(how_many: int, on_screen: Vector2) -> void:
-	super(how_many, on_screen, 0.0)
-	name = outline.name
-	# The parts are smaller than in the essential view, and have room for a third line then.
-	easy = 78.0
+	players = how_many
+	shape = TableShape.of(players)
+	screen = on_screen.max(Vector2.ONE)
+	_gather()
+	var by := _small()
+	var hand := _hand()
+	_others = [
+		Rect2(0, screen.y - STEPS.y * by, STEPS.x * by, screen.y),
+		Rect2(Vector2.ZERO, LINES * by),
+		Rect2(screen.x - BUTTONS.x * by, 0, screen.x, BUTTONS.y * by),
+		Rect2(screen - QUESTION * by, screen),
+		Rect2(0, hand, screen.x, screen.y),
+	]
+	_look(hand, 0)
+	_name(by)
+	var first := dot
+	for i in TIMES + 1:
+		if _far() <= NEAR * by:
+			break
+		_look(hand, dot * 1.02 if i < TIMES else first)
+		_name(by)
 
 
+## Where the camera is, in the words of CameraRig.go.
+func place() -> Dictionary:
+	return {"target": Vector3(middle.x, Look.TABLE_HEIGHT, middle.y), "turn": 0.0, "height": PI / 2, "distance": screen.y * dot / 2 / tan(deg_to_rad(FOV) / 2), "fov": FOV}
+
+
+## A point of the screen as a place on the table.
+func at(point: Vector2) -> Vector2:
+	return middle + (point - screen / 2) * dot
+
+
+func on_screen(on_table: Vector2) -> Vector2:
+	return (on_table - middle) / dot + screen / 2
+
+
+## Where the stack can go: everywhere between the steps, the buttons and the hand, also beside the table, but rather not where
+## the question is, see FreeRoom.
+func room() -> Rect2:
+	var by := _small()
+	var from := Vector2(STEPS.x, BUTTONS.y) * by + Vector2.ONE * GAP * by
+	return Rect2(from, (Vector2(screen.x - GAP * by, _hand()) - from).max(Vector2.ONE))
+
+
+func keeps() -> Array[Array]:
+	return [[Rect2(screen - QUESTION * Vector2(WIDE_QUESTION, 1) * _small(), screen), 6.0]]
+
+
+## The table without the island around it.
 func table() -> TableShape:
-	return outline
+	var out := TableShape.new(players)
+	out.bare = true
+	return out
 
 
 func middle_of_table() -> Vector2:
-	return outline.origin
+	return Vector2.ZERO
 
 
-func _divide() -> Array[bool]:
-	var room := Rect2(at(Vector2(LEFT, TOP)), Vector2(screen.x - LEFT - RIGHT, screen.y * (1 - HAND) - TOP) * dot)
-	outline = StretchedShape.new(players, room.grow(BEYOND))
-	var cloth := PackedVector2Array()
-	for p in outline.ring(-BEYOND):
-		cloth.append(on_screen(p + outline.origin))
-	cloth.remove_at(cloth.size() - 1)
-	for one: Array in PARTS[players]:
-		var from := on_screen(Vector2(one[0], one[1]) * outline.scale + outline.origin)
-		var to := on_screen(Vector2(one[2], one[3]) * outline.scale + outline.origin)
-		_belongs.append(Rect2(from, to - from))
-		var own := _belongs[-1].grow(-APART / 2)
-		var cut := Geometry2D.intersect_polygons(cloth, PackedVector2Array([own.position, Vector2(own.end.x, own.position.y), own.end, Vector2(own.position.x, own.end.y)]))
-		parts.append(_rounded(_biggest(cut)))
-	var out: Array[bool] = []
-	for place in players:
-		out.append(place in AT_TOP[players])
-		cells.append(_room_in(place, out[place]))
-	return out
+## How wide the name of a player is, which corner of it stays where it is on the table, and whether that is an upper one.
+func name_wide(place: int) -> float:
+	return names[place].size.x
 
 
-func _at_side(place: int) -> bool:
-	return place in AT_SIDE[players]
+func name_hangs(place: int) -> bool:
+	return names[place].get_center().y < screen.y / 2
 
 
-static func _biggest(of: Array[PackedVector2Array]) -> PackedVector2Array:
-	var out := of[0]
-	for one in of:
-		if absf(_size_of(one)) > absf(_size_of(out)):
-			out = one
-	return out
+func name_corner(place: int) -> Vector2:
+	return at(Vector2(names[place].position.x, names[place].position.y if name_hangs(place) else names[place].end.y))
 
 
-static func _size_of(part: PackedVector2Array) -> float:
-	var sum := 0.0
-	for i in part.size():
-		sum += part[i - 1].cross(part[i])
-	return sum / 2
+## Whether its words are in two lines only.
+func name_is_low(place: int) -> bool:
+	return names[place].size.x > HIGH_NAME.x * _small()
 
 
-func _rounded(part: PackedVector2Array) -> PackedVector2Array:
-	var inner := Geometry2D.offset_polygon(part, -ROUND / dot, Geometry2D.JOIN_ROUND)
-	var out := Geometry2D.offset_polygon(_biggest(inner), ROUND / dot, Geometry2D.JOIN_ROUND) if inner else inner
-	return _biggest(out) if out else part
+func shown(there: Rect2) -> Rect2:
+	return there
 
 
-## The best room for cards in a part, from where to where it goes. At its left is the strip with the name and the life, at the
-## outer edge. The lines of cards may reach further than that, see `_lines_on_cloth`.
-func _room_in(place: int, at_top: bool) -> Rect2:
-	var part := parts[place]
-	var all := Rect2(part[0], Vector2.ZERO)
-	for p in part:
-		all = all.expand(p)
-	var left := PackedFloat32Array()
-	var right := PackedFloat32Array()
-	var high := all.size.y / TRIES
-	for i in TRIES:
-		var reach := Vector2(-INF, INF)
-		for at: float in [0.02, 0.5, 0.98]:
-			var there := _reach(part, all.position.y + (i + at) * high)
-			reach = Vector2(maxf(reach.x, there.x), minf(reach.y, there.y))
-		left.append(reach.x)
-		right.append(reach.y)
-	_reaches.append({"top": all.position.y, "high": high, "left": left, "right": right, "known": {}})
-	if _at_side(place):
-		return _largest_in(left, right, all.position.y, high)
-	var covered := INSIDE + LIFE + (NAME if place > 0 else 0.0)
-	var best := Rect2(all.get_center(), Vector2.ZERO)
-	var most_room := 0.0
-	for from in TRIES:
-		for to in range(from, TRIES):
-			var top := all.position.y + from * high
-			var low := all.position.y + (to + 1) * high
-			if low - top < 2 * LOWEST + covered / 2:
-				continue
-			var begins := _free(place, top, top + covered).x if at_top else _free(place, low - covered, low).x
-			# Two lines of cards, and rather none that is short
-			var long: Array[float] = []
-			var ends := begins + STRIP
-			var half := (low - top) / 2
-			for i in 2:
-				var reach := _free(place, top + i * half, top + (i + 1) * half)
-				var beside := (i == 0) == at_top or covered > half * 1.2
-				long.append(reach.y - (begins + STRIP if beside else reach.x))
-				ends = maxf(ends, reach.y)
-			var room := (long[0] + long[1] + 2 * minf(long[0], long[1])) * half
-			if room > most_room:
-				most_room = room
-				best = Rect2(begins, top, ends - begins, low - top)
-	return best
+## How much smaller everything else is on a small screen.
+func _small() -> float:
+	return minf(1, minf(screen.x / SMALLEST.x, screen.y / SMALLEST.y))
 
 
-## The largest rectangle in a part that reaches so far at each step.
-static func _largest_in(left: PackedFloat32Array, right: PackedFloat32Array, top: float, high: float) -> Rect2:
-	var best := Rect2()
-	for from in TRIES:
-		var low := -INF
-		var far := INF
-		for to in range(from, TRIES):
-			low = maxf(low, left[to])
-			far = minf(far, right[to])
-			var there := Rect2(low, top + from * high, maxf(0, far - low), (to - from + 1) * high)
-			if there.get_area() > best.get_area():
-				best = there
-	return best
+## Where the room for one's own hand begins.
+func _hand() -> float:
+	return screen.y - minf(screen.y, screen.x / CameraRig.WIDE) * HandView.MOST_SHOWS - GAP * _small()
 
 
-## From where to where a part reaches at this height, where it is the widest.
-static func _reach(part: PackedVector2Array, y: float) -> Vector2:
-	var edges := []
-	for i in part.size():
-		var a := part[i - 1]
-		var b := part[i]
-		if (a.y > y) != (b.y > y):
-			edges.append(lerpf(a.x, b.x, (y - a.y) / (b.y - a.y)))
-	edges.sort()
-	var out := Vector2(INF, -INF)
-	for i in range(1, edges.size(), 2):
-		if edges[i] - edges[i - 1] > out.y - out.x:
-			out = Vector2(edges[i - 1], edges[i])
-	return out
+func _gather() -> void:
+	for facing: bool in [true, false]:
+		# The piles lie a little closer together if the cards face their owners.
+		var layout := TableLayout.new(players, 0)
+		layout.facing = facing
+		for seat in players:
+			for which in layout.piles:
+				_add(layout.pile(seat, which), Rect2(-Card3D.WIDTH / 2, -Card3D.HEIGHT / 2, Card3D.WIDTH, Card3D.HEIGHT))
+			if facing:
+				_add(layout.seat_space(seat), layout.area(seat))
+				_add(layout.seat_space(seat), shape.middles[seat])
+				_add(Transform3D(layout.seat_space(seat).basis, layout.life(seat)), Rect2(Vector2.ONE * -TableLayout.LIFE, Vector2.ONE * 2 * TableLayout.LIFE))
 
 
-func _settle(place: int, at_top: bool) -> void:
-	super(place, at_top)
-	if not _at_side(place):
+func _add(space: Transform3D, part: Rect2) -> void:
+	if not part.has_area():
 		return
-	# The name, and the life beside it
-	var cell := cells[place]
-	names[place] = Rect2(cell.position + Vector2.ONE * INSIDE, Vector2(PLATE, NAME))
-	piles[place].life = in_space(place, Vector2((names[place].end.x + cell.end.x) / 2, cell.position.y + INSIDE + LIFE / 2))
+	var corners := PackedVector2Array()
+	for corner: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2.ONE, Vector2(0, 1)]:
+		var there := space * Vector3(part.position.x + part.size.x * corner.x, 0, part.position.y + part.size.y * corner.y)
+		corners.append(Vector2(there.x, there.z))
+	var around := Rect2(corners[0], Vector2.ZERO)
+	for corner in corners:
+		around = around.expand(corner)
+	_parts.append(corners)
+	_bounds.append(around)
 
 
-func most_lines(place: int, high: float) -> int:
-	if not _at_side(place):
-		return super(place, high)
-	return floori((cells[place].size.y - 2 * INSIDE - STEP - HEAD - _pile_lines(place, high, PILES.size()) * (high + GAP) + GAP) / (high + GAP) + 0.001)
+## Whether something of the players lies in this part of the table.
+func _is_taken(there: Rect2) -> bool:
+	for i in _parts.size():
+		if there.intersects(_bounds[i]) and _meet(there, _parts[i]):
+			return true
+	return false
 
 
-## Rather few lines at the side, so that they lie together.
-func line_counts(place: int, high: float, kinds: int) -> Array:
-	if not _at_side(place):
-		return super(place, high, kinds)
-	var most_of_them := most_lines(place, high)
-	return range(clampi(kinds, 1, most_of_them), most_of_them + 1) if most_of_them > 0 else [1]
+## Whether a rectangle and another one that may be turned have something in common. Their bounds meet already.
+static func _meet(there: Rect2, other: PackedVector2Array) -> bool:
+	for side in 2:
+		var way := other[side + 1] - other[side]
+		var ends := Vector2(way.dot(other[side]), way.dot(other[side + 1]))
+		var middle := way.dot(there.get_center())
+		var reach := (absf(way.x) * there.size.x + absf(way.y) * there.size.y) / 2
+		if middle + reach <= ends.x or middle - reach >= ends.y:
+			return false
+	return true
 
 
-func _pile_lines(place: int, high: float, many: int) -> int:
-	return ceili(float(many) / _piles_beside(place, high))
+## Finds how close the camera can be: so that the table is as large as possible, and rather in the middle of the screen. One
+## pixel is at least `closest` metres.
+func _look(low: float, closest: float) -> void:
+	var gap := GAP * _small()
+	var content := _bounds[0]
+	for part in _bounds:
+		content = content.merge(part)
+	var cloth := INF
+	for point in shape.ring(0):
+		cloth = minf(cloth, point.y)
+	content = content.expand(Vector2(0, maxf(cloth, content.position.y - POINTS)))
+	var least := maxf(closest, maxf(content.size.y / (low - 2 * gap), content.size.x / (screen.x - 2 * gap)))
+	# Far enough away for every screen, if nothing else is.
+	var best := least * 3
+	var found := best
+	var where := Vector2(0, content.end.y - (low - gap - screen.y / 2) * best)
+	for i in 90:
+		dot = least * pow(1.012, i)
+		if dot >= best:
+			break
+		# On a high screen, as much room is left above the table as below it.
+		var spare := low - 2 * gap - content.size.y / dot
+		for k in 21:
+			var aside := ceili(k / 2.0) * (1 if k % 2 else -1) * screen.x * 0.012
+			var bad := dot * (1 + absf(aside) / screen.x)
+			middle = Vector2(-aside * dot, content.end.y - (low - gap - spare / 2 - screen.y / 2) * dot)
+			if bad < best and _is_free():
+				best = bad
+				found = dot
+				where = middle
+				break
+	dot = found
+	middle = where
 
 
-func _piles_beside(place: int, high: float) -> int:
-	return maxi(1, floori((cells[place].size.x - 2 * INSIDE + GAP) / (high * Card3D.WIDTH / Card3D.HEIGHT + GAP) + 0.001))
+## Whether nothing of the players is under anything else now.
+func _is_free() -> bool:
+	return not _others.any(func(other: Rect2) -> bool: return _is_taken(Rect2(at(other.position), other.size * dot)))
 
 
-func lines(place: int, high: float, above: PackedFloat32Array, many: int) -> Lines:
-	if not _at_side(place):
-		return _lines_on_cloth(place, high, above, many)
-	var out := Lines.new()
-	var cell := cells[place].grow(-INSIDE)
-	var wide := high * Card3D.WIDTH / Card3D.HEIGHT
-	var beside := _piles_beside(place, high)
-	var y := cell.position.y + HEAD
-	for i in many:
-		out.piles.append(Vector2(cell.position.x + (i % beside) * (wide + GAP) + wide / 2, y + (i / beside) * (high + GAP) + high / 2))
-	y += _pile_lines(place, high, many) * (high + GAP) + STEP
-	var count := above.size()
-	var apart := cell.end.y - y - count * high
-	for i in count:
-		apart -= above[i]
-	apart /= maxi(count - 1, 1)
-	if not _fits(count, apart, high):
-		return null
-	apart = minf(apart, LOOSE)
-	out.high.resize(count)
-	out.from.resize(count)
-	# The creatures are the first below the piles, and the lands the last.
-	for i in range(count - 1, -1, -1):
-		y += above[i]
-		out.high[i] = y + high / 2
-		out.from[i] = cell.position.x
-		y += high + apart
-	out.to.resize(count)
-	out.to.fill(cell.end.x)
+## Puts the name of everybody else as close to their life total as there is room, and rather at the outside of the table.
+func _name(by: float) -> void:
+	names.assign([Rect2()])
+	_numbers.clear()
+	var layout := TableLayout.new(players, 0)
+	var room := Rect2(Vector2.ZERO, Vector2(screen.x, _hand())).grow(-GAP * by / 2)
+	for place in players:
+		var life := layout.life(place)
+		_numbers.append(Rect2(on_screen(Vector2(life.x, life.z) - NUMBER), NUMBER * 2 / dot))
+	for place in players:
+		var life := layout.life(place)
+		var side := -1 if life.z > middle.y else 1
+		_numbers.append(Rect2(on_screen(Vector2(life.x, life.z + side * AttackWords.BELOW) - WORDS / 2), WORDS / dot))
+	for place in range(1, players):
+		var life := _numbers[place].get_center()
+		names.append(_near(life, (life - on_screen(Vector2.ZERO)).angle(), room, by))
+
+
+## How far away from their life total the name is that is the furthest away.
+func _far() -> float:
+	var out := 0.0
+	for place in range(1, players):
+		var life := _numbers[place].get_center()
+		out = maxf(out, life.distance_to(life.clamp(names[place].position, names[place].end)))
 	return out
 
 
-## The cloth is not equally wide everywhere, so each line goes as far as it reaches there.
-func _lines_on_cloth(place: int, high: float, above: PackedFloat32Array, many: int) -> Lines:
-	var out := Lines.new()
-	var cell := cells[place]
-	var at_top := turns[place] != 0
-	var wide := high * Card3D.WIDTH / Card3D.HEIGHT
-	var count := above.size()
-	var apart := cell.size.y - 2 * INSIDE - STEP - count * high
-	for i in count:
-		apart -= above[i]
-	apart /= maxi(count - 1, 1)
-	if not _fits(count, apart, high):
-		return null
-	var covered := _covered(place) + (WORDS / 2 if players <= WIDE_PARTS else 0.0)
-	var from_edge := INSIDE
-	for i in count:
-		var top := cell.position.y + from_edge if at_top else cell.end.y - from_edge - high - above[i]
-		var reach := _free(place, top, top + above[i] + high)
-		out.high.append(top + above[i] + high / 2)
-		out.from.append(maxf(reach.x + INSIDE, cell.position.x + STRIP if from_edge < covered else -INF) + FRAME)
-		out.to.append(reach.y - INSIDE)
-		from_edge += above[i] + high + apart
-	# The piles lie where there is the most room, and rather at the outer edge.
-	for i in many:
-		var line := 0
-		for k in count:
-			if out.to[k] - out.from[k] > out.to[line] - out.from[line] + wide / 2:
-				line = k
-		out.piles.append(Vector2(out.from[line] + wide / 2, out.high[line]))
-		out.from[line] += wide + GAP
-	return out
-
-
-## From where to where the part of a player reaches everywhere between these two heights.
-func _free(place: int, top: float, low: float) -> Vector2:
-	var all := _reaches[place]
-	var from := clampi(floori((top - all.top) / all.high), 0, TRIES - 1)
-	var to := clampi(ceili((low - all.top) / all.high) - 1, from, TRIES - 1)
-	var key := from * TRIES + to
-	if not all.known.has(key):
-		var out := Vector2(-INF, INF)
-		for i in range(from, to + 1):
-			out = Vector2(maxf(out.x, all.left[i]), minf(out.y, all.right[i]))
-		all.known[key] = out
-	return all.known[key]
-
-
-## The part of a player as it is painted, in metres from the middle of the table.
-func cloth_of(place: int) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for p in parts[place]:
-		out.append(at(p))
-	return out
-
-
-func _has_cloth(place: int, there: Rect2) -> bool:
-	return [there.position.y, there.end.y].all(func(y: float) -> bool:
-		var reach := _reach(parts[place], y)
-		return reach.x <= there.position.x and there.end.x <= reach.y)
-
-
-func middle() -> Vector2:
-	return outline.origin
-
-
-func place_at(on_table: Vector2) -> int:
-	if outline.beside(on_table - outline.origin) > 0:
-		return -1
-	return _belongs.find_custom(func(own: Rect2) -> bool: return own.has_point(on_screen(on_table)))
+func _near(life: Vector2, outwards: float, room: Rect2, by: float) -> Rect2:
+	for far in range(0, int(screen.length()), int(maxf(STEP * by, 1))):
+		for k in 24:
+			var way := Vector2.from_angle(outwards + ceili(k / 2.0) * (1 if k % 2 else -1) * TAU / 24)
+			for size: Vector2 in [HIGH_NAME * by, LOW_NAME * by]:
+				# So that its nearest point is so far away
+				var reach := (size / 2 / way.abs().max(Vector2.ONE * 0.001))
+				var there := Rect2(life + way * (far + minf(reach.x, reach.y)) - size / 2, size)
+				if room.encloses(there) and not (_others + _numbers).any(there.intersects) and not names.any(there.grow(GAP * by).intersects) and not _is_taken(Rect2(at(there.position), there.size * dot)):
+					return there
+	return Rect2(room.position, HIGH_NAME * by)

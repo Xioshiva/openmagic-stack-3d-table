@@ -177,8 +177,8 @@ The link to the newest version always stays the same. A pull request that change
 - When a spell shows you cards, such as somebody's hand, the game waits until you press **Done**.
 - Hold Q or E to turn the view, or the right mouse button, which also tilts it. The middle one or W A S D move it, and the
   wheel goes closer. There are three views: the essential one, with which a game begins, the one from above and the one from
-  your seat. **Options** can change with which one you begin. The small menu at the top right folds open to them, and marks
-  the one you have. Keys do the same: 1 is your seat, 2 the view from above, 3 the essential view. Changing the view changes
+  your seat. **Options** can change with which one you begin. The small menu at the top right folds open to them, marks
+  the one you have, and folds shut when the mouse has left it. Keys do the same: 1 is your seat, 2 the view from above, 3 the essential view. Changing the view changes
   nothing else: what you have begun, such as an attack, goes on.
 - The essential view has a table of its own, which is as wide as your screen, with the island and its worlds around it and
   nobody in the way. Everybody has an equal part of it, like four who each take a quarter of a square table: you at the
@@ -190,11 +190,11 @@ The link to the newest version always stays the same. A pull request that change
 - From your seat you look over the real table with the island, the characters and the room around it. Each player's cards are
   as large as their own part of the cloth allows, however many the others have. The library, the graveyard, the exile (once
   somebody has a card there) and the life total lie along the edges of it, and attackers meet in the middle.
-- The view from above shows the real table, with the shape that it has for this number of players, without the island, the
-  characters and the room. It is as large as your screen allows, and everybody has the part of the cloth at which they sit:
-  you are at the foot. The cards lie in rows as in the essential view, and each row goes as far as the cloth does there.
-- In both of these views what is on the stack lies near the middle where it covers the fewest cards, and not over what it
-  aims at. All cards are upright for you, and the names with the sizes of the hands and libraries always show.
+- The view from above is the same table as from your seat, seen from the top, without the island, the characters and the
+  room. Every card, pile and life total stays where it is when you change between the two, and only the camera moves. The table
+  is as large as it can be without a card being under the steps, the buttons, the question or your hand.
+- In the essential view and from above, what is on the stack lies where it covers the fewest cards, also beside the table if
+  there is room, and not over what it aims at. The names with the sizes of the hands and libraries always show.
   The view does not turn or tilt there. The wheel goes closer to what is under the mouse, and the mouse buttons and W A S D then move
   the table.
   The words on the cards turn to where you look from.
@@ -373,7 +373,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
 | `view/quarters.gd` | The board of the essential view: everybody's part of the screen, and what lies where in it | Change the sizes at the top, which are in pixels, and how far the camera leans |
 | `view/wide_table.gd`, `looks/wide_shape.gd` | The table of the essential view, as wide as the screen, and its light | Change the lamp and the air, or where the worlds are |
-| `view/from_above.gd`, `looks/stretched_shape.gd` | The view from above: the real table as large as the screen allows, and everybody's part of it | Change who has which part, or how wide the table may be pulled |
+| `view/from_above.gd` | The view from above: how close the camera can be so that nothing covers a card, and where the names go | Change what else is on the screen, at the top of the file, and how large a name is |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
 | `view/game_menu.gd`, `view/option_list.gd` | The options: the first page, and what is on the others | Add a line to a page, and its setting to `_settings` in `main.gd` |
 | `view/mana_pool.gd`, `view/floating_mana.gd` | The marbles of floating mana, and tapping for it with T | Change the colors and the size at the top |

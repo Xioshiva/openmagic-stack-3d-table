@@ -12,6 +12,13 @@ var wanted := false
 var speaking := false
 ## Whether one's own cards lie over its place now. Then it is not there, so that one can read them.
 var covered := false
+## Whether what it says about the cards is in one line, also if it is only so wide.
+var low := false:
+	set(now):
+		if low != now:
+			low = now
+			_write_cards()
+			reset_size()
 ## Only so wide, with more lines instead, or 0 for as wide as its words are.
 var width := 0.0:
 	set(now):
@@ -85,7 +92,7 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 
 
 func _write_cards() -> void:
-	(%Cards as Label).text = ("\n" if width else "   ").join(_cards)
+	(%Cards as Label).text = ("\n" if width and not low else "   ").join(_cards)
 
 
 ## When we are out of the game, we hang our head here as well.

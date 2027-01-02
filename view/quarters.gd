@@ -45,14 +45,11 @@ const SMALLEST := Vector2(1280, 720)
 const EASY := 92.0
 const PILES: Array[String] = ["command", "library", "graveyard", "exile"]
 
-## The same for this table.
-var easy := EASY
 ## The size of the screen. One pixel is `dot` metres there. It is `zoom` times as large as the one that is `shown_on`.
 var screen: Vector2
 var shown_on: Vector2
 var zoom: float
-## How far the camera leans here, in degrees, and where it is, see `pose`.
-var lean: float
+## Where the camera is, see `pose`.
 var _camera: Dictionary
 var _largest := 0.0
 ## The part of each player, and where their name goes, both on the screen. One's own name has its place beside the hand.
@@ -64,7 +61,7 @@ var names: Array[Rect2] = []
 var shrinks: Array[float] = []
 
 
-func _init(how_many: int, on_screen: Vector2, leans := LEAN) -> void:
+func _init(how_many: int, on_screen: Vector2) -> void:
 	super(0)
 	players = how_many
 	name = "Quarters"
@@ -73,8 +70,7 @@ func _init(how_many: int, on_screen: Vector2, leans := LEAN) -> void:
 	zoom = screen.y / maxf(on_screen.y, 1)
 	dot = 2 * FAR * tan(deg_to_rad(FOV) / 2) / screen.y
 	step = Vector2(0.013, 0.002)
-	lean = leans
-	_camera = pose(screen, lean)
+	_camera = pose(screen)
 	var at_top := _divide()
 	for place in cells.size():
 		_settle(place, at_top[place])
@@ -189,11 +185,6 @@ func has_to_show(_high: float) -> float:
 	return 1
 
 
-## Whether the table reaches there. Here all parts have four corners.
-func _has_cloth(_place: int, _there: Rect2) -> bool:
-	return true
-
-
 ## The lines for cards that are so high, or null if there is no room. What is attached to them looks out above them by so
 ## much on each line. So many piles lie beyond the life total if they fit there, and otherwise beside the cards, from the
 ## outer edge on.
@@ -217,7 +208,7 @@ func lines(place: int, high: float, above: PackedFloat32Array, many: int) -> Lin
 		if at_top:
 			from_edge += above[i]
 		out.high.append(cell.position.y + from_edge + high / 2 if at_top else cell.end.y - from_edge - high / 2)
-		if out.piles.size() < many and from_edge >= _covered(place) + (WORDS if players <= WIDE_PARTS else 0.0) and _has_cloth(place, Rect2(cell.position.x + (strip - wide) / 2, out.high[i] - high / 2, wide, high)):
+		if out.piles.size() < many and from_edge >= _covered(place) + (WORDS if players <= WIDE_PARTS else 0.0):
 			out.piles.append(Vector2(cell.position.x + strip / 2, out.high[i]))
 		from_edge += high + apart + (0.0 if at_top else above[i])
 	while out.piles.size() < many:
@@ -250,9 +241,9 @@ func in_space(place: int, point: Vector2) -> Vector2:
 
 ## Where the camera goes for a screen of this size, so that the table reaches from TOP to the hand: how far beyond the middle
 ## of the screen it looks, towards us, and how far it is from there.
-static func pose(on_screen: Vector2, leans := LEAN) -> Dictionary:
+static func pose(on_screen: Vector2) -> Dictionary:
 	on_screen = planned(on_screen)
-	var turned := deg_to_rad(leans)
+	var turned := deg_to_rad(LEAN)
 	var half := on_screen.y / 2
 	# How many pixels high something is that is as far away as it is high.
 	var focal := half / tan(deg_to_rad(FOV) / 2)
@@ -266,13 +257,13 @@ static func pose(on_screen: Vector2, leans := LEAN) -> Dictionary:
 
 ## How large things are on the screen at this height of the board, compared to `dot`.
 func _shrink(y: float) -> float:
-	return FAR / (_camera.distance - (at(Vector2(0, y)).y - _camera.ahead) * sin(deg_to_rad(lean)))
+	return FAR / (_camera.distance - (at(Vector2(0, y)).y - _camera.ahead) * sin(deg_to_rad(LEAN)))
 
 
 ## Where a point of the board is on the screen while all of it is to be seen.
 func seen(point: Vector2) -> Vector2:
 	var by := _shrink(point.y)
-	return Vector2(screen.x / 2 + (point.x - screen.x / 2) * by, screen.y / 2 + (at(point).y - _camera.ahead) * cos(deg_to_rad(lean)) * by / dot)
+	return Vector2(screen.x / 2 + (point.x - screen.x / 2) * by, screen.y / 2 + (at(point).y - _camera.ahead) * cos(deg_to_rad(LEAN)) * by / dot)
 
 
 ## The same for a part of the board, on the real screen.
@@ -283,6 +274,15 @@ func shown(there: Rect2) -> Rect2:
 ## All parts together.
 func all() -> Rect2:
 	return cells.reduce(func(sum: Rect2, cell: Rect2) -> Rect2: return sum.merge(cell), cells[0])
+
+
+## Where the stack can go, and what else is there, see FreeRoom.
+func room() -> Rect2:
+	return all()
+
+
+func keeps() -> Array[Array]:
+	return []
 
 
 ## A point of the board as a place on the table.
@@ -303,6 +303,19 @@ func middle() -> Vector2:
 func place_at(on_table: Vector2) -> int:
 	var point := on_screen(on_table)
 	return cells.find_custom(func(cell: Rect2) -> bool: return cell.grow(APART / 2).has_point(point))
+
+
+## How wide the name of a player is, which corner of it stays where it is on the table, and whether that is an upper one.
+func name_wide(_place: int) -> float:
+	return PLATE / zoom
+
+
+func name_hangs(place: int) -> bool:
+	return turns[place] != 0
+
+
+func name_corner(place: int) -> Vector2:
+	return at(Vector2(names[place].position.x, names[place].position.y if name_hangs(place) else names[place].end.y))
 
 
 ## The whole part of a player, in their own space.

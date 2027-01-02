@@ -87,11 +87,11 @@ var _story := TableStory.new(self)
 var spectacle := Spectacle.new(self)
 ## The hand that lies before us.
 var hand := HandView.new(self)
-## Whether we look from above, where nobody sits and everything lies so that we can read it.
+## Whether we look from above, where nobody is to be seen around the table.
 var plain := false
-## Where everything lies in the two views from above, and their tables, once they were needed: {view: Quarters} and
-## {view: WideTable}.
-var _plans := {}
+## Where everything lies in the essential view.
+var _plan: Quarters
+## The tables of the two views from above, once they were needed: {view: WideTable}.
 var _tables := {}
 ## Since when nobody has changed the size of the window.
 var _pulled := Timer.new()
@@ -125,6 +125,7 @@ func _ready() -> void:
 	plain = CameraRig.looks_down(rig.view)
 	_layout.facing = _faces_me()
 	_layout.shape = _shape_now()
+	_layout.above = _above_now()
 	_back = StandardMaterial3D.new()
 	_back.albedo_texture = faces.back
 	_back.roughness = 0.5
@@ -186,19 +187,25 @@ func _ready() -> void:
 
 
 func _faces_me() -> bool:
-	return plain or game.settings.get("toward_me", true)
+	return rig.view == CameraRig.ESSENTIAL or game.settings.get("toward_me", true)
 
 
-## The table that people sit at, or for the views from above the one that is made for this screen.
+## The table that people sit at, or for the essential view the one that is made for this screen.
 func _shape_now() -> TableShape:
-	return _plan_of(rig.view) if CameraRig.looks_down(rig.view) else TableShape.of(people.size())
+	return _plan_of(CameraRig.ESSENTIAL) as Quarters if rig.view == CameraRig.ESSENTIAL else TableShape.of(people.size())
 
 
-func _plan_of(which: String) -> Quarters:
+func _above_now() -> FromAbove:
+	return _plan_of(CameraRig.ABOVE) as FromAbove if rig.view == CameraRig.ABOVE else null
+
+
+func _plan_of(which: String) -> RefCounted:
 	var screen := get_viewport().get_visible_rect().size
-	if not _plans.has(which) or _plans[which].shown_on != screen:
-		_plans[which] = FromAbove.new(people.size(), screen) if which == CameraRig.ABOVE else Quarters.new(people.size(), screen)
-	return _plans[which]
+	if which == CameraRig.ABOVE:
+		return FromAbove.of(people.size(), screen)
+	if not _plan or _plan.shown_on != screen:
+		_plan = Quarters.new(people.size(), screen)
+	return _plan
 
 
 ## Shows the table of each view from above there, and hides it in every other view. Building one takes half a second. So it is
@@ -229,14 +236,17 @@ func _build_table(which: String) -> void:
 	_tables[which] = made
 
 
-## The views from above have their own ways to lay out the cards. They glide from one to the other.
+## The essential view has its own way to lay out the cards, and they glide there and back. From above, they lie where they lie
+## for one's own seat.
 func _lay_out() -> void:
 	plain = CameraRig.looks_down(rig.view)
 	var shape := _shape_now()
+	var above := _above_now()
 	_show_tables()
-	if _layout.shape == shape and _layout.facing == _faces_me() and _lives[0].plain == plain:
+	if _layout.shape == shape and _layout.above == above and _layout.facing == _faces_me() and _lives[0].plain == plain:
 		return
 	_layout.shape = shape
+	_layout.above = above
 	_layout.facing = _faces_me()
 	for seat in _lives.size():
 		_lives[seat].plain = plain
@@ -1105,8 +1115,8 @@ func head_of(seat: int) -> Rect2:
 	var camera := rig.camera
 	if plain:
 		var life := Rect2(camera.unproject_position(life_point(seat)), Vector2.ZERO).grow(32)
-		var plan := _layout.shape as Quarters
-		return life.merge(plan.shown(plan.names[_layout.place_of(seat)])) if plan else life
+		var plan := _layout.seen_from()
+		return life.merge(plan.shown(plan.names[_layout.place_of(seat)])) if plan and seat != game.seat else life
 	var top := people[seat].top()
 	# What is behind us would appear upside down.
 	if camera.is_position_behind(top):
@@ -1234,7 +1244,7 @@ func _process(delta: float) -> void:
 	var put_down: bool = own.beaten and not game.state.view.players[game.seat].hand_size
 	for card: Card3D in _hands[game.seat]:
 		card.visible = (own.visible or put_down) and not plain
-	hud.place_plates(camera, people, game.seat, _aims(camera), _layout.shape as Quarters, hand.fan().area(true) if hand.is_up else Rect2())
+	hud.place_plates(camera, people, game.seat, _aims(camera), _layout.seen_from(), hand.fan().area(true) if hand.is_up else Rect2())
 	hud.fade_showcase(_may_answer(), delta)
 
 
