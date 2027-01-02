@@ -7,6 +7,7 @@ var _attacks := 0
 var _blocks := 0
 var _ended := 0
 var _failed := false
+var _errors := preload("res://test/script_errors.gd").watch()
 
 
 func _init() -> void:
@@ -475,5 +476,6 @@ func _check(good: bool, what: String) -> void:
 
 
 func _end() -> void:
+	_check(_errors.count() == 0, "%d errors in scripts, which are told above" % _errors.count())
 	print("failed" if _failed else "ok: %d choices" % _asked)
 	quit(1 if _failed else 0)
