@@ -5,6 +5,8 @@ extends RefCounted
 
 ## Something visible happened. `events` are the engine's events since the last time.
 signal changed(events: Array)
+## Somebody shows a feeling, one of Emotes. Those of muted players do not come.
+signal emoted(at: int, what: String)
 
 const STEPS: Array[String] = [
 	"untap", "upkeep", "draw", "precombat_main", "begin_combat", "declare_attackers", "declare_blockers",
@@ -75,6 +77,8 @@ var highlights: Highlights
 ## The turn of the whole table: it is over when everybody has had theirs. The engine counts the turn of each player.
 var table_turn := 0
 
+var _feelings := Emotes.new()
+var _muted := {}  # seat: true
 var _fight := FightPlan.new()
 var _order := OrderPlan.new()
 var _mulligan := MulliganPlan.new()
@@ -586,18 +590,58 @@ func unplayed() -> Array:
 
 ## Turns up the next card that this player would have drawn. Each player does so alone. A bot does it for whoever asks.
 func turn_up(at := seat) -> void:
-	_after("next_card", at)
+	await _after("next_card", at)
 
 
 ## Lets everybody see the hand of this player, and the cards that they turn up.
 func show_hand(at := seat) -> void:
-	_after("show_hand", at)
+	await _after("show_hand", at)
 
 
 func _after(what: String, at: int) -> void:
 	if at != seat:
 		engine.handle(at, {"type": what})
 	ask({"type": what if at == seat else "look"})
+
+
+## Whether players can show each other feelings here at all.
+func has_emotes() -> bool:
+	return true
+
+
+## Whether this player can show one now: there are only a few at once, so that nobody gets tired of them.
+func can_emote() -> bool:
+	return has_emotes() and _feelings.is_ready()
+
+
+## Shows one of Emotes to everybody at the table. One of the bots may answer.
+func emote(what: String) -> void:
+	if not Emotes.WORDS.has(what) or not _feelings.take():
+		return
+	emoted.emit(seat, what)
+	var bots := range(setup.seats.size()).filter(func(at: int) -> bool: return at != seat and is_bot(at))
+	var answer := Emotes.answer_to(what)
+	if bots and answer:
+		await (Engine.get_main_loop() as SceneTree).create_timer(randf_range(0.9, 1.8)).timeout
+		_hear(bots.pick_random(), answer)
+
+
+## Somebody else shows a feeling.
+func _hear(at: int, what: String) -> void:
+	if not closed and Emotes.WORDS.has(what) and not is_muted(at):
+		emoted.emit(at, what)
+
+
+## Whether nothing is shown of what this player feels, and writes to all. They do not hear of it.
+func is_muted(at: int) -> bool:
+	return _muted.has(at)
+
+
+func mute(at: int, on: bool) -> void:
+	if on:
+		_muted[at] = true
+	else:
+		_muted.erase(at)
 
 
 func close() -> void:

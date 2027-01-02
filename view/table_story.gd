@@ -3,6 +3,9 @@ extends Node
 ## Tells what happens at the table, with sounds, blows, sparks, faces and words. The TableView has put
 ## all cards where they belong before that.
 
+## How high the sound of each of Emotes is. Sad ones are low.
+const TONES := {"hello": 1.5, "nice": 1.68, "wow": 2.0, "thanks": 1.26, "good_game": 1.5, "sorry": 0.84, "oops": 0.94, "thinking": 1.12}
+
 var view: TableView
 
 var _over := false
@@ -218,6 +221,18 @@ func _show_out(seat: int, wait: float) -> void:
 			view.effects.smoke(view.life_point(seat) - Vector3(0, 0.03, 0)))
 	if view.game.state.view.result == null:
 		_later(wait + 0.3, func() -> void: view.sounds.play("loss", view.life_point(seat), 0.0, 0.8))
+
+
+## Somebody shows one of Emotes: their character plays it, and the others look at them.
+func show_emote(seat: int, what: String) -> void:
+	var eyes := view.attention
+	view.people[seat].emote(what)
+	view.hud.show_emote(seat, what, view.head_of.bind(seat))
+	view.sounds.play("pluck", view.life_point(seat), -4.0, TONES.get(what, 1.0))
+	eyes.notice(eyes.face(seat), 0.09, 1.8, [seat], 0.9, 0.2)
+	# Whoever thinks looks at nobody.
+	if seat != view.game.seat and what != "thinking":
+		eyes.turn_to(seat, eyes.face(view.game.seat), 0.15, 2.4)
 
 
 ## The others look at the card while it flies, and then often at whoever played it.

@@ -143,6 +143,8 @@ func _ready() -> void:
 	hud.pile_wanted.connect(_show_pile)
 	hud.view_wanted.connect(look_from)
 	hud.last_cards_wanted.connect(_show_last)
+	hud.emote_wanted.connect(game.emote)
+	game.emoted.connect(_story.show_emote)
 	hud.views.offer(game.state.names, game.seat)
 	hud.views.mark(rig.view)
 	rig.view_changed.connect(hud.views.mark)
@@ -872,6 +874,19 @@ func _hand_place(seat: int) -> Transform3D:
 	if plain:
 		return Transform3D(Basis(Vector3.RIGHT, -PI / 2), life_point(seat))
 	return _layout.laid_down(seat) if people[seat].beaten else people[seat].held_cards()
+
+
+## Where the head of somebody is on the screen, or their life total from above, where nobody sits.
+func head_of(seat: int) -> Rect2:
+	var camera := rig.camera
+	if plain:
+		return Rect2(camera.unproject_position(life_point(seat)), Vector2.ZERO).grow(32)
+	var top := people[seat].top()
+	# What is behind us would appear upside down.
+	if camera.is_position_behind(top):
+		return Rect2(camera.get_viewport().get_visible_rect().size / 2, Vector2.ZERO)
+	var middle := camera.unproject_position(people[seat].face())
+	return Rect2(middle, Vector2.ZERO).grow(middle.y - camera.unproject_position(top).y)
 
 
 ## Where the picture of somebody weeps on the screen whose character cannot be seen: in the middle of their part of the

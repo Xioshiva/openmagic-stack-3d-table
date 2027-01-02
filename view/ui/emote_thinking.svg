@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<defs><radialGradient id="a" cx="0.38" cy="0.28" r="0.85"><stop offset="0" stop-color="#fff0c4"/><stop offset="0.55" stop-color="#f2c879"/><stop offset="1" stop-color="#d4875a"/></radialGradient></defs>
+<circle cx="32" cy="32" r="27" fill="url(#a)" stroke="#7d4a22" stroke-width="2.4"/>
+<g fill="none" stroke="#3a2030" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M15 18C17.5 15.5 22 15.5 24.5 18"/>
+<path d="M39 20C42 18.5 46 19 48.5 21"/>
+<path d="M24 43.5C28 41.5 34 41.5 38 43"/>
+</g>
+<circle cx="21.5" cy="27" r="5.8" fill="#ffffff" stroke="#3a2030" stroke-width="1.6"/>
+<circle cx="23.5" cy="24.5" r="2.6" fill="#3a2030"/>
+<circle cx="42.5" cy="28.5" r="5.8" fill="#ffffff" stroke="#3a2030" stroke-width="1.6"/>
+<circle cx="44.5" cy="26" r="2.6" fill="#3a2030"/>
+<g fill="#f6ecdc" stroke="#7d4a22" stroke-width="1.4">
+<circle cx="48" cy="8.5" r="2.6"/>
+<circle cx="55" cy="5.5" r="3.2"/>
+</g>
+<g fill="#fff0c4" stroke="#7d4a22" stroke-width="2" stroke-linejoin="round">
+<path d="M16 61C13 57 13.5 52 17 50.5L29.5 49C33 48.8 33.5 52.6 30.5 53.2L25 54.2C28 55 28.5 59.5 25.5 61.5C22 63.5 18.5 63.5 16 61Z"/>
+</g>
+</svg>
