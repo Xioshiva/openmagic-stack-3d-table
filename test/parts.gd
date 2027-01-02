@@ -346,6 +346,8 @@ func _test_pictures() -> void:
 	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
 	engine.use_real_cards()
 	var book := CardBook.new(engine)
+	_check(book.definition(CardBook.BUILT_IN).types == ["creature"] and book.definition(CardBook.BUILT_IN + 2).power == 2, "a face-down card is a 2/2")
+	_check(not book.definition(CardBook.BUILT_IN + 3).types and not book.definition(0xfffffff).has("power"), "an emblem or the monarch is no creature")
 	var deck: Dictionary = engine.parse_deck("4 Krenko, Mob Boss\n4 Shock\n4 Delver of Secrets\n48 Mountain")
 	var all := book.all_in([deck, deck])
 	_check(all.map(func(one: Array) -> Array: return [one[0].name, one[1]]) == [["Krenko, Mob Boss", false], ["Shock", false], ["Delver of Secrets", false], ["Insectile Aberration", false], ["Mountain", false], ["Goblin", true]], "the cards, their other sides and their tokens: %s" % [all.map(func(one: Array) -> String: return one[0].name)])
