@@ -85,6 +85,13 @@ var _hurried := false
 
 
 ## `old_times` and `old_seen` belong to a saved game, see Journal.times and Journal.seen.
+## How the fight ends as planned, or as it stands, if nobody does anything more: the engine's answer to "foresee_fight", see its
+## docs/SESSION.md. Empty without a fight, for a plan that is not allowed, and if the engine does not know this yet.
+var outcome := {}
+## What `outcome` is about: the revision and the plan.
+var _foreseen := []
+
+
 func _init(with_engine: RefCounted, with_setup: Dictionary, old_times: Variant = null, old_seen: Variant = null) -> void:
 	engine = with_engine
 	setup = with_setup
@@ -435,6 +442,34 @@ func confirm_fight() -> void:
 		else:
 			fight.note = Wording.unfinished(self, left_out, again)
 	await run()
+
+
+## Asks how the fight would end, if that is not known yet.
+func foresee() -> void:
+	var wanted := _what_to_foresee()
+	if wanted == _foreseen:
+		return
+	_foreseen = wanted
+	outcome = {}
+	if wanted:
+		var request := {"type": "foresee_fight", "revision": wanted[0]}
+		if wanted[1] != null:
+			request.plan = wanted[1]
+		_ask_outcome(request)
+
+
+func _ask_outcome(request: Dictionary) -> void:
+	var answer: Dictionary = engine.handle(seat, request)
+	if answer.get("type") == "fight_foreseen":
+		outcome = answer
+
+
+## [the revision, the plan or null without one], or nothing if there is no fight whose damage is still to come.
+func _what_to_foresee() -> Array:
+	if fight.is_on():
+		var plan := fight.steps().map(func(step: Array) -> Dictionary: return {"creature": step[0], "against": step[1]})
+		return [state.revision, plan] if plan or state.view.combat else []
+	return [state.revision, null] if state.view.combat and state.view.step in ["declare_attackers", "declare_blockers", "first_strike_damage"] and not is_over() else []
 
 
 ## An attacker that the plan blocks with fewer creatures than it takes, or 0.

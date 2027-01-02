@@ -33,6 +33,7 @@ var _pile_counts := {}
 var _arrows := Arrow3D.new()
 var _veil := Veil.new()
 var _coming := AttackWords.new()
+var _fight_signs := FightSigns.new()
 var _came_from := {}  # id: [zone, seat], for cards that are new on the table
 var _was := {}  # id before this change: Card3D
 var effects := Effects.new()
@@ -106,6 +107,7 @@ func _ready() -> void:
 	add_child(_veil)
 	_veil.gone.connect(_spare.bind({}))
 	add_child(_coming)
+	add_child(_fight_signs)
 	add_child(effects)
 	add_child(moments)
 	add_child(_input)
@@ -281,9 +283,11 @@ func refresh(events: Array) -> void:
 	_going_along.clear()
 	_follow(events)
 	_sort_options()
+	game.foresee()
 	_place_cards()
 	_place_hidden_cards()
 	_draw_arrows()
+	_fight_signs.show_for(game.outcome, cards)
 	darken()
 	_show_turn()
 	_story.tell(events)
@@ -668,7 +672,8 @@ func _draw_arrows() -> void:
 		_arrows.add(_point_of({"object": id}), _spot_for.bind(id), Color("ffd76b"))
 	if asks_for() >= 0:
 		_arrows.add(_point_of({"object": asks_for()}), _spot_to_choose, Color("ffd76b"))
-	_coming.show_for(Wording.attacks(game), game.fight.attacks(), _point_of)
+	_coming.hand_shows = hand.fan().shows
+	_coming.show_for(Wording.over_players(game), game.fight.attacks(), _point_of)
 	var combat := _combat()
 	var by := {}  # target: who attacks it
 	for a: Dictionary in combat:

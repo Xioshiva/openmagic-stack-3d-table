@@ -291,7 +291,7 @@ static func _error(code: String, message: String) -> Dictionary:
 
 # ---- Requests ----
 
-## Sends a request and waits for the answer: {"type": "done"}, or an error with `code` and `message`. The code is "lost"
+## Sends a request and waits for the answer: {"type": "done"}, or what was asked for, or an error with `code` and `message`. The code is "lost"
 ## if the connection ended before.
 func ask(request: Dictionary) -> Dictionary:
 	_next += 1
@@ -455,6 +455,8 @@ func _receive(message: Dictionary) -> void:
 	match message.type:
 		"done", "error", "payment":
 			_answer(message)
+		"fight_foreseen":
+			_answer(OnlineMessage.outcome_of(message))
 		"welcome":
 			if welcome and (welcome.get("server") != message.get("server") or welcome.get("cards") != message.get("cards")):
 				cards.forget()

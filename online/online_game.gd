@@ -436,6 +436,15 @@ func confirm_fight() -> void:
 	await run()
 
 
+## The answer takes a moment. Until then, and with an older server, nothing is foreseen.
+func _ask_outcome(request: Dictionary) -> void:
+	var about := _foreseen
+	var answer := await client.ask(request.merged({"game": number}))
+	if answer.type == "fight_foreseen" and not closed and is_same(about, _foreseen):
+		outcome = answer
+		changed.emit([])
+
+
 func float_all() -> void:
 	var some := false
 	while true:

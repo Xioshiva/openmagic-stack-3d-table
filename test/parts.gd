@@ -119,6 +119,7 @@ func _run() -> void:
 	_test_own_places()
 	_test_hand()
 	await _test_choices()
+	_test_foreseen()
 	await _test_order()
 	await _test_mulligan()
 	await _test_stops()
@@ -2805,6 +2806,81 @@ func _test_turns() -> void:
 		inner.ask({"type": "look"})
 		turns.append(inner.table_turn)
 	_check(turns == [1, 1, 1, 2, 0, 1, 1, 1, 2, 0, 1, 2, 2, 2, 2, 2, 3, 0, 1, 1, 1, 2], "wrong turns with a game within the game: %s" % [turns])
+
+
+## How a fight would end comes from the engine. The table only asks again when something changed, and shows it.
+class Foreseeing extends Still:
+	var questions := []
+	var answer := {}
+
+	func handle(seat: int, request: Dictionary) -> Dictionary:
+		if request.type != "foresee_fight":
+			return super(seat, request)
+		questions.append(request)
+		return answer.merged({"type": "fight_foreseen", "revision": request.revision}) if answer else {"type": "error", "code": "unknown", "message": "?"}
+
+
+func _test_foreseen() -> void:
+	var attack := func(who: int, whom: int) -> Dictionary: return {"attack": {"attacker": who, "defender": {"player": whom}}}
+	var game := _game("declare_attackers", 0, "declare_attackers", ["done", attack.call(7, 1), attack.call(7, 2), attack.call(8, 1), attack.call(8, 2)])
+	var engine := Foreseeing.new()
+	engine.state = game.engine.state
+	game.engine = engine
+	game.state.view.battlefield = [_permanent(7, 0, "creature"), _permanent(8, 0, "creature"), _permanent(9, 1, "creature"), _permanent(10, 1, "creature")]
+	for card: Dictionary in game.state.view.battlefield:
+		card.now.name = {7: "Bear", 8: "Bear", 9: "Elf", 10: ""}[card.id]
+		card.text = ""
+	game.state.view.players = range(3).map(func(_seat: int) -> Dictionary: return {"life": 20, "poison": 0})
+	game.foresee()
+	_check(engine.questions.is_empty() and game.outcome.is_empty(), "asks how a fight ends that nobody has begun")
+	# An engine that does not know the question.
+	game.fight.pick(7)
+	game.fight.aim({"player": 1})
+	game.foresee()
+	game.foresee()
+	_check(engine.questions == [{"type": "foresee_fight", "revision": game.state.revision, "plan": [{"creature": 7, "against": {"player": 1}}]}], "asks for something else, or twice: %s" % [engine.questions])
+	_check(game.outcome.is_empty() and game.problem == "" and Wording.over_players(game) == {{"player": 1}: "1 damage\n1 creature"}, "without an answer, the words are others: %s" % [Wording.over_players(game)])
+	engine.answer = {"gone": [], "may_go": [], "at_risk": [7, 8], "players": [{"player": 1, "damage": 5, "life": 15, "poison": 0, "lost": false}, {"player": 0, "damage": 0, "life": 25, "poison": 0, "lost": false}], "unsure": false}
+	game.fight.pick(8)
+	game.fight.aim({"player": 1})
+	game.foresee()
+	_check(engine.questions.size() == 2 and engine.questions[1].plan.size() == 2, "a new plan is not asked about")
+	_check(Wording.over_players(game) == {{"player": 1}: "5 damage\n20 → 15 life", {"player": 0}: "20 → 25 life"}, "wrong words above the players: %s" % [Wording.over_players(game)])
+	_check("Bo: 2 creatures, 5 damage" in Wording.question(game) and "If blocked, 2 × Bear could die." in Wording.question(game), "the question does not say what is foreseen: " + Wording.question(game))
+	_check("could block and kill it" in Wording.all_about(game, game.permanent(7), 0) and not "kill it" in Wording.all_about(game, game.permanent(9), 0), "the words about a card do not say it")
+	_check(FightSigns.of(game.outcome) == {7: FightSigns.RISK, 8: FightSigns.RISK}, "wrong signs: %s" % [FightSigns.of(game.outcome)])
+	# The same in a fight that is under way, which has no plan.
+	engine.answer = {"gone": [7, 9, 10], "may_go": [8], "at_risk": [], "players": [{"player": 1, "damage": 20, "life": 0, "poison": 0, "lost": true}, {"player": 2, "damage": 2, "life": 20, "poison": 2, "lost": false}], "unsure": true}
+	game.state.decision = null
+	game.state.revision += 1
+	game.state.view.step = "declare_blockers"
+	game.state.view.combat = [{"attacker": 7, "defender": {"player": 1}, "blockers": [9, 10]}, {"attacker": 8, "defender": {"player": 2}, "blockers": []}]
+	game.foresee()
+	_check(engine.questions.size() == 3 and not engine.questions[2].has("plan"), "a fight without a plan is not asked about: %s" % [engine.questions])
+	_check(Wording.over_players(game) == {{"player": 1}: "20 damage\nloses the game", {"player": 2}: "2 damage\n0 → 2 poison"}, "wrong words at the end: %s" % [Wording.over_players(game)])
+	_check(Array(Wording.foreseen(game)) == ["You lose Bear.", "Bo loses Elf and a face-down card.", "Bear may die.", "A trigger may still change this."], "wrong sentences: %s" % [Wording.foreseen(game)])
+	_check("does not survive" in Wording.all_about(game, game.permanent(7), 0) and "may die" in Wording.all_about(game, game.permanent(8), 0), "a card does not say that it dies")
+	# The marks are on the cards, and go with the fight.
+	var cards := {}
+	for id: int in [7, 8, 9]:
+		cards[id] = Card3D.new()
+		root.add_child(cards[id])
+	var signs := FightSigns.new()
+	root.add_child(signs)
+	signs.show_for(game.outcome, cards)
+	var on := func(id: int) -> Array: return cards[id].get_children().filter(func(n: Node) -> bool: return n is Sprite3D and not n.is_queued_for_deletion())
+	_check([7, 8, 9].all(func(id: int) -> bool: return on.call(id).size() == 1) and on.call(7)[0].texture != on.call(8)[0].texture, "the marks are not on the cards")
+	game.state.view.step = "combat_damage"
+	game.foresee()
+	_check(engine.questions.size() == 3 and game.outcome.is_empty(), "asks when the damage is done")
+	signs.show_for(game.outcome, cards)
+	_check([7, 8, 9].all(func(id: int) -> bool: return on.call(id).is_empty()), "a mark stays after the fight")
+	signs.free()
+	for card: Card3D in cards.values():
+		card.free()
+	# What comes from a server may be anything.
+	var told := OnlineMessage.outcome_of({"type": "fight_foreseen", "id": 3, "gone": [1, "x", null], "may_go": 5, "players": [{"player": 1}, 4, {"player": 0, "damage": 1, "life": 2, "poison": 0}]})
+	_check(told == {"type": "fight_foreseen", "id": 3, "gone": [1], "may_go": [], "at_risk": [], "players": [{"player": 0, "damage": 1, "life": 2, "poison": 0, "lost": false}], "unsure": false}, "reads something else from a server: %s" % [told])
 
 
 func _test_choices() -> void:

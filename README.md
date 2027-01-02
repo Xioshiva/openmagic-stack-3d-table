@@ -112,6 +112,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - To attack, click the creatures that shall attack, and then whom: a character, their life total, their part of the table, a
   planeswalker or a battle. Attackers step in front of whoever they attack, and above that player you read how much damage
   is coming. With only one player to attack, clicking the creatures is enough. Dragging a creature to its target works as well.
+- Before you confirm an attack or blocks, the table shows how the fight would end, as the rules engine foresees it: a skull lies
+  on every creature that would die, an empty one on those that may die or that somebody could block and kill, and beside a
+  life total you read the damage and what is left. It knows nothing about hidden cards. The same is shown once blocks are made.
 - To block, click a creature and then the attacker. Nothing is final before you press the button with the number of
   creatures: click one again to change your mind, or "Start over".
 - Arrows show who fights whom and what a spell is aimed at. While you choose a target, an arrow goes from the spell or the
