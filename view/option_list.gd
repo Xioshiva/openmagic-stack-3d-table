@@ -22,7 +22,7 @@ const KEYS: Array = [
 	[["view_home", "view_above"], "Your seat, and the view from above"],
 	[["view_seat_1", "view_seat_2", "view_seat_3", "view_seat_4", "view_seat_5"], "The seats of the others"],
 	[["W", "A", "S", "D"], "Move the view"],
-	[["X", "C", "Right button"], "Turn the view"],
+	[["Q", "E"], "Turn the view while you hold them"],
 	[["show_phases"], "Show phases"],
 	[["cards_large"], "One player's cards, flat and large"],
 	[["journal"], "Journal"],
