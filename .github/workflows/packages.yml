@@ -27,16 +27,18 @@ jobs:
           repository: Xioshiva/openmagic-stack-online
           ref: main
           path: online
+          fetch-depth: 0
       - uses: actions/checkout@v4
         with:
           repository: Xioshiva/openmagic-stack-web
           ref: main
           path: web
-          submodules: true
-      - name: All parts have the same rules engine
+          fetch-depth: 0
+      - name: Take versions with the same rules engine
         id: parts
         run: |
-          python3 table/tools/release.py check online web
+          python3 table/tools/release.py choose online web
+          git -C web submodule update --init --depth 1
           echo "online=$(git -C online rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Get what builds programs for both systems
         run: |

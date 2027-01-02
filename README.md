@@ -62,9 +62,9 @@ To publish a new version:
 2. Under [Actions, Release](https://github.com/Xioshiva/openmagic-stack-3d-table/actions/workflows/release.yml), click
    **Run workflow**. Only the owner of this repository can, and nothing else starts it.
 
-It takes the newest state of this repository, the server and the [web page](https://github.com/Xioshiva/openmagic-stack-web), and stops if their rules
-engines differ. Then it builds the files, lets them play on Linux and on Windows, and publishes them only if all of that went well. The
-link to the newest version always stays the same. A pull request that changes these steps runs everything but the publishing.
+It takes the newest state of this repository, and of the server and the [web page](https://github.com/Xioshiva/openmagic-stack-web) the newest that has the
+same rules engine. Then it builds the files, lets them play on Linux and on Windows, and publishes them only if all of that went well.
+The link to the newest version always stays the same. A pull request that changes these steps runs everything but the publishing.
 
 ## Playing
 
