@@ -5382,6 +5382,8 @@ func _test_feelings(main: Node) -> void:
 			hud.show_emote(seat, "good_game", view.head_of.bind(seat))
 			await process_frame
 			var bubble: SpeechBubble = hud._bubbles[seat]
+			# Heads move, and a picture can take long here. The bubble follows, one picture later.
+			bubble._process(0)
 			var place := Rect2(bubble.position, bubble.size)
 			_check(screen.encloses(place), "%s: what seat %d shows is not on the screen: %s" % [which, seat, place])
 			if seat and which == CameraRig.ESSENTIAL:
