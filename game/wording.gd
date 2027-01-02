@@ -561,6 +561,8 @@ static func all_about(game: TableGame, card: Dictionary, me: int, printed := {})
 		lines.append(now.name if now.name else "A face-down card")
 		var strong := strength(card)
 		lines.append(card.kind if card.has("says") else type_line(now, card.token) + ("   " + strong if strong else ""))
+		if lies and card.damage and "creature" in now.types:
+			lines.append("%d damage on it so far. Its toughness is %s." % [card.damage, now.toughness])
 		lines.append_array(about(card, game.state.names if game else [], me, mates(game, card.get("id", -1)) if game else [], partner(game, card) if game else "", lies))
 		if lies and doom(game, card.id):
 			lines.append(doom(game, card.id))
@@ -579,9 +581,9 @@ static func all_about(game: TableGame, card: Dictionary, me: int, printed := {})
 
 
 ## The same in a few words, for writing them on the card.
-static func notes(card: Dictionary) -> PackedStringArray:
+static func notes(card: Dictionary, with_damage := true) -> PackedStringArray:
 	var out := PackedStringArray()
-	if card.damage:
+	if card.damage and with_damage:
 		out.append("%d damage" % card.damage)
 	for kind: String in card.counters:
 		if kind not in ["loyalty", "defense"]:
@@ -672,6 +674,26 @@ static func strength(card: Dictionary) -> String:
 	if "battle" in now.types and card.counters.has("defense"):
 		out.append("▼%s" % card.counters.defense)
 	return " ".join(out)
+
+
+## The strength as it stands on a card on the table: what is left after damage, in one or two parts with another color each,
+## as [words, 1 if that is more than what is printed on it, or -1 if it is less, or 0].
+static func shown_strength(card: Dictionary, printed: String) -> Array:
+	var whole := strength(card)
+	if not whole:
+		return []
+	var now: Dictionary = card.now
+	if "creature" not in now.types or now.power == null:
+		return [[whole, 0 if whole == printed else 1]]
+	var usual := printed.get_slice(" ", 0).split("/")
+	var left: int = now.toughness - card.damage
+	# Nothing can be said about "*".
+	var power := signi(now.power - usual[0].to_int()) if usual.size() == 2 and usual[0].is_valid_int() else 0
+	var toughness := -1 if card.damage else signi(left - usual[1].to_int()) if usual.size() == 2 and usual[1].is_valid_int() else 0
+	var rest := whole.trim_prefix("%s/%s" % [now.power, now.toughness])
+	if power == toughness:
+		return [["%s/%s%s" % [now.power, left, rest], power]]
+	return [["%s/" % now.power, power], ["%s%s" % [left, rest], toughness]]
 
 
 ## The same for a card that is not in play, from the engine's definition of it.

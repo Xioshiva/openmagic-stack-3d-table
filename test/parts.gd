@@ -2156,11 +2156,21 @@ func _test_card_words() -> void:
 	_check(card._badge.text == "untouched", "the same words are not written twice")
 	about.damage = 1
 	card.write(about, true, "2/3")
-	_check(card._badge.text == "2/3" and card._badge.modulate != Color.WHITE and "1 damage" in card._notes.text and card._notes_plate.visible, "damage is written")
+	_check(card._badge.text == "2/" and card._badge_end.text == "2" and card._badge.modulate == Color.WHITE and card._badge_end.modulate == Card3D.TONES[-1], "after damage, what is left is not red")
+	# Both parts stand side by side in the middle, and on the same plate as if they were one.
+	var wide := func(words: String) -> float: return Card3D.number_font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, card._badge.font_size).x
+	var ends: float = card._badge.offset.x + wide.call("2/") / 2
+	_check(is_equal_approx(ends, card._badge_end.offset.x - wide.call("2") / 2) and is_equal_approx(card._badge.offset.x - wide.call("2/") / 2, -card._badge_end.offset.x - wide.call("2") / 2), "the two numbers are apart, or lie over each other")
+	var shown := func(power: int, toughness: int, damage: int, printed: String) -> Array:
+		return Wording.shown_strength(about.merged({"damage": damage, "now": about.now.merged({"power": power, "toughness": toughness}, true)}, true), printed)
+	_check(shown.call(2, 3, 0, "2/3") == [["2/3", 0]] and shown.call(4, 5, 0, "2/3") == [["4/5", 1]] and shown.call(1, 2, 0, "2/3") == [["1/2", -1]], "one color is enough if both are more or less")
+	_check(shown.call(4, 2, 0, "2/3") == [["4/", 1], ["2", -1]] and shown.call(5, 6, 1, "2/3") == [["5/", 1], ["5", -1]] and shown.call(2, 4, 0, "2/3") == [["2/", 0], ["4", 1]], "each number has the wrong color")
+	_check(shown.call(7, 7, 0, "*/*") == [["7/7", 0]] and shown.call(3, 4, 0, "3/1+*") == [["3/4", 0]] and shown.call(1, 1, 0, "") == [["1/1", 0]], "something is compared with a star")
 	card.fade(true)
+	_check(is_equal_approx(card._badge_end.modulate.a, 0.45), "only one of the numbers gets faint")
 	about.damage = 0
 	card.write(about, true, "2/3")
-	_check(is_equal_approx(card._badge.modulate.a, 0.45) and card._notes.text == "" and not card._notes_plate.visible, "what is half there keeps faint words")
+	_check(card._badge_end.text == "" and card._badge.offset.x == 0 and is_equal_approx(card._badge.modulate.a, 0.45) and card._notes.text == "" and not card._notes_plate.visible, "what is half there keeps faint words")
 	card.write(about, true, "2/3", 0)
 	_check(card._badge.text == "" and not card._badge_plate.visible, "nothing is written below the top of a pile")
 	card.fade(false)

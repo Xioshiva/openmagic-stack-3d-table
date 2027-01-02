@@ -124,6 +124,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - After an attack with creatures that have banding, click one, or drag it onto another one, to form a band. Those who
   fight together lie side by side, with a yellow arrow.
 - A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.
+- The power and toughness on a creature are as they stand now. Each number is green if it is more than what is printed, and red
+  if it is less. After damage the toughness is what is left, in red.
 - A card that phased out stays at its place, but is faded.
 - If you control another player's turn, their hand lies open before you, and the question says for whom you decide.
 - A companion lies in the corner of the command zone. Click it to put it into your hand.

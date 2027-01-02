@@ -16,6 +16,8 @@ const GLOW := {
 
 ## How far the glow reaches beyond the card.
 const HALO := 0.03
+## The color of a number that is less than what is printed, as much, or more.
+const TONES := {-1: Color("ff7d62"), 0: Color.WHITE, 1: Color("8df29b")}
 
 static var _mesh: ArrayMesh
 static var _halo_mesh: ArrayMesh
@@ -63,7 +65,7 @@ var on_screen := false:
 	set(now):
 		if on_screen != now:
 			on_screen = now
-			for part: GeometryInstance3D in [_body, _glow, _badge, _notes, _badge_plate, _notes_plate]:
+			for part: GeometryInstance3D in [_body, _glow, _badge, _badge_end, _notes, _badge_plate, _notes_plate]:
 				part.layers = HandView.LAYER if now else 1
 			# It is nowhere near the lamp that seems to shine on it.
 			_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if now else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -97,6 +99,8 @@ const MOST := 1.9
 const MARGIN := 0.01
 
 var _badge: Label3D
+## The rest of the strength, if it has another color than its beginning. Both are in the middle then, each beside the other.
+var _badge_end: Label3D
 var _notes: Label3D
 var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
@@ -161,6 +165,9 @@ func _init() -> void:
 	shape.shape = box
 	add_child(shape)
 	_badge = _label(Vector3(WIDTH / 2 - 0.016, THICKNESS + 0.0016, HEIGHT / 2 - 0.008), 56)
+	_badge_end = _label(Vector3.ZERO, 56)
+	_badge_end.reparent(_badge, false)
+	_badge_end.rotation = Vector3.ZERO
 	_notes = _label(Vector3(0, THICKNESS + 0.0016, -0.012), 40)
 	_badge_plate = _plate_under(_badge)
 	_notes_plate = _plate_under(_notes)
@@ -219,11 +226,11 @@ func _plate_under(label: Label3D) -> MeshInstance3D:
 
 
 ## Makes the plate as big as the words. They are measured with their font, because the label itself
-## only knows its size in the next picture.
-func _fit_plate(plate: MeshInstance3D, label: Label3D) -> void:
+## only knows its size in the next picture. `more` stands beside the words, in another label.
+func _fit_plate(plate: MeshInstance3D, label: Label3D, more := "") -> void:
 	plate.visible = label.text != ""
 	if plate.visible:
-		var words := _badge_font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size) * label.pixel_size
+		var words := _badge_font.get_multiline_string_size(label.text + more, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size) * label.pixel_size
 		var size := Vector2(maxf(words.x + MARGIN, words.y * 0.9), words.y * 0.86)
 		(plate.mesh as PlaneMesh).size = size
 		plate.set_instance_shader_parameter("size", size)
@@ -385,20 +392,19 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 		powers = CardPowers.of(card)
 	_show_signs(powers if card and on_battlefield and count > 0 else 0)
 	if card.is_empty() or not on_battlefield or count == 0:
-		_show_words("", Color.WHITE, "", false)
+		_show_words([], "", false)
 		return
-	var strength := Wording.strength(card)
-	var hurt: int = card.damage
 	var notes := PackedStringArray()
 	if count > 1:
 		notes.append("×%d" % count)
-	notes.append_array(Wording.notes(card))
+	# The red number says it.
+	notes.append_array(Wording.notes(card, false))
 	notes.append_array(gained)
 	var sick := Wording.has_summoning_sickness(card)
 	# The letters above it say so already, and words would cover the picture of every new creature.
 	if sick and (pointed_at or not Zzz.are_shown):
 		notes.append("Summoning\nsickness")
-	_show_words(strength, Color("ff8a70") if hurt else Color.WHITE if strength == printed_strength else Color("9df0a8"), "\n".join(notes), sick)
+	_show_words(Wording.shown_strength(card, printed_strength), "\n".join(notes), sick)
 
 
 ## For when the same card has to say something else, because of the mouse or an option.
@@ -409,13 +415,14 @@ func write_again() -> void:
 
 ## Writes this on a card in the hand, or nothing any more.
 func mark(words: String) -> void:
-	_show_words("", Color.WHITE, words, false)
+	_show_words([], words, false)
 	_notes.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, THICKNESS + 0.0016, -0.012))
 
 
 ## Every step of the game comes here for every card, and letters are slow to build. So only what is new is written.
-func _show_words(strength: String, color: Color, notes: String, sick: bool) -> void:
-	var now := [strength, color, notes, sick, TableLayout.is_wide(data)]
+## `strength` is from Wording.shown_strength.
+func _show_words(strength: Array, notes: String, sick: bool) -> void:
+	var now := [strength, notes, sick, TableLayout.is_wide(data)]
 	if now == _written:
 		return
 	_written = now
@@ -424,13 +431,20 @@ func _show_words(strength: String, color: Color, notes: String, sick: bool) -> v
 		add_child(_zzz)
 	if _zzz:
 		_zzz.visible = sick
-	_badge.text = strength
-	_badge.modulate = Color(color, 0.45 if faded else 1.0)
+	_badge.text = strength[0][0] if strength else ""
+	_badge.modulate = Color(TONES[strength[0][1] if strength else 0], 0.45 if faded else 1.0)
+	_badge_end.text = strength[1][0] if strength.size() > 1 else ""
+	_badge.offset.x = 0
+	if _badge_end.text:
+		_badge_end.modulate = Color(TONES[strength[1][1]], _badge.modulate.a)
+		var wide := func(words: String) -> float: return _badge_font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, _badge.font_size).x
+		_badge.offset.x = -wide.call(_badge_end.text) / 2
+		_badge_end.offset.x = wide.call(_badge.text) / 2
 	_notes.text = notes
 	# Words need more room than "×3".
 	_notes.font_size = 40 if _notes.text.length() < 5 else 30
 	_notes.line_spacing = -8
-	_fit_plate(_badge_plate, _badge)
+	_fit_plate(_badge_plate, _badge, _badge_end.text)
 	_fit_plate(_notes_plate, _notes)
 	# Long ones get smaller, so that they don't reach over the cards beside it.
 	var wide: float = (_notes_plate.mesh as PlaneMesh).size.x
@@ -471,7 +485,7 @@ func fade(on: bool) -> void:
 	faded = on
 	for part: GeometryInstance3D in [_body, _badge_plate, _notes_plate]:
 		part.transparency = 0.68 if on else 0.0
-	for words: Label3D in [_badge, _notes]:
+	for words: Label3D in [_badge, _badge_end, _notes]:
 		words.modulate.a = 0.45 if on else 1.0
 	if signs:
 		signs.fade(on)
