@@ -1112,6 +1112,15 @@ func _test_stops() -> void:
 
 	_check(Wording.question(at.call("first_strike_damage", 1)) == "Bo's turn, combat damage. You can use nothing now.", "the question says where the game is")
 	_check(Wording.question(at.call("upkeep")) == "Your turn, upkeep step. You can use nothing now.", "also in one's own turn")
+	# In a fight, the question says what has happened and the button what comes next. Without one there is nothing to say.
+	var spell := ["pass", {"cast": 1}]
+	var goes_on := func(of: TableGame) -> String: return Wording.button(of, of.state.decision.options[0])
+	for active: int in [0, 1]:
+		var before_blocks: TableGame = at.call("declare_attackers", active, [], "priority", spell)
+		before_blocks.state.view.attacked = true
+		_check("blocks come next" in Wording.question(before_blocks) and goes_on.call(before_blocks) == "Go to blocks", "does not say that blocks come next: " + Wording.question(before_blocks))
+		_check(goes_on.call(at.call("declare_attackers", active, [], "priority", spell)) == "Continue", "nobody attacks, but blocks come next")
+		_check(goes_on.call(at.call("begin_combat", active, [], "priority", spell)) == "Go to attackers", "does not say that attackers come next")
 
 	_check(Stops.known(null) == Stops.none(), "no stops at first")
 	_check(Stops.known({"mine": ["end", "untap", 7, "upkeep"], "theirs": "draw"}) == {"mine": ["upkeep", "end"], "theirs": []}, "nonsense in the settings is left out")
@@ -1123,6 +1132,16 @@ func _test_stops() -> void:
 	var hud: Hud = load("res://view/hud.tscn").instantiate()
 	hud.game_settings = OPTIONS.duplicate()
 	root.add_child(hud)
+	# One button for a whole attack, also if only one creature is left to choose.
+	var one_attack := func(who: int, whom: int) -> Dictionary: return {"attack": {"attacker": who, "defender": {"player": whom}}}
+	for one: Array in [[[[7, 1]], [], "Attack with all"], [[[7, 1], [8, 1]], [], "Attack with all"], [[[7, 1], [7, 2]], [], "Attack with all"],
+			[[[7, 1], [8, 1]], [7], "Attack with the others"], [[[7, 1]], [7], ""]]:
+		var charge: TableGame = at.call("declare_attackers", 0, [], "declare_attackers", ["done"] + one[0].map(func(a: Array) -> Dictionary: return one_attack.callv(a)))
+		charge.state.view.players = [{"lost": false}]
+		one[1].map(charge.fight.pick)
+		hud._show_question(charge, [], {})
+		var offered := hud._buttons.get_children().filter(func(b: Node) -> bool: return not b.is_queued_for_deletion()).map(func(b: Button) -> String: return b.text)
+		_check(offered.filter(func(text: String) -> bool: return text.begins_with("Attack with ") and not text.right(1).is_valid_int()) == ([one[2]] if one[2] else []), "no button for the whole attack: %s" % [offered])
 	game = _game("draw", 0, "priority", ["pass"])
 	game.settings.stop_at = {"mine": ["draw"], "theirs": []}
 	hud.offer_stops(game)

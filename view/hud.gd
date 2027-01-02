@@ -269,8 +269,8 @@ func _show_fight(game: TableGame) -> void:
 			_add_button("Pick all", func() -> void: rest_picked.emit())
 		_add_button("Put it back" if plan.picked.size() == 1 else "Put them back", func() -> void: picked_put_back.emit())
 		return
-	if plan.attacks() and plan.rest().size() > 1:
-		Style.sign(_add_button("Attack with all" if plan.everybody().size() == 1 else "Pick all" if plan.size() == 0 else "Pick the others", func() -> void: rest_picked.emit()), "attack")
+	if plan.attacks() and plan.rest():
+		Style.sign(_add_button("Attack with the others" if plan.size() else "Attack with all", func() -> void: rest_picked.emit()), "attack")
 	if plan.size():
 		Style.sign(_add_button("Start over", func() -> void: plan_cleared.emit()), "untap")
 	for o: Dictionary in game.state.decision.options:
