@@ -14,6 +14,8 @@ const STEPS: Array[String] = [
 ## For how long to go on without a picture, in milliseconds. The table is drawn anew after every step that shows something,
 ## so with more of them the picture would come late.
 const LONGEST := 2
+## How long the pauses are while many copies of one trigger resolve, compared with others.
+const IN_A_ROW := 0.35
 
 ## The RulesEngine of the extension, with a game that was started.
 var engine: RefCounted
@@ -35,6 +37,8 @@ var journal: Journal
 var problem := ""
 ## {turn, step}: where the player wants to go on to. Without `step`, to the next turn.
 var skip := {}
+## The copies of a trigger that resolve one after the other, by their numbers on the stack, see `resolve_all`.
+var letting_go: Array = []
 ## Everything is asked, except how to pay mana. Off when a game begins.
 var full_control := false
 ## To triggered abilities that ask again and again.
@@ -84,7 +88,6 @@ var _seen := 0
 var _hurried := false
 
 
-## `old_times` and `old_seen` belong to a saved game, see Journal.times and Journal.seen.
 ## How the fight ends as planned, or as it stands, if nobody does anything more: the engine's answer to "foresee_fight", see its
 ## docs/SESSION.md. Empty without a fight, for a plan that is not allowed, and if the engine does not know this yet.
 var outcome := {}
@@ -92,6 +95,7 @@ var outcome := {}
 var _foreseen := []
 
 
+## `old_times` and `old_seen` belong to a saved game, see Journal.times and Journal.seen.
 func _init(with_engine: RefCounted, with_setup: Dictionary, old_times: Variant = null, old_seen: Variant = null) -> void:
 	engine = with_engine
 	setup = with_setup
@@ -397,6 +401,8 @@ func choose(option: Dictionary) -> void:
 	# Whoever fights on the way to somewhere else may want to use something after it.
 	if acts or choice_of(option) in ["attack", "block"] or _way_to_skip() == "there":
 		skip = {}
+	if acts:
+		letting_go = []
 	var taps := acts and choice_of(option) == "tap_for_mana"
 	ask({"type": "choose", "revision": state.revision, "option": option.index})
 	_tapped = _tapped or taps
@@ -572,6 +578,39 @@ func skip_to(step := "", whatever_happens := false) -> void:
 	await run()
 
 
+## The copies of one trigger or spell that the player could let resolve all at once now. Nothing, if it is only one.
+func in_a_row() -> Array:
+	if not my_turn_to_choose() or kind_of(state.decision) != "priority" or _find(state.decision.options, "pass") == null:
+		return []
+	var out := Answers.alike(state.view.stack)
+	return out if out.size() > 1 else []
+
+
+## Lets all of them resolve, until something else happens that can be answered.
+func resolve_all() -> void:
+	var all := in_a_row()
+	if all:
+		letting_go = all.map(func(item: Dictionary) -> int: return item.id)
+		await choose(_find(state.decision.options, "pass"))
+
+
+## Whether the next one of them may resolve now as well. Triggers that come of it go along if they have no target. Anything
+## else ends it, and so does the last one.
+func _lets_go() -> bool:
+	if not letting_go:
+		return false
+	var stack: Array = state.view.stack
+	var left := stack.filter(func(item: Dictionary) -> bool: return item.id in letting_go)
+	if left.is_empty() or stack.slice(stack.find(left[-1]) + 1).any(func(item: Dictionary) -> bool: return not Answers.is_plain(item)):
+		letting_go = []
+	return not letting_go.is_empty()
+
+
+## How long pauses are now.
+func _pace() -> float:
+	return settings.delay * (1 + hold) * (IN_A_ROW if _lets_go() else 1.0)
+
+
 ## Counts from the next question on: switching it off does not answer the one on the table.
 func set_full_control(on: bool) -> void:
 	full_control = on
@@ -657,7 +696,7 @@ func run() -> void:
 				break
 		# Never a whole game between two pictures: everything it shows would start at once.
 		if visible or Time.get_ticks_msec() - since > LONGEST:
-			await _pause(settings.delay * (1 + hold) if visible else 0.0)
+			await _pause(_pace() if visible else 0.0)
 			hold = 0
 			since = Time.get_ticks_msec()
 	running = false
@@ -699,6 +738,8 @@ func prefs() -> Dictionary:
 func auto_choice() -> Variant:
 	var decision: Dictionary = state.decision
 	var options: Array = decision.options
+	if kind_of(decision) == "priority" and _lets_go():
+		return _find(options, "pass")
 	if not full_control:
 		if kind_of(decision) == "order_triggers" and whose() == seat and settings.get("order_triggers", true):
 			# The last one on the stack resolves first. So what triggered first also happens first.

@@ -2374,6 +2374,28 @@ func _test_triggers() -> void:
 	spell.answers = first.answers
 	_check(_taken(spell) == "ask", "a spell above it passes as well")
 
+	# Many copies of one trigger resolve after one click.
+	var on := func(stack: Array, kind := "priority") -> TableGame: return _game("precombat_main", 1, kind, ["pass", {"cast": 5}] if kind == "priority" else ["yes", "no"], stack)
+	var shock := {"id": 50, "kind": "spell", "controller": 1, "name": "Shock", "targets": [], "parts": []}
+	var copies: Array = [41, 42, 43].map(func(id: int) -> Dictionary: return item.call(id, id, gain))
+	var mine: Dictionary = item.call(44, 7, gain)
+	mine.controller = 0
+	for case: Array in [[copies, 3], [[shock] + copies, 3], [copies.slice(0, 1), 0], [copies + [shock], 0], [copies + [item.call(45, 7, [{"draw": {}}])], 0], [[mine] + copies, 3], [copies + [mine], 0], [[], 0]]:
+		_check(on.call(case[0]).in_a_row().size() == case[1], "%d copies in a row, and not %d" % [case[1], on.call(case[0]).in_a_row().size()])
+	var many: TableGame = on.call(copies)
+	many.letting_go = [41, 42, 43]
+	many.full_control = true
+	_check(_taken(many) == "pass" and many._pace() < many.settings.delay, "the next copy waits for an answer")
+	for case: Array in [[copies.slice(0, 2), "pass", "what is left"], [copies.slice(0, 2) + [item.call(46, 7, [{"draw": {}}])], "pass", "a trigger that came of it"],
+			[copies.slice(0, 2) + [shock], "ask", "a spell above them"], [copies.slice(0, 2) + [item.call(47, 7, gain, [{"player": 0}])], "ask", "a trigger with a target above them"],
+			[[shock], "ask", "what lies below them"], [[], "ask", "an empty stack"]]:
+		var now: TableGame = on.call(case[0])
+		now.letting_go = [41, 42, 43]
+		_check(_taken(now) == case[1] and now.letting_go.is_empty() == (case[1] == "ask"), "%s: %s" % [case[2], _taken(now)])
+	var wonders: TableGame = on.call(copies, "may")
+	wonders.letting_go = [41, 42, 43]
+	_check(_taken(wonders) == "ask" and wonders.letting_go, "a question on the way is answered by itself, or ends it")
+
 
 ## A game in which we have the turn of Bo.
 func _test_acting_for() -> void:

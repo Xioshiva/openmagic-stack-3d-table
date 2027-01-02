@@ -11,6 +11,7 @@ signal target_picked(target: Dictionary)
 ## All other creatures shall be picked as well, those that are picked go back, or the whole plan of the fight.
 signal rest_picked
 signal picked_put_back
+signal all_resolve
 signal plan_cleared
 signal plan_undone
 ## Everybody who can attack this one does.
@@ -280,6 +281,11 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 			continue
 		var last := TableGame.choice_of(o) in ["pass", "done", "keep", "auto_pay", "yes"]
 		_add_button(Wording.button(game, o), func() -> void: chosen.emit(o), last and not _main and not Wording.gives_up(game, o))
+	var alike := game.in_a_row().size()
+	if alike:
+		var all := _add_button("Resolve all %d" % alike, func() -> void: all_resolve.emit())
+		Style.sign(all, "again")
+		all.tooltip_text = "One after the other, until something else happens that you can answer"
 	var again := game.asks_again()
 	var answered := game.answers.of(again.get("key", ""))
 	for answer: String in again.get("ways", []):

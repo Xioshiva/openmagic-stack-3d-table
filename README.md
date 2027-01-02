@@ -106,6 +106,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   the game is in. It is off when a game starts.
 - Your triggered abilities go on the stack by themselves, and what triggered first happens first. To choose the order
   yourself, switch off **Auto order triggered abilities** in the options. Targets are always asked for.
+- When several copies of the same trigger wait on the stack, **Resolve all** lets them resolve one after the other, quickly.
+  It stops as soon as something else comes that you could answer.
 - When a triggered ability says "you may", **Always yes** and **Always no** answer it for the rest of the game, for all copies
   of that card. A trigger that came back can get **Always pass**, if you could answer it and it has no target. The options list
   these answers under Gameplay, where you can change them or be asked again. Full control asks about everything.

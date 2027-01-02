@@ -340,7 +340,7 @@ func _patience() -> float:
 	if _news.size() >= FAR_BEHIND:
 		return 0
 	var ours: bool = clock().get("seat", -1) == seat
-	return settings.delay * (1.0 + hold) / (1 + _news.size()) * (0.3 if ours else 1.0)
+	return _pace() / (1 + _news.size()) * (0.3 if ours else 1.0)
 
 
 ## Goes on until the player has to decide or the game is over.

@@ -475,6 +475,7 @@ func play(wish: Dictionary, short := false) -> void:
 	hud.mulligan_ended.connect(game.end_mulligan)
 	hud.take_back.connect(game.take_back)
 	hud.always.connect(game.always)
+	hud.all_resolve.connect(game.resolve_all)
 	hud.skip_to.connect(game.skip_to)
 	hud.settings_changed.connect(_use_settings)
 	hud.save_wanted.connect(save_record)
