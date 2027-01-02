@@ -26,7 +26,7 @@ godot --headless --path . --export-release "Windows" ../CardTable.exe   # or "Li
 ```
 
 This needs Godot's export templates (in the editor: Editor, Manage Export Templates) and the engine built for that
-system. The result starts without Godot or Rust. It has the plain look, because the folders in `looks/` stay out of
+system. The result starts without Godot or Rust. It has the library among the stars, because the folders in `looks/` stay out of
 it; a player can put looks into a folder `looks` beside the program. `CardTable -- --check` lets bots play one quick
 game and says whether everything is there.
 
@@ -72,15 +72,19 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   to take it back, or go **Back** and take another mulligan. Nothing counts before you press **End mulligan**.
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
   more than one way to use it, a menu opens.
+- While you hold a spell from your hand, or point at a way to cast something in a menu, the lands that will be tapped for it are
+  marked. They are exactly those that the automatic payment takes. With **Auto tap** off you pay by hand, and nothing is marked.
+- A click on your commander in the command zone asks first whether you want to cast it, with its price and how much of that is
+  for casting it again.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
   empty table ends the pause after what just happened.
 - A turn is over when everybody at the table had theirs: turn 3 is the third one of each player.
 - Enter passes until there is something to answer, or until the next turn. Shift + Enter passes the whole turn, also past
   what others cast and past your stops, and only asks you about blocks. Z takes back a spell that you are still paying
   for, or who fights whom. Who attacks or blocks is only settled by its button or Space, never by Enter.
-- Mana that nobody has used yet floats over the life of its owner, as glowing marbles. Click a land and then **Tap** to get
-  mana before you need it. With T held down one click is enough, and T pressed twice taps everything that gives mana for
-  nothing, except creatures; a land with more than one kind of mana asks which. Z takes back
+- Mana that nobody has used yet floats over the life of its owner, as glowing marbles. A click on a land taps it, to get
+  mana before you need it; one with more than one kind of mana, or another use, asks which. With T held down a click only taps
+  for mana, and T pressed twice taps everything that gives mana for nothing, except creatures. Z takes back
   the last land that you tapped, until you do anything else. Mana is lost when a step ends, so the game waits for you while
   you could still use some, and the button says what you would lose.
 - **B** or the button **Cards** shows everything that one player has on the table, flat, upright and as large as it fits: first the
@@ -110,7 +114,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   is coming. With only one player to attack, clicking the creatures is enough. Dragging a creature to its target works as well.
 - To block, click a creature and then the attacker. Nothing is final before you press the button with the number of
   creatures: click one again to change your mind, or "Start over".
-- Arrows show who fights whom and what a spell is aimed at. A spell from your hand can be dragged onto its target too.
+- Arrows show who fights whom and what a spell is aimed at. While you choose a target, an arrow goes from the spell or the
+  card with the ability to your mouse, and to whatever a click would choose. A spell from your hand can be dragged onto its
+  target too.
 - After an attack with creatures that have banding, click one, or drag it onto another one, to form a band. Those who
   fight together lie side by side, with a yellow arrow.
 - A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.
@@ -119,6 +125,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - A companion lies in the corner of the command zone. Click it to put it into your hand.
 - To aim at a player, click their character, their life total or their button.
 - What the others cast appears large at the top right, and stays while you can answer it.
+- While you choose a target or a mode for an ability, a card at the top right has nothing on it but what this ability does.
+  Abilities on the stack look the same, with only the mode that was chosen.
 - Spells and abilities that wait to resolve float over the middle of the table: the first one at the left, and the one that
   resolves next, "1st", at the right. Below each stands who it belongs to. If one counters another, an arrow goes from
   card to card, and below stands what will happen if nobody answers. What gets countered is dark and crossed out, and
@@ -152,7 +160,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   also make everything bloom. A dragon goes from world to world, to the left of whoever's turn it is. None of this means
   anything to the game.
 - If more play than the look has characters, some are there twice, the second time in other colours.
-- A game begins with the island rising from the floor, a look at every player and the dealing of cards. A click or any
+- Around it, unless a look of your own has a room, is a library among the stars: broken bookshelves, open books that shine
+  and candles drift in the dark. Nothing of it comes between you and the cards, wherever you turn the view.
+- A game begins with the island rising from below, a look at every player and the dealing of cards. A click or any
   key skips it. A game from the disk and another game with the same players have a shorter one.
 - A star whale with its calf, an airship and a ring of stardust fly around the table. The ring takes the colour of what
   is cast. Until a game begins, cards fly in it too.
@@ -190,6 +200,10 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   it is over, and stands after "Now" beside its large picture.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
   drag over the table.
+- Whoever is out of the game takes fright, sinks down with their face in their hands and weeps, while their fire goes out
+  and their cards lie before them. The others look at them for a moment, and the game goes on at once. Without **blows,
+  sparks and the shaking view** in the options they only sink down. From above, where nobody sits, their picture weeps over
+  their part of the table instead, and so does your own when you are out. The small pictures beside the names mourn as well.
 - **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
   tapped, cast, countered, attacked with and lost. Point at the name of a card to see it. You can search, leave out kinds
   of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
@@ -244,6 +258,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | Part | What it does | To change it |
 |---|---|---|
 | `looks/` | The room, table, characters and card backs | Add a folder with a `look.json`, see [its README](looks/README.md), or extend `Look` |
+| `looks/library.gd` | The library among the stars, which is the room of a look without one: the sky, and how many shelves, books and candles there are | Change the numbers at the top, the shapes in `Shelf` and `Maker`, or the colors in `SKY` |
 | `looks/table_shape.gd` | The shape of the table for each number of players: its outline, who sits where, and where cards, piles and worlds are | Change the corners and places of a shape, or add one; `test/parts.gd` tells what does not fit |
 | `looks/board.gd` | The cloth with its band of runes, and the island around it | Change which worlds there are, or return another scene from `table` in your `Look` |
 | `realms/island.gd` | The shape of the land and what it is made of | Change `reach` and `height`, or the shader |
@@ -268,8 +283,11 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/curtain.gd` | The night sky that hides what is not ready yet, and burns away | Change its shader |
 | `looks/arm.gd` | Bends an arm of a skeleton to a point, never further than a wrist goes, and closes its fingers around cards | Reuse it with any skeleton that has the bones in [the README of looks](looks/README.md) |
 | `looks/idle.gd` | What characters do who hold no cards or wait: how their hands lie, and habits such as stretching, scratching or nodding off | Add to `POSES` and `HABITS`, or set `rest` in your look |
+| `looks/tears.gd` | Tears that fall from the eyes of whoever is out of the game | Change their size and how they fall, or `give_up` in `table_character.gd` for the rest of it |
+| `view/sorrow.gd` | The weeping picture of whoever is out, for when their character is not to be seen | Change how long it stays, or its shader in `view/ui` |
 | `looks/dye.gd` | Gives a character other colours when it sits at the table a second time | Change its shader, or the colours under `again` in your look |
 | `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
+| `view/payment_marks.gd` | Which cards are marked because they will be tapped for what the player is about to cast | Take it out of `table_view.gd`, or ask `payment` of `TableGame` for something else |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
 | `view/quarters.gd` | The board of the essential view: everybody's part of the screen, and what lies where in it | Change the sizes at the top, which are in pixels |

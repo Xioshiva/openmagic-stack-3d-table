@@ -23,10 +23,18 @@ var width := 0.0:
 		_write_cards()
 		reset_size()
 var _cards: PackedStringArray = []
+## Whether we look from above, where no characters sit. Then the face of whoever is out is here.
+var from_above := false:
+	set(now):
+		if now != from_above:
+			from_above = now
+			_show_face()
+var _own := false
 var _color := Color.WHITE
 var _edge: Variant  # the color of its frame now
 var _lost := false
 var _fading: Tween
+var _mourning: Tween
 
 
 func _ready() -> void:
@@ -37,11 +45,12 @@ func _ready() -> void:
 			picked.emit())
 
 
-## `portrait` is for the player's own name, whose character is not on the screen.
-func belongs_to(who: String, color: Color, portrait: Texture2D = null) -> void:
+## The `portrait` shows at one's `own` name, because one's own character is not on the screen.
+func belongs_to(who: String, color: Color, portrait: Texture2D = null, own := false) -> void:
 	_color = color
+	_own = own
 	(%Portrait as TextureRect).texture = portrait
-	%Portrait.visible = portrait != null
+	_show_face()
 	(%Who as Label).text = who
 	(%Who as Label).add_theme_color_override("font_color", color.lightened(0.4))
 
@@ -55,7 +64,9 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 		if marked or active:
 			colors["#1d2250"] = edge.darkened(0.62)
 		add_theme_stylebox_override("panel", Style.frame(Style.drawing("plate", colors), Vector2(20, 20), Vector2(12, 7), 7))
-	_lost = p.lost
+	if p.lost != _lost:
+		_lost = p.lost
+		_mourn(_lost)
 	(%Life as Label).text = "out" if p.lost else str(int(p.life))
 	_cards = ["hand %d" % p.hand_size, "library %d" % p.library_size]
 	if p.get("attractions_left"):
@@ -78,6 +89,21 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 
 func _write_cards() -> void:
 	(%Cards as Label).text = ("\n" if width else "   ").join(_cards)
+
+
+## Whoever is out of the game hangs their head here as well.
+func _mourn(now: bool) -> void:
+	if _mourning:
+		_mourning.kill()
+	%Portrait.material = null
+	if now:
+		_mourning = Sorrow.mourn(%Portrait)
+	_show_face()
+
+
+func _show_face() -> void:
+	%Portrait.visible = %Portrait.texture and (_own or from_above and _lost)
+	reset_size()
 
 
 func add_fact(words: String) -> void:

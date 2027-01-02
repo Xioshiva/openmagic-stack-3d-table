@@ -75,6 +75,9 @@ func _process(delta: float) -> void:
 ## Something happens at a point that this function finds. All but these seats notice it, if they do.
 func notice(where: Callable, wide := 0.1, seconds := 1.2, not_by: Array = [], chance := 1.0, later := 0.0) -> void:
 	for mind in _minds:
+		# Somebody sad does not look up for everything.
+		if mind.who.beaten and randf() < 0.75:
+			continue
 		if randf() < chance and (mind.seat < 0 or mind.seat not in not_by):
 			_catch(mind, where, wide, seconds, later)
 
@@ -111,6 +114,11 @@ static func face_of(who: TableCharacter) -> Callable:
 	return func() -> Variant: return who.face() if who.is_visible_in_tree() else null
 
 
+## Down on the table before this seat, but not so close that nobody could see the face any more.
+func before(seat: int) -> Callable:
+	return point(view.people[seat].global_transform * Vector3(0, Look.TABLE_HEIGHT, 0.95))
+
+
 static func point(at: Vector3) -> Callable:
 	return func() -> Variant: return at
 
@@ -139,7 +147,13 @@ func _think(mind: Mind) -> void:
 	var state: Dictionary = view.game.state.view
 	var thinks: int = state.waiting_for if state.waiting_for != null else state.active
 	if mind.seat >= 0 and state.players[mind.seat].lost:
-		return _look_around(mind)
+		# Mostly down, and now and then at those who still play.
+		if randf() < 0.3 and mind.last != "others":
+			mind.last = "others"
+			return _look_around(mind)
+		mind.last = "down"
+		mind.plan.append([before(mind.seat), 0.25, randf_range(2.5, 6.0)])
+		return
 	var ways := {"cards": 5.0, "table": 3.5, "study": 2.5, "face": 1.3, "away": 1.2} if mind.seat == thinks \
 		else {"thinker": 5.0, "table": 2.0, "cards": 2.0, "study": 1.6, "face": 1.4, "around": 0.6}
 	if mind.seat < 0:

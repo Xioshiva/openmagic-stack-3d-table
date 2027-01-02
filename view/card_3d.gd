@@ -11,7 +11,7 @@ const THICKNESS := 0.0012
 
 const GLOW := {
 	"none": Color(0, 0, 0, 0), "usable": Color("ffd76b"), "attack": Color("ff5b3d"), "block": Color("5bb8ff"), "hover": Color("fff4d0"),
-	"mana": Color("7fe3d2"), "picked": Color("fffbe8"),
+	"mana": Color("7fe3d2"), "picked": Color("fffbe8"), "pays": Color("35e6ff"),
 }
 
 ## How far the glow reaches beyond the card.
@@ -22,6 +22,7 @@ static var _halo_mesh: ArrayMesh
 static var _halo_paint: ShaderMaterial
 static var _edge_paint: ShaderMaterial
 static var _badge_font: Font
+static var _tap_sign: ImageTexture
 static var _plate_paint: ShaderMaterial
 static var _shade_paint: ShaderMaterial
 
@@ -87,6 +88,8 @@ var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
 var _shade: MeshInstance3D
 var _zzz: Zzz
+## Says that it will be tapped for what the player is about to cast.
+var _taps: Sprite3D
 ## How it was written the last time: whether on the battlefield, its printed strength, how many lie there and what it gained.
 var _write_like := [false, "", 1, PackedStringArray()]
 ## The keywords that it has, or had when it was last on the battlefield, as the bits of CardPowers.
@@ -456,7 +459,29 @@ func shine(how: String) -> void:
 	_glow.visible = how != "none"
 	if how != "none":
 		_glow.set_instance_shader_parameter("color", GLOW[how])
-		_glow.set_instance_shader_parameter("pace", 5.0 if how in ["attack", "block", "picked"] else 2.2)
+		_glow.set_instance_shader_parameter("pace", 5.0 if how in ["attack", "block", "picked", "pays"] else 2.2)
+	if how == "pays" and not _taps:
+		_taps = _sign_for_tapping()
+		add_child(_taps)
+	if _taps:
+		_taps.visible = how == "pays"
+
+
+## At the corner where a pile of equal cards leaves something to be seen of each.
+static func _sign_for_tapping() -> Sprite3D:
+	if not _tap_sign:
+		var image := Signs.picture("T")
+		image.generate_mipmaps()
+		_tap_sign = ImageTexture.create_from_image(image)
+	var out := Sprite3D.new()
+	out.texture = _tap_sign
+	out.axis = Vector3.AXIS_Y
+	out.pixel_size = 0.026 / Signs.SIZE
+	out.position = Vector3(WIDTH / 2 - 0.012, THICKNESS + 0.0018, -HEIGHT / 2 + 0.012)
+	out.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	out.render_priority = 2
+	out.double_sided = false
+	return out
 
 
 ## A small hop, when something happens to it.

@@ -53,6 +53,8 @@ const PREVIEW := Vector2(286, 400)
 const SHOWCASE := Vector2(257, 360)
 ## The second one in the essential view, where it has its place over the steps.
 const SHOWCASE_LEFT := Vector2(172, 241)
+## Where the steps and their marks end.
+const BESIDE_STEPS := 178.0
 ## How many lines of the log are always there to read, and in the essential view, where the board begins below them.
 const LAST_LINES := 3
 const LAST_ESSENTIAL := 2
@@ -74,12 +76,16 @@ var by_keys := false
 
 var _main: Button
 var _showcase_shows := {}
+## The ability that the player chooses something for. It takes the place of what others do.
+var _ability := {}
 var _showcase_until := 0
 var _showcase_on := false
 var _preview_right := false
 ## How far up from the lower edge the card in the hand reaches that the words are about, or 0.
 var _preview_over := 0.0
 var _nudge: Tween
+## The big words that are there now.
+var _announced: Array[Label] = []
 var _over := false
 var _summary: Summary
 var _menu: Control
@@ -182,8 +188,8 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	_write_last_lines()
 	if view.result != null and not _over:
 		_over = true
-		# After everyone saw the last blow.
-		get_tree().create_timer(1.8).timeout.connect(func() -> void:
+		# After everyone saw the last blow, and how who lost took it.
+		get_tree().create_timer(3.4).timeout.connect(func() -> void:
 			if is_inside_tree() and not is_instance_valid(_summary):
 				show_summary(game))
 	if piles:
@@ -377,7 +383,7 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 		plate.picked.connect(func() -> void: player_picked.emit(seat))
 		_root.add_child(plate)
 		_root.move_child(plate, 0)
-		plate.belongs_to(game.state.names[seat], colors[seat], portraits[seat] if seat == game.seat and seat < portraits.size() else null)
+		plate.belongs_to(game.state.names[seat], colors[seat], portraits[seat] if seat < portraits.size() else null, seat == game.seat)
 		_plates.append(plate)
 	for p: Dictionary in view.players:
 		var hardest := 0
@@ -415,9 +421,9 @@ func covered_at_right() -> float:
 	return GUIDED if guide else TableLayout.QUESTION
 
 
-## Puts every name above or beside its character, and one's own into the corner. `board` is for the essential view, where
-## every player has a place for their name.
-func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, board: Quarters = null) -> void:
+## Puts every name above or beside its character, and one's own into the corner. `aims` is where everything is that can
+## be chosen for an ability now. `board` is for the essential view, where every player has a place for their name.
+func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aims := PackedVector2Array(), board: Quarters = null) -> void:
 	if _essential != (board != null):
 		_essential = board != null
 		_write_last_lines()
@@ -429,6 +435,7 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, boa
 	var taken: Array[Rect2] = [corner, Rect2(0, 0, _last_lines.position.x + _last_lines.size.x + 8, _last_lines.position.y + _last_lines.size.y + 6)]
 	for seat in _plates.size():
 		var plate := _plates[seat]
+		plate.from_above = camera.global_basis.z.y > 0.9
 		if not plate.visible:
 			continue
 		plate.width = board.names[0].size.x if board and seat != own else 0.0
@@ -452,8 +459,18 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, boa
 			at = camera.unproject_position(top - Vector3(0, 0.22, 0) + camera.global_basis.x * 0.36)
 		plate.position = free_place(Rect2(at, plate.size), taken, free)
 		taken.append(Rect2(plate.position, plate.size).grow(4))
+	var right := screen.x - 16
 	for one: Control in [_showcase, _preview_box] if _preview_right else [_showcase]:
-		one.position = beside_corner(corner, taken.slice(2), screen.x - 16, one.size, _prompt.position.y - 8)
+		one.position = beside_corner(corner, taken.slice(2), right, one.size, _prompt.position.y - 8)
+		if not _ability or board:
+			continue
+		if one == _showcase:
+			# Beside the steps, if it would be over something that can be chosen.
+			one.position = clear_of(aims, [one.position, Vector2(BESIDE_STEPS, one.position.y)], one.size)
+			if one.position.x == BESIDE_STEPS:
+				_preview_box.position.x = maxf(_preview_box.position.x, BESIDE_STEPS + one.size.x + 8)
+				continue
+		right = one.position.x - 8
 	if board:
 		# At the left, over the steps of the turn, nobody has cards.
 		_showcase.position = Vector2(8, _last_lines.position.y + _last_lines.size.y + 6)
@@ -470,6 +487,15 @@ static func beside_corner(corner: Rect2, names: Array[Rect2], right: float, size
 		at.x = corner.position.x - size.x
 		at.y = top_below(names, at.x, size.y, end)
 	return at
+
+
+## The first of these places where a picture of this size is over none of these points, or the first one of all.
+static func clear_of(points: PackedVector2Array, places: Array[Vector2], size: Vector2) -> Vector2:
+	for at in places:
+		var area := Rect2(at, size).grow(36)
+		if not Array(points).any(area.has_point):
+			return at
+	return places[0]
 
 
 ## Where a large picture at the right starts, so that it leaves the names above it free. `left` is where it
@@ -528,11 +554,28 @@ func showcase(card: Dictionary, text: String, seconds: float) -> void:
 	_showcase_on = true
 
 
+## Shows what one ability does, without the rest of its card, as long as the player chooses targets or a mode for it.
+func show_ability(card: Dictionary) -> void:
+	if card == _ability:
+		return
+	_ability = card
+	_refresh_showcase()
+	_put_preview(_preview_right, _preview_over)
+
+
+func shows_ability() -> bool:
+	return not _ability.is_empty()
+
+
 func _refresh_showcase() -> void:
-	if _showcase_shows:
-		_show_picture(_showcase_card, _showcase_shows, SHOWCASE_LEFT if _essential else SHOWCASE)
-		_showcase_text.custom_minimum_size.x = (SHOWCASE_LEFT if _essential else SHOWCASE).x - 28
-		_showcase.reset_size()
+	var shows := _ability if _ability else _showcase_shows
+	if shows:
+		var large := SHOWCASE_LEFT if _essential else SHOWCASE
+		_show_picture(_showcase_card, shows, large)
+		_showcase_text.custom_minimum_size.x = large.x - 28
+	# The question is in its own place.
+	(_showcase_text.get_parent() as Control).visible = _ability.is_empty()
+	_showcase.reset_size()
 
 
 ## `stays` while the player may still answer it.
@@ -540,8 +583,10 @@ func fade_showcase(stays: bool, delta: float) -> void:
 	if _showcase_on and not stays and Time.get_ticks_msec() > _showcase_until:
 		_showcase.modulate.a = move_toward(_showcase.modulate.a, 0, delta * 5)
 		_showcase_on = _showcase.modulate.a > 0
-	# A card that the player looks at takes its place.
-	_showcase.visible = _showcase_on and not (_preview_right and _preview_box.visible)
+	# A card that the player looks at takes its place, but not that of an ability, whose targets one looks at.
+	_showcase.visible = not _ability.is_empty() or _showcase_on and not (_preview_right and _preview_box.visible)
+	if _ability:
+		_showcase.modulate.a = 1.0
 
 
 # ---- A big view of one card ----
@@ -568,8 +613,8 @@ func _put_preview(on_right: bool, over := 0.0) -> void:
 		_preview_box.offset_bottom += 48
 	else:
 		# Beside the steps and their marks.
-		_preview_box.offset_left += 162
-		_preview_box.offset_right += 162
+		_preview_box.offset_left += BESIDE_STEPS - 16
+		_preview_box.offset_right += BESIDE_STEPS - 16
 	if over:
 		_preview_box.anchor_top = 1
 		_preview_box.anchor_bottom = 1
@@ -623,11 +668,14 @@ func _panel() -> PanelContainer:
 
 
 ## Asks which of several ways the player means.
-func open_menu(game: TableGame, options: Array) -> void:
+## With a `question`, it stands above the options, and there is a button to do nothing. A single option is only `yes` then.
+func open_menu(game: TableGame, options: Array, question := "", yes := "") -> void:
 	close_menu()
 	_menu_of = game.state.revision
 	_menu = _panel()
 	var column := VBoxContainer.new()
+	if question:
+		column.add_child(Style.label(question, 18, Style.GOLD))
 	var list := VBoxContainer.new()
 	if options.size() > MANY:
 		var search := LineEdit.new()
@@ -640,6 +688,13 @@ func open_menu(game: TableGame, options: Array) -> void:
 		column.add_child(search)
 		search.grab_focus.call_deferred()
 	_list(game, list, options)
+	if question:
+		if options.size() == 1:
+			var button: Button = list.get_child(0)
+			button.text = yes
+			button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_menu.set_meta("option", options[0])
+		list.add_child(Style.button("Cancel", close_menu))
 	if options.size() > MANY:
 		var scroll := ScrollContainer.new()
 		scroll.custom_minimum_size = Vector2(320, 420)
@@ -656,6 +711,16 @@ func open_menu(game: TableGame, options: Array) -> void:
 	if _menu:
 		var at := _root.get_local_mouse_position() + Vector2(12, -_menu.size.y / 2)
 		_menu.position = at.clamp(Vector2(8, 8), (_root.size - _menu.size - Vector2(8, 8)).max(Vector2(8, 8)))
+
+
+## The option of the open menu that the mouse or the keyboard is at, or that the menu is about, or nothing.
+func option_pointed_at() -> Dictionary:
+	if not _menu:
+		return {}
+	var under := get_viewport().gui_get_focus_owner() if by_keys else get_viewport().gui_get_hovered_control()
+	if under and under.has_meta("option") and _menu.is_ancestor_of(under):
+		return under.get_meta("option")
+	return _menu.get_meta("option", {})
 
 
 ## The options with these words in them, first those that begin with them.
@@ -683,6 +748,7 @@ func _list(game: TableGame, list: VBoxContainer, options: Array) -> void:
 	for o: Dictionary in options.slice(0, LISTED):
 		var b := Style.button(Wording.button(game, o), func() -> void: chosen.emit(o))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.set_meta("option", o)
 		list.add_child(b)
 	if options.size() > LISTED:
 		list.add_child(Style.label("%d more. Search for them above." % (options.size() - LISTED), 14))
@@ -869,7 +935,7 @@ func _usable_now() -> Dictionary:
 	return out
 
 
-## Big words over the table that fade by themselves.
+## Big words over the table that fade by themselves. What is told at the same time stands in lines below each other.
 func announce(text: String) -> void:
 	var words := Style.label(text, 60, Style.GOLD, true)
 	Polish.gild(words)
@@ -880,13 +946,27 @@ func announce(text: String) -> void:
 	words.reset_size()
 	words.pivot_offset = words.size / 2
 	words.position = Vector2((_root.size.x - words.size.x) / 2, _root.size.y * 0.3)
+	for other: Label in _announced:
+		words.position.y = maxf(words.position.y, other.position.y + other.size.y * 0.85)
+	_announced.append(words)
 	words.modulate.a = 0
 	words.scale = Vector2.ONE * 0.85
 	var move := create_tween().set_parallel()
 	move.tween_property(words, "modulate:a", 1.0, 0.18)
 	move.tween_property(words, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	move.tween_property(words, "modulate:a", 0.0, 0.4).set_delay(0.95)
-	move.chain().tween_callback(words.queue_free)
+	move.chain().tween_callback(func() -> void:
+		_announced.erase(words)
+		words.queue_free())
+
+
+## The face of somebody who is out, large and in tears, for a moment. `where` is as in Sorrow.
+func mourn(seat: int, where: Callable) -> void:
+	if seat < portraits.size() and portraits[seat] and where.call() != null:
+		var face := Sorrow.new(portraits[seat], clampf(_root.size.y * 0.24, 120, 260), where)
+		_root.add_child(face)
+		# Below the names, the question and the menus.
+		_root.move_child(face, 0)
 
 
 ## A short message in the middle of the screen.

@@ -5,7 +5,7 @@ extends Node3D
 
 signal done
 
-## How far below its place the island starts, under the floor.
+## How far below its place the island starts, under a floor. See Look.deep.
 const DEEP := 0.75
 const RISE := 1.9
 ## When the worlds come out, one after the other, and how long each takes.
@@ -22,6 +22,7 @@ var _rig: CameraRig
 var _board: Board
 var _light: Environment
 var _sounds: Sounds
+var deep := DEEP
 var _bright := 1.0
 var _seats: Array[int] = []  # in the order in which they are shown
 var _time := 0.0
@@ -131,7 +132,7 @@ func _show(t: float) -> void:
 	_board.around.ring.set_shader_parameter("open", smoothstep(0.0, 0.75, t))
 	_board.around.ring.set_shader_parameter("strong", lerpf(1.0, 0.16, smoothstep(RISE, RISE + 0.8, t)))
 	var up := clampf((t - 0.45) / (RISE - 0.45), 0, 1)
-	_board.position.y = -DEEP * (1 - _ease_over(up))
+	_board.position.y = -deep * (1 - _ease_over(up))
 	# What flies around it does not come out of the floor.
 	_board.around.position.y = -_board.position.y
 	_board.around.spread(smoothstep(0, 1, (t - 0.9) / 1.5))

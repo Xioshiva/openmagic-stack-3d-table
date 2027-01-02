@@ -20,16 +20,14 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 	var details := TableGame.details_of(game.state.decision)
 	match choice[0]:
 		"cast", "cast_as":
-			var id: int = choice[1] if choice[0] == "cast" else choice[1].object
-			var way: int = 0 if choice[0] == "cast" else choice[1].way
-			for c: Dictionary in view.casting:
-				if c.object == id and c.way == way:
-					var words := game.with_names(option.text)
-					# The side that is cast, which is not always the one that lies there.
-					if c.get("name") and c.get("face_down") == null and c.name not in words:
-						words = "Cast %s" % c.name
-					var by: String = " with %s" % c.by if c.by else ""
-					return "%s%s: %s" % [words, by if by not in option.text else "", c.price]
+			var way := way_to_cast(game, option)
+			if way:
+				var words := game.with_names(option.text)
+				# The side that is cast, which is not always the one that lies there.
+				if way.get("name") and way.get("face_down") == null and way.name not in words:
+					words = "Cast %s" % way.name
+				var by: String = " with %s" % way.by if way.by else ""
+				return "%s%s: %s" % [words, by if by not in option.text else "", way.price]
 		"pass":
 			if view.stack:
 				return "Let %s resolve" % view.stack[-1].name
@@ -75,6 +73,25 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 		"sticker":
 			return sticker_offer(choice[1])
 	return title(game.with_names(option.text))
+
+
+## What the engine says about the way to cast something that this option stands for: {price, name, by, ...}, or nothing.
+static func way_to_cast(game: TableGame, option: Dictionary) -> Dictionary:
+	var choice := TableGame.parts(option.choice)
+	var way: int = choice[1].way if choice[0] == "cast_as" else 0
+	for c: Dictionary in game.state.view.get("casting", []):
+		if c.object == TableGame.object_of(option) and c.way == way:
+			return c
+	return {}
+
+
+## Asked before a commander leaves the command zone: what it costs, and how much of that is for casting it again.
+static func cast_commander(game: TableGame, name: String, casts: int, options: Array) -> String:
+	var cost: String = way_to_cast(game, options[0]).get("price", "") if options.size() == 1 else ""
+	var words := "Cast %s from the command zone%s?" % [name, " for %s" % cost if cost else ""]
+	if casts:
+		words += "\nIt costs {%d} more because you cast it %s before." % [casts * 2, "once" if casts == 1 else "twice" if casts == 2 else "%d times" % casts]
+	return Signs.text(words)
 
 
 ## The steps of a combat, where the player can act again and again: what has happened, and what the button goes on to.
@@ -463,7 +480,7 @@ static func all_about(game: TableGame, card: Dictionary, me: int, printed := {})
 	else:
 		lines.append(now.name if now.name else "A face-down card")
 		var strong := strength(card)
-		lines.append(type_line(now, card.token) + ("   " + strong if strong else ""))
+		lines.append(card.kind if card.has("says") else type_line(now, card.token) + ("   " + strong if strong else ""))
 		lines.append_array(about(card, game.state.names if game else [], me, mates(game, card.get("id", -1)) if game else [], partner(game, card) if game else "", lies))
 		if card.text:
 			lines.append(rules(card.text))
@@ -510,6 +527,46 @@ static func fighters(view: Dictionary, seat: int) -> int:
 ## The two sides or halves of a card have lines of their own.
 static func rules(text: String) -> String:
 	return text.replace(" // ", "\n")
+
+
+## What one ability does, without the rest of its card. `played` is on the stack or being announced, and `printed` is the
+## definition of its card. Of several modes there are only those that were chosen, or all with their numbers while the
+## player is `choosing`.
+static func ability(played: Dictionary, printed: Dictionary, choosing := false) -> String:
+	if not played.get("own_text"):
+		return rules(played.get("text", ""))
+	var words: String = played.own_text
+	var chosen := _modes_of(played, printed)
+	var found := RegEx.create_from_string("(?i)\\bchoose [^:.]*: ").search(words) if chosen or choosing else null
+	if not found:
+		return words
+	# The engine says "choose 1: this; or that."
+	var modes := words.substr(found.get_end()).trim_suffix(".").split("; or ")
+	if choosing:
+		return words.left(found.get_end() - 1) + "".join(PackedStringArray(range(modes.size()).map(func(i: int) -> String: return "\n%d. %s." % [i + 1, modes[i]])))
+	if chosen.max() >= modes.size():
+		return words
+	var start := words.left(found.get_start())
+	if chosen.size() == 1:
+		return start + modes[chosen[0]] + "."
+	return start.strip_edges() + "".join(PackedStringArray(chosen.map(func(i: int) -> String: return "\n• %s." % modes[i])))
+
+
+## Which of its modes were chosen, by their numbers, or nothing if it has none or that is not known.
+static func _modes_of(played: Dictionary, printed: Dictionary) -> Array:
+	if played.has("modes"):
+		return played.modes
+	# On the stack there is only what they do.
+	for one: Dictionary in printed.get("abilities", []):
+		var body: Dictionary = one.get("triggered", one.get("activated", {})).get("do", {})
+		var modes: Array = body.get("modes", []).map(func(mode: Dictionary) -> Array: return mode.effects)
+		var out: Array = played.get("parts", []).map(func(part: Dictionary) -> int: return modes.find(part.effects))
+		# What happens with every mode comes first.
+		if out and out[0] == -1:
+			out.pop_front()
+		if out and not -1 in out:
+			return out
+	return []
 
 
 static func type_line(now: Dictionary, token := false) -> String:

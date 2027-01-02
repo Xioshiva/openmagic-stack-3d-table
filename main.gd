@@ -498,6 +498,7 @@ func play(wish: Dictionary, short := false) -> void:
 		# It shows the island, also if the last game ended with the view from above.
 		rig.view = ""
 		var opening := Opening.new(view, rig, _board, _light.environment, _sounds, short)
+		opening.deep = look.deep()
 		opening.done.connect(_run)
 		add_child(opening)
 		_curtain.open()

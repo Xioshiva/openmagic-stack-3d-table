@@ -9,6 +9,8 @@ const PAINTS := {
 }
 const LAND_COLORS := {"Plains": "W", "Island": "U", "Swamp": "B", "Mountain": "R", "Forest": "G"}
 const INK := Color("1e1a22")
+## Where the emblem is on a card that stands upright.
+const EMBLEM := Rect2(32, 88, 448, 300)
 
 ## Kept, because letters vanish with their font before they are drawn.
 static var _serif := Style.serif()
@@ -19,6 +21,8 @@ static var _finder: RegEx
 var card := {}
 ## What is printed in the corner, such as "2/2".
 var strength := ""
+## What is there instead of the emblem: {art, region}, or {}.
+var picture := {}
 
 
 static func paint_of(now: Dictionary) -> Color:
@@ -40,25 +44,31 @@ func _draw() -> void:
 	var light := paint.lerp(Color.WHITE, 0.74)
 	# Under the name lie the emblem, the types and the words. On a wide card, the emblem is beside them.
 	var wide := size.x > size.y
-	var emblem := Rect2(32, 88, 276, 380) if wide else Rect2(32, 88, 448, 300)
+	var emblem := Rect2(32, 88, 276, 380) if wide else EMBLEM
 	var kind := Rect2(316, 88, 368, 42) if wide else Rect2(28, 396, 456, 42)
 	var words := Rect2(320, 138, 360, 330) if wide else Rect2(32, 446, 448, 226)
 	draw_rect(Rect2(Vector2.ZERO, size), Color("17141b"))
 	_draw_panel(Rect2(16, 16, size.x - 32, size.y - 32), paint.lightened(0.12), paint.darkened(0.3), 18)
 	_draw_panel(Rect2(28, 28, size.x - 56, 52), light.lightened(0.3), light.darkened(0.06), 12)
-	_draw_emblem(emblem, paint, String(now.name).hash())
+	if picture:
+		draw_texture_rect_region(picture.art, emblem, picture.region)
+		draw_rect(emblem, Color("17141b"), false, 3)
+	else:
+		_draw_emblem(emblem, paint, String(now.name).hash())
 	_draw_panel(kind, light.lightened(0.3), light.darkened(0.06), 10)
 	var paper := paint.lerp(Color("fffaf0"), 0.88)
 	_draw_panel(words, paper, paper.darkened(0.05), 6)
 
 	var name_text: String = now.name if now.name else "Face down"
-	var cost: Variant = card.get("mana_cost")
+	# An ability, which is on a card of its own, has neither a price nor types. Its few words can be larger.
+	var says := card.has("says")
+	var cost: Variant = card.get("mana_cost") if not says else null
 	var room := size.x - 72
 	if cost is String and cost:
 		room -= _draw_cost(cost, Vector2(size.x - 38, 54)) + 8
 	_draw_line_in(_serif, name_text, Vector2(40, 64), room, 30)
-	_draw_line_in(_serif, Wording.type_line(now, card.get("token", false)), kind.position + Vector2(12, 29), kind.size.x - 20, 23)
-	_draw_rules(ThemeDB.fallback_font, Wording.rules(card.get("text", "")), words.grow_individual(-14, -10, -14, -10))
+	_draw_line_in(_serif, card.kind if says else Wording.type_line(now, card.get("token", false)), kind.position + Vector2(12, 29), kind.size.x - 20, 23)
+	_draw_rules(ThemeDB.fallback_font, Wording.rules(card.get("text", "")), words.grow_individual(-14, -10, -14, -10), 36 if says else 25)
 	if strength:
 		var corner := size - Vector2(136, 72)
 		draw_style_box(_box(Color("17141b"), 14), Rect2(corner, Vector2(112, 48)))
@@ -96,8 +106,7 @@ func _draw_line_in(font: Font, text: String, at: Vector2, width: float, font_siz
 
 
 ## Words with signs between them. The signs keep their own colours, so they are drawn on their own.
-func _draw_rules(font: Font, text: String, area: Rect2) -> void:
-	var font_size := 25
+func _draw_rules(font: Font, text: String, area: Rect2, font_size: int) -> void:
 	var signs := {}
 	var words := _paragraph(font, text, area.size.x, font_size, signs)
 	while font_size > 11 and words.get_size().y > area.size.y:

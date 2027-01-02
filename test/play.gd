@@ -48,6 +48,7 @@ func _run() -> void:
 			await _test_fights(engine, [{"name": "Ann", "deck": decks_to_fight[0]}, {"name": "Bo", "deck": decks_to_fight[1], "bot": "rules"}])
 			await _test_triggers(engine)
 			await _test_shown_cards(engine)
+			await _test_abilities(engine)
 			await _test_order(engine)
 	_check(_attacks > 5, "too few attacks")
 	_check(_blocks > 5, "too few blocks: %d" % _blocks)
@@ -260,6 +261,48 @@ func _test_shown_cards(engine: RefCounted) -> void:
 			await _pass(game)
 		_check(game.problem == "", game.problem)
 	_check(cast > 3 and seen == cast, "%d spells show a hand, and the player sees it %d times" % [cast, seen])
+
+
+## While the player chooses for an ability and while it is on the stack, its words are known, with the chosen mode only.
+func _test_abilities(engine: RefCounted) -> void:
+	var mine: Dictionary = engine.parse_deck("22 Plains\n14 Charming Prince\n12 Mother of Runes\n12 Banisher Priest")
+	var setup := {"format": "open", "seed": 4, "seats": [{"name": "Ann", "deck": mine}, {"name": "Bo", "deck": engine.parse_deck("30 Plains\n30 Savannah Lions"), "bot": "rules"}]}
+	if not engine.start(setup):
+		return _check(false, engine.problem)
+	var game := TableGame.new(engine, setup)
+	game.settings = {"stops": "useful", "auto_pay": true, "delay": 0.0}
+	game.full_control = true
+	await game.run()
+	var heard := {}
+	var mode := 0
+	while not game.is_over() and game.my_turn_to_choose() and game.state.view.turn < 24 and not _failed:
+		_asked += 1
+		var view: Dictionary = game.state.view
+		var kind := TableGame.kind_of(game.state.decision)
+		var options: Array = game.state.decision.options
+		var item: Variant = view.get("announcing")
+		if item == null or item.card != null:
+			item = view.stack[-1] if view.stack and view.stack[-1].get("card") == null else null
+		if item != null:
+			var words := Wording.ability(item, engine.card(item.name), kind == "choose_mode")
+			heard.get_or_add(item.name, {})["%s: %s" % [kind, words]] = true
+		var good: Array = options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) in ["play_land", "cast"] or TableGame.choice_of(o) == "activate" and view.turn % 3 == 0)
+		if kind == "choose_mode":
+			mode += 1
+			await game.choose(options[mode % options.size()])
+		elif good:
+			await game.choose(good[0])
+		else:
+			await _pass(game)
+		_check(game.problem == "", game.problem)
+	const PRINCE := "When this enters: "
+	const MODES: Array[String] = ["scry 2.", "gain 3 life.", "exile target other creature you own, then at the next end, put it onto the battlefield under your control."]
+	var prince: Array = ["choose_mode: %schoose 1:\n1. %s\n2. %s\n3. %s" % [PRINCE, MODES[0], MODES[1], MODES[2]], "choose_target: " + PRINCE + MODES[2]]
+	prince.append_array(MODES.map(func(words: String) -> String: return "priority: " + PRINCE + words))
+	var got: Array = heard.get("Charming Prince", {}).keys()
+	_check(prince.all(func(one: String) -> bool: return one in got), "the words of Charming Prince: %s" % [got])
+	_check("choose_target: When this enters: exile target creature opponents control until this leaves the battlefield." in heard.get("Banisher Priest", {}), "the words of Banisher Priest: %s" % [heard.get("Banisher Priest")])
+	_check(heard.get("Mother of Runes", {}).keys().any(func(one: String) -> bool: return one.begins_with("choose_target: Tap: choose a color, then target creature you control")), "the words of Mother of Runes: %s" % [heard.get("Mother of Runes")])
 
 
 ## Scry, surveil and cards that go back in any order: what the player puts first is drawn first.
