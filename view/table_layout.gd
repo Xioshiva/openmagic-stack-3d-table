@@ -225,7 +225,8 @@ static func _alike(a: Dictionary, b: Dictionary) -> bool:
 	return a.now.name == b.now.name and a.now.name != "" and a.tapped == b.tapped and a.sick == b.sick and a.damage == b.damage \
 		and a.counters == b.counters and a.now.power == b.now.power and a.now.toughness == b.now.toughness and a.token == b.token \
 		and a.has("phased_out") == b.has("phased_out") and a.get("paired_with") == null and b.get("paired_with") == null \
-		and a.get("lights", []) == b.get("lights", []) and a.get("stickers", []) == b.get("stickers", [])
+		and a.now.get("keywords") == b.now.get("keywords") and a.now.get("restrictions") == b.now.get("restrictions") \
+		and a.now.get("given", []).size() == b.now.get("given", []).size() and a.get("lights", []) == b.get("lights", []) and a.get("stickers", []) == b.get("stickers", [])
 
 
 ## Lays piles side by side along a player's edge of the table, near the middle or near the player. `zone` has

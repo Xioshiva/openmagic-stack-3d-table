@@ -128,6 +128,7 @@ func _run() -> void:
 	_test_journal()
 	_test_board_page()
 	_test_keywords()
+	_test_gained()
 	_test_guide()
 	_test_cut_off()
 	_test_volumes()
@@ -2146,6 +2147,59 @@ func _test_keywords() -> void:
 	for list: Dictionary in [Keywords.ABILITIES, Keywords.ACTIONS, Keywords.THINGS, Keywords._more]:
 		for name: String in list:
 			_check(list[name].length() > 12 and list[name].length() < 420, "%s is not explained, or too long: %s" % [name, list[name]])
+
+
+## What a card has now beyond what is printed on it is written on it.
+func _test_gained() -> void:
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var book := CardBook.new(engine)
+	var now := func(name: String, change := {}) -> Array:
+		var number := book.find(name)
+		var card := CardBook.as_card(book.definition(number), number).duplicate(true)
+		card.now.merge(change, true)
+		return [card, book.definition(number)]
+	var words := func(name: String, change := {}) -> Array: return Array(Gained.words.callv(now.call(name, change)))
+	# It gets this until the turn ends, and its text has the same word all the time.
+	_check(words.call("Adanto Vanguard") == [], "gained nothing yet: %s" % [words.call("Adanto Vanguard")])
+	_check(words.call("Adanto Vanguard", {"keywords": ["indestructible"]}) == ["Indestructible"], "an ability that it has for a while")
+	_check(words.call("Serra Angel", {"keywords": ["flying", "vigilance", "vigilance", "haste"]}) == ["Vigilance", "Haste"], "what is printed on it is not told")
+	_check(words.call("Serra Angel", {"keywords": ["flying", "flying", "haste", "haste"]}) == ["Flying", "Haste"], "and nothing twice")
+	_check(Array(Gained.lost.callv(now.call("Serra Angel", {"keywords": ["vigilance"]}))) == ["Flying"], "what it lost")
+	_check(words.call("Invisible Stalker", {"restrictions": ["cant_be_blocked"]}) == [], "its own rule is no news")
+	_check(words.call("Serra Angel", {"restrictions": ["cant_be_blocked", "cant_phase_out"]}) == ["Can't be blocked", "Can't phase out"], "rules for a while")
+	var told := {"Ward {2}": {"ward": "{2}"}, "Ward": {"ward": [{"pay_life": 2}]}, "Toxic 1": {"toxic": 1}, "Forestwalk": {"landwalk": {"subtype": "Forest"}},
+		"Protection from red": {"protection": {"color": "R"}}, "Protection from white and black": {"protection": {"any_of": [{"color": "W"}, {"color": "B"}]}},
+		"Protection from artifacts": {"protection": {"type": "artifact"}}, "Protection from sorceries": {"protection": {"type": "sorcery"}},
+		"Protection from green": {"protection": {"all": [{"color": "G"}, {"keeps": "this"}]}}, "Hexproof from blue": {"hexproof_from": {"color": "U"}},
+		"Protection from everything": {"protection": "any"}, "Protection from some things": {"protection": {"all": [{"type": "creature"}, {"controller": "opponent"}]}}}
+	for name: String in told:
+		_check(words.call("Grizzly Bears", {"keywords": [told[name]]}) == [name], "%s is told as %s" % [name, words.call("Grizzly Bears", {"keywords": [told[name]]})])
+	_check(words.call("Grizzly Bears", {"given": [[0, {"Object": 7}]]}) == ["1 more ability"], "an ability without a name")
+	_check(Gained.words(_permanent(1, 0, "creature").merged({"now": {"keywords": ["haste"]}}, true), {"name": "", "types": [], "text": ""}).is_empty(), "nothing is known without a definition")
+	_check(Gained.few(["A", "B {2}", "C"]) == PackedStringArray(["A", "B 2", "C"]) and Gained.few(["A", "B", "C", "D"]) == PackedStringArray(["A", "B", "+2 more"]), "too many words for a card")
+	# On the card, and beside its large picture.
+	var knight: Array = now.call("Adanto Vanguard", {"keywords": ["indestructible"]})
+	_check("\nNow: Indestructible" in Wording.all_about(null, knight[0], 0, knight[1]), "the large card tells it: " + Wording.all_about(null, knight[0], 0, knight[1]))
+	_check("Now:" not in Wording.all_about.callv([null, now.call("Adanto Vanguard")[0], 0, knight[1]]), "and only then")
+	var card := Card3D.new()
+	root.add_child(card)
+	knight[0].now.keywords.append({"protection": {"color": "W"}})
+	card.write(knight[0], true, "1/1", 1, Gained.few(Gained.words(knight[0], knight[1])))
+	_check(card._notes.text == "Indestructible\nProtection from white", "the card on the table tells it: " + card._notes.text)
+	_check((card._notes_plate.mesh as PlaneMesh).size.x <= Card3D.WIDTH, "without reaching over its edge")
+	card.write_again()
+	_check(card._notes.text == "Indestructible\nProtection from white", "also after an option changed")
+	card.write(now.call("Adanto Vanguard")[0], true, "1/1")
+	_check(card._notes.text == "", "until it is over")
+	card.free()
+	var plain := _permanent(1, 0, "creature")
+	plain.now.merge({"keywords": [], "restrictions": []})
+	for change: Dictionary in [{"keywords": ["indestructible"]}, {"restrictions": ["cant_block"]}, {"given": [[0, {"Object": 7}]]}]:
+		var other := plain.duplicate(true)
+		_check(TableLayout._alike(plain, other), "equal cards share a pile")
+		other.now.merge(change, true)
+		_check(not TableLayout._alike(plain, other), "one that gained something hides in a pile: %s" % change)
 
 
 ## The hints in somebody's first game.

@@ -168,6 +168,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   came, an eye opens on who attacks without tapping, jaws close around what one alone cannot block, a net catches what
   flies, a wall rises, letters stand around who has ward until a bolt hits whoever does not pay, and what cannot be
   destroyed turns to steel. When you choose a target, a shield stands over what hexproof keeps from you.
+- What a card has for a while or under a condition, such as "Indestructible" or "Can't be blocked", is written on it until
+  it is over, and stands after "Now" beside its large picture.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
   drag over the table.
 - **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
@@ -270,6 +272,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/saved_decks.gd` | The player's own decks on the disk | |
 | `game/journal.gd`, `view/journal_page.gd` | Puts the engine's events into words with their time, and the page that shows them | Change the words in `_tell`; the first one works without the page |
 | `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
+| `game/gained.gd` | What a card has now beyond what is printed on it, in words | Change the words, or leave it out in `table_view.gd`, `board_page.gd` and `Wording.all_about` |
 | `game/keywords.gd` | What the short words on cards mean | Put the words of your own cards there, or leave it out with `Hud._explain` |
 | `game/guide.gd` | The hints of the first game | Change them in `HINTS` |
 | `view/board_page.gd` | One player's cards, flat and large | |
