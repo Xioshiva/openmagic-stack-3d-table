@@ -1234,7 +1234,7 @@ func _process(delta: float) -> void:
 	var put_down: bool = own.beaten and not game.state.view.players[game.seat].hand_size
 	for card: Card3D in _hands[game.seat]:
 		card.visible = (own.visible or put_down) and not plain
-	hud.place_plates(camera, people, game.seat, _aims(camera), _layout.shape as Quarters)
+	hud.place_plates(camera, people, game.seat, _aims(camera), _layout.shape as Quarters, hand.fan().area(true) if hand.is_up else Rect2())
 	hud.fade_showcase(_may_answer(), delta)
 
 

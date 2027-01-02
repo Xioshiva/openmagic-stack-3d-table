@@ -4994,6 +4994,8 @@ func _test_picking() -> void:
 	await _test_plain(main)
 	await _test_feelings(main)
 	await _test_rope(main)
+	await _test_long_play(main)
+	await _test_names_and_hand(main)
 	for i in 4:
 		await physics_frame
 	for seat in 4:
@@ -5293,8 +5295,13 @@ func _test_plain(main: Node) -> void:
 	var nobody := 987
 	main.game.fight._can[nobody] = [{"player": posmod(main.game.seat + 1, 4)}]
 	main.game.fight.picked.append(nobody)
+	var asked := view.hand.asked_for
 	for which: String in [CameraRig.ABOVE, CameraRig.ESSENTIAL, CameraRig.ABOVE, CameraRig.ESSENTIAL]:
 		view.look_from(which)
+		# A name makes room for the cards in the hand while they are up, see `_test_names_and_hand`. Each look asks for the
+		# opening hand again.
+		view.hand.asked_for = false
+		view.hand.is_up = false
 		rig.go(rig._to.target, 0.0, rig._to.height, rig._to.distance, true, rig._to.fov, which)
 		_check(rig.view == which and view.plain and not world.visible and not world.can_process(), "%s: the room or the island can be seen, or moves" % which)
 		_check(layers.all(func(layer: CanvasLayer) -> bool: return not layer.visible), "%s: the edge of the picture is dark" % which)
@@ -5343,6 +5350,7 @@ func _test_plain(main: Node) -> void:
 	view._process(0.01)
 	_check(view._layout.facing and view._lives.all(func(life: LifeToken) -> bool: return not life.plain and life._bowl.all(func(part: Node) -> bool: return part.visible)), "the fires do not come back")
 	_check(view._hands.slice(1).all(func(hand: Array) -> bool: return hand.size() == 7 and hand.all(func(card: Card3D) -> bool: return card.visible)), "the others do not hold their cards again")
+	view.hand.asked_for = asked
 
 
 ## The wheel of emotes fits on the screen wherever it opens, and what somebody shows stands at their character.
@@ -5432,6 +5440,51 @@ func _test_rope(main: Node) -> void:
 	_check(not rope.visible, "the rope burns on after the answer")
 	rope.clock = main.game.clock
 	rope.limit = main.game.time_limit
+
+
+## In the essential view, a name lies near the hand. It makes room as long as the cards there are up, and comes back.
+func _test_names_and_hand(main: Node) -> void:
+	var view: TableView = main.view
+	view.rig.go_essential(true)
+	var asked := view.hand.asked_for
+	for up: bool in [false, true, false]:
+		view.hand.asked_for = up
+		await create_timer(0.5).timeout
+		_check(view.hand.is_up == up, "the hand is not %s" % ["down", "up"][int(up)])
+		var under := 0
+		for seat in range(1, view.hud._plates.size()):
+			var plate: NamePlate = view.hud._plates[seat]
+			var over := view.hand.fan().area(true).intersects(plate.get_rect())
+			under += int(over)
+			_check(plate.visible != (up and over) and plate.wanted == plate.visible, "the name of seat %d is %s while the hand is %s, %s" % [seat, "there" if plate.visible else "gone", "up" if up else "down", plate.get_rect()])
+		_check(under > 0, "no name is where the hand goes, so this shows nothing")
+	view.hand.asked_for = asked
+	view.rig.go_home(true)
+
+
+## However much there is to say about a play, one can read whose turn it is, and the picture stays large for a short one.
+func _test_long_play(main: Node) -> void:
+	var view: TableView = main.view
+	var hud: Hud = main.hud
+	var highest := {}
+	for which: String in [CameraRig.ABOVE, CameraRig.ESSENTIAL]:
+		{CameraRig.ABOVE: view.rig.go_above, CameraRig.ESSENTIAL: view.rig.go_essential}[which].call(true)
+		for words: String in ["Ann casts Shock", "Ann casts Shock targeting Goblin Piker, Goblin Piker, Goblin Piker, Goblin Piker and Goblin Piker"]:
+			hud._plays.clear()
+			hud._showcase_until = 0
+			hud.showcase([{"card": view.hand.cards[0].data, "text": words, "seconds": 60.0, "color": Color.RED}])
+			for i in 5:
+				await process_frame
+			_check(hud._showcase.visible and hud._showcase_text.text == words, "%s: the play is not shown: %s" % [which, hud._showcase_text.text])
+			# Without how it comes close, which has a little swing.
+			var end := hud._showcase.position.y + hud._showcase.size.y
+			_check(end <= hud._turn.global_position.y, "%s: %s goes to %f, over the turn at %f" % [which, words, end, hud._turn.global_position.y])
+			highest[words.length() > 20] = hud._showcase_card.size.y
+		_check(highest[false] > highest[true] and highest[true] >= Hud.LEAST_LEFT, "%s: pictures are so high: %s" % [which, highest])
+	hud._showcase_until = 0
+	hud._showcase_on = false
+	hud._plays.clear()
+	view.rig.go_home(true)
 
 
 func _opening_of(main: Node) -> Opening:
