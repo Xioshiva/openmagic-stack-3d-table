@@ -489,9 +489,9 @@ func covered_at_right() -> float:
 
 
 ## Puts every name above or beside its character, and one's own into the corner. `aims` is where everything is that can
-## be chosen for an ability now. `board` is for the essential view, where every player has a place for their name. `hand` is
-## where one's own cards are while they are up, or nothing.
-func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aims := PackedVector2Array(), board: Quarters = null, hand := Rect2()) -> void:
+## be chosen for an ability now. `board` is for the two views from above, where every player has a place for their name:
+## Quarters or FromAbove. `hand` is where one's own cards are while they are up, or nothing.
+func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aims := PackedVector2Array(), board: RefCounted = null, hand := Rect2()) -> void:
 	if _essential != (board != null):
 		_essential = board != null
 		_write_last_lines()
@@ -507,17 +507,16 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aim
 			plate.covered = false
 		if not plate.visible and not plate.covered:
 			continue
-		plate.width = Quarters.PLATE / board.zoom if board and seat != own else 0.0
+		var place := posmod(seat - own, _plates.size())
+		plate.width = board.name_wide(place) if board and seat != own else 0.0
+		plate.low = board is FromAbove and seat != own and board.name_is_low(place)
 		if seat == own:
 			plate.position = Vector2(16, screen.y - plate.size.y - 16)
 			continue
 		if board:
-			var place := posmod(seat - own, _plates.size())
-			var room := board.names[place]
 			# It goes along when the player looks closer. The edge that is at the outside of the board stays where it is.
-			var outer := Vector2(room.position.x, room.position.y if board.turns[place] else room.end.y)
-			var there := board.at(outer)
-			plate.position = camera.unproject_position(Vector3(there.x, Look.TABLE_HEIGHT, there.y)) - (Vector2.ZERO if board.turns[place] else Vector2(0, plate.size.y))
+			var outer: Vector2 = board.name_corner(place)
+			plate.position = camera.unproject_position(Vector3(outer.x, Look.TABLE_HEIGHT, outer.y)) - (Vector2.ZERO if board.name_hangs(place) else Vector2(0, plate.size.y))
 			plate.covered = hand.intersects(plate.get_rect())
 			continue
 		var top := people[seat].top()

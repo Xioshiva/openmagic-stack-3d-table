@@ -1,8 +1,8 @@
 class_name TableLayout
 extends RefCounted
 ## Decides where everything lies on the table, whose shape depends on the number of players: see TableShape, and Quarters
-## for the essential view. Places are in the world; a seat's own space has +Z towards its player, and the cloth ends there
-## at Look.HALF.
+## for the essential view. From above, everything lies as it does for one's own seat. Places are in the world; a seat's own
+## space has +Z towards its player, and the cloth ends there at Look.HALF.
 
 const TOP := Look.TABLE_HEIGHT + 0.0015
 const GAP := 0.014
@@ -28,6 +28,8 @@ var shape: TableShape:
 	set(now):
 		shape = now
 		size = shape.size
+## In the view from above: where everything is on the screen. Otherwise null.
+var above: FromAbove
 ## Whether everyone's cards lie so that we can read them, instead of facing their owner.
 var facing := false
 ## Of a card on a pile, or in the air.
@@ -291,7 +293,7 @@ func _lay_parts(out: Dictionary, parts: Array[Array], hosts: Dictionary, fightin
 	for part: Array in parts:
 		all.append(Rows.new(part, board, hosts))
 	var high := board.largest()
-	while _fit_all(all, high) < (1.0 if high >= board.easy else SHOWS) and high > Quarters.LOWEST:
+	while _fit_all(all, high) < (1.0 if high >= Quarters.EASY else SHOWS) and high > Quarters.LOWEST:
 		high = maxf(high * 0.96, Quarters.LOWEST)
 	size = high * board.dot / Card3D.HEIGHT
 	for seat in players:
@@ -584,7 +586,7 @@ func stack(camera: Camera3D, index: int, count: int, wide := false) -> Transform
 	var high := 2 * tan(deg_to_rad(camera.fov) / 2) * (middle - eye.origin).dot(-eye.basis.z)
 	var step := high * stack_high * Card3D.WIDTH / Card3D.HEIGHT * STACK_GAP * stack_seen(count)
 	var from_middle := index - (count - 1) / 2.0
-	if is_flat():
+	if is_flat() or above:
 		pass
 	elif in_fight:
 		middle = eye * Vector3(0.34 * high, 0.3 * high, eye.basis.z.dot(middle - eye.origin))
@@ -597,29 +599,37 @@ func stack(camera: Camera3D, index: int, count: int, wide := false) -> Transform
 
 ## The point of the cloth over which the stack is.
 func stack_point() -> Vector3:
-	if not is_flat():
-		return Vector3(0.56 if players == 2 else 0.0, Look.TABLE_HEIGHT, 0)
-	var board := shape as Quarters
-	var at := board.at(_stack_at) if _stack_for and _stack_for[0] == board else board.middle()
-	return Vector3(at.x, Look.TABLE_HEIGHT, at.y)
+	var board := seen_from()
+	if board and _stack_for and _stack_for[0] == board:
+		var at: Vector2 = board.at(_stack_at)
+		return Vector3(at.x, Look.TABLE_HEIGHT, at.y)
+	if is_flat():
+		var middle := (shape as Quarters).middle()
+		return Vector3(middle.x, Look.TABLE_HEIGHT, middle.y)
+	return Vector3(0.56 if players == 2 else 0.0, Look.TABLE_HEIGHT, 0)
+
+
+## What knows where everything is on the screen: Quarters or FromAbove, or null at one's own seat.
+func seen_from() -> RefCounted:
+	return shape if is_flat() else above
 
 
 ## In the views from above: looks for the place where so many cards on the stack cover the fewest cards, which lie as in
 ## `laid`, see `battlefield`. They rather stay where they are, and near the middle. `aims` are the ids of cards that one has to
 ## see now, such as their targets.
 func make_room(laid: Dictionary, count: int, aims := []) -> void:
-	if not is_flat() or not count:
+	var board := seen_from()
+	if not board or not count:
 		_stack_for = []
 		return
-	var board := shape as Quarters
 	var now := [board, laid, count, in_fight, aims]
 	if _stack_for and _stack_for[0] == board and is_same(_stack_for[1], laid) and _stack_for.slice(2) == now.slice(2):
 		return
-	var high := stack_high * board.screen.y
+	var high: float = stack_high * board.screen.y
 	var wide := high * Card3D.WIDTH / Card3D.HEIGHT
 	# With what is written above and below them
 	var size := Vector2(wide * (1 + STACK_GAP * stack_seen(count) * (count - 1)), high) + Vector2(8, 76)
-	var taken: Array[Array] = []
+	var taken: Array[Array] = board.keeps()
 	for id: int in laid:
 		taken.append([_seen_at(laid[id].place), 3.0 if id in aims else 1.0])
 	for seat in players:
@@ -628,17 +638,19 @@ func make_room(laid: Dictionary, count: int, aims := []) -> void:
 			taken.append([_seen_at(pile(seat, which)), 0.7])
 		if seat != me:
 			taken.append([board.names[place_of(seat)], 1.5])
-	var wanted := (_stack_at if _stack_for and _stack_for[0] == board else board.on_screen(board.middle())) - size / 2
-	_stack_at = FreeRoom.find(size, wanted, board.all(), taken) + size / 2
+	# Another place than before only if that covers more.
+	var usual := stack_point()
+	var wanted: Vector2 = board.on_screen(Vector2(usual.x, usual.z)) - size / 2
+	_stack_at = FreeRoom.find(size, wanted, board.room(), taken) + size / 2
 	_stack_for = now
 
 
 ## The part of the screen that a card covers there, in the views from above.
 func _seen_at(there: Transform3D) -> Rect2:
-	var board := shape as Quarters
+	var board := seen_from()
 	var x := there.basis.x.abs() * Card3D.WIDTH
 	var z := there.basis.z.abs() * Card3D.HEIGHT
-	var extent := Vector2(x.x + z.x, x.z + z.z) / board.dot
+	var extent: Vector2 = Vector2(x.x + z.x, x.z + z.z) / board.dot
 	return Rect2(board.on_screen(Vector2(there.origin.x, there.origin.z)) - extent / 2, extent)
 
 

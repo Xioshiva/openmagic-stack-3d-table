@@ -140,20 +140,16 @@ instance uniform vec2 size = vec2(0.1, 0.1);
 instance uniform vec4 color : source_color = vec4(1.0);
 instance uniform float lit = 0.0;
 instance uniform float sign_of = 0.0;
-// Whether it has the outline of the table, see `_cut`. Then every point knows how far inside it is.
-instance uniform float cut = 0.0;
 varying vec2 at;
 varying vec2 place;
-varying float inside;
 void vertex() {
 	at = VERTEX.xz;
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
-	inside = UV2.x;
 }
 " + DRAWN + "
 void fragment() {
 	float soft = max(length(fwidth(at)) * 0.6, 0.00005);
-	float edge = cut > 0.5 ? inside : -box(at, size * 0.5, 0.03);
+	float edge = -box(at, size * 0.5, 0.03);
 	// Dark and strong, so that the cards are the brightest.
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	vec3 own = color.rgb * 1.2;
@@ -174,8 +170,6 @@ void fragment() {
 	ROUGHNESS = mix(0.95, 0.45, thread);
 	SPECULAR = 0.15;
 	ALPHA = smoothstep(-soft, soft, edge);
-	// Inside, one sees the cloth of the real table, until it is that player's turn.
-	if (cut > 0.5) ALPHA *= mix(1.0, mix(0.1, 0.92, lit), smoothstep(0.022, 0.048, edge));
 }"
 
 static var _paint: ShaderMaterial
@@ -218,52 +212,8 @@ func _lay_fields(layout: TableLayout, colors: Array[Color]) -> void:
 		var area := layout.ground(seat)
 		var middle := layout.seat_space(seat) * Transform3D(Basis.IDENTITY, Vector3(area.get_center().x, Look.TABLE_HEIGHT, area.get_center().y))
 		var field := _sheet(middle, area.size, colors[seat], 0.0)
-		if layout.shape is FromAbove:
-			# The cloth has another outline than four straight sides.
-			field.mesh = _cut((layout.shape as FromAbove).cloth_of(layout.place_of(seat)))
-			field.set_instance_shader_parameter("cut", 1.0)
-			field.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, Look.TABLE_HEIGHT + 0.0004, 0))
 		field.set_meta("lit", 0.0)
 		_fields.append(field)
-
-
-## A sheet with this outline. Every point knows how far inside it is, as UV2.x, until the edge does not matter any more.
-static func _cut(outline: PackedVector2Array) -> ArrayMesh:
-	const RINGS: Array[float] = [0.0, 0.0145, 0.0175, 0.05]
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tool.set_normal(Vector3.UP)
-	tool.set_tangent(Plane(1, 0, 0, 1))
-	if Geometry2D.is_polygon_clockwise(outline):
-		outline.reverse()
-	var inner := outline
-	var many := outline.size()
-	for far in RINGS:
-		inner = PackedVector2Array()
-		for i in many:
-			var before := (outline[i] - outline[i - 1]).normalized().orthogonal()
-			var after := (outline[(i + 1) % many] - outline[i]).normalized().orthogonal()
-			var way := (before + after).normalized()
-			inner.append(outline[i] - way * far / maxf(way.dot(after), 0.5))
-		for p in inner:
-			tool.set_uv2(Vector2(far, 0))
-			tool.add_vertex(Vector3(p.x, 0, p.y))
-	for ring in RINGS.size() - 1:
-		for i in many:
-			var a := ring * many + i
-			var b := ring * many + (i + 1) % many
-			for k: int in [a, b, a + many, b, b + many, a + many]:
-				tool.add_index(k)
-	# The last ring crosses itself where a corner is tight, so the rest is cut out anew.
-	var at := RINGS.size() * many
-	for rest in Geometry2D.offset_polygon(outline, -RINGS[-1]):
-		for p in rest:
-			tool.set_uv2(Vector2(RINGS[-1], 0))
-			tool.add_vertex(Vector3(p.x, 0, p.y))
-		for k in Geometry2D.triangulate_polygon(rest):
-			tool.add_index(at + k)
-		at += rest.size()
-	return tool.commit()
 
 
 ## Marks where the piles belong.

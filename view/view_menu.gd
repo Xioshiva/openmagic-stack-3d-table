@@ -1,12 +1,16 @@
 class_name ViewMenu
 extends VBoxContainer
 ## Where to look at the table from: a small button that folds open to a list and shut again, in the corner of the screen.
-## It stays open until the player shuts it, so that one click after the other changes the view.
+## It stays open while the mouse is on it, so that one click after the other changes the view. Then it folds by itself,
+## because there are cards and life totals below it.
 
 signal wanted(view: String)
 
 ## How long it takes to fold, in seconds.
 const FOLDS := 0.16
+## How long the mouse must be somewhere else until it folds, in seconds, and how far away that is, in pixels.
+const WAITS := 1.0
+const BESIDE := 12.0
 ## What stands on the button while the player has moved the camera by hand.
 const OWN := "View"
 
@@ -20,6 +24,8 @@ var _list := VBoxContainer.new()
 var _rows := {}  # view: Button
 var _words := {}  # view: what stands on the button above the list
 var _folding: Tween
+## How long the mouse has been somewhere else.
+var _left := 0.0
 
 
 func _init() -> void:
@@ -46,6 +52,13 @@ func _ready() -> void:
 	_add(CameraRig.ESSENTIAL, "Essential", "view_essential")
 	_add(CameraRig.ABOVE, "From above", "view_above")
 	_add(CameraRig.HOME, "From my seat", "view_home")
+	set_process(is_open)
+
+
+func _process(delta: float) -> void:
+	_left = 0.0 if get_global_rect().grow(BESIDE).has_point(get_global_mouse_position()) else _left + delta
+	if _left > WAITS:
+		unfold(false)
 
 
 func _add(view: String, words: String, action: String) -> void:
@@ -71,6 +84,8 @@ func mark(view: String) -> void:
 
 func unfold(on: bool) -> void:
 	is_open = on
+	_left = 0.0
+	set_process(on)
 	if _folding:
 		_folding.kill()
 	_fold.show()
