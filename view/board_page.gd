@@ -1,10 +1,13 @@
 class_name BoardPage
 extends Control
-## The cards of one player over the whole screen, flat, upright and as large as there is room for, so that nobody has to
-## lean over the table to read them. Cards that can be used or chosen now can be clicked here as well.
+## A closer look at one player: their cards over the whole screen, flat, upright and as large as there is room for, so that
+## nobody has to lean over the table to read them. Cards that can be used or chosen now can be clicked here as well. Those of
+## others stand before them, such as who attacks while we block, and the question with its buttons is below.
 
 signal close_wanted
 signal card_picked(id: int)
+## Creatures that are picked fight this one.
+signal foe_picked(id: int)
 
 ## How high a card is. Smaller ones cannot be read, so the page scrolls instead.
 const HIGHEST := 380.0
@@ -26,6 +29,10 @@ var pile := ""
 
 ## The cards that the current question is about: {id: true}
 var _usable := {}
+## Whom the creatures that are picked can fight, in the same way.
+var _foes := {}
+## The buttons of the question, and the one among them that the space bar presses, or null.
+var _main: Button
 ## What is shown now: [[title, [[card, count, notes, pile]]]]
 var _parts: Array = []
 ## The pictures of cards, by what they show: {key: [[TextureRect, card]]}
@@ -89,9 +96,30 @@ func back() -> void:
 		close_wanted.emit()
 
 
+## The same buttons as beside the table: [the button there, whether the space bar presses it].
+func offer(ways: Array) -> void:
+	_main = null
+	for old in %Ways.get_children():
+		%Ways.remove_child(old)
+		old.queue_free()
+	for one: Array in ways:
+		var there: Button = one[0]
+		var b: Button = there.duplicate(0)
+		b.pressed.connect(func() -> void:
+			if is_instance_valid(there):
+				there.pressed.emit())
+		%Ways.add_child(b)
+		if one[1]:
+			_main = b
+
+
 ## Shows how things are now.
 func follow(usable: Dictionary) -> void:
 	_usable = usable
+	_foes = {}
+	for target: Dictionary in game.fight.targets():
+		if target.has("object"):
+			_foes[target.object] = true
 	var view: Dictionary = game.state.view
 	for tab in _tabs:
 		var who: int = tab.get_meta("seat")
@@ -102,7 +130,7 @@ func follow(usable: Dictionary) -> void:
 	(%Told as Label).text = told(game, seat)
 	(%Asks as Label).text = Wording.question(game) if game.my_turn_to_choose() else ""
 	%Asks.visible = (%Asks as Label).text != ""
-	_parts = parts_of(game, seat) if not pile else [["%s of %s" % [PILES[pile], game.state.names[seat]], pile_of(view, p, pile).map(func(c: Dictionary) -> Array: return [c, 1, [], ""])]]
+	_parts = also_asked(game, seat, usable) + parts_of(game, seat) if not pile else [["%s of %s" % [PILES[pile], game.state.names[seat]], pile_of(view, p, pile).map(func(c: Dictionary) -> Array: return [c, 1, [], ""])]]
 	if pile and _parts[0][1].is_empty():
 		show_pile("")
 		return
@@ -130,6 +158,36 @@ static func pile_of(view: Dictionary, p: Dictionary, which: String) -> Array:
 	return p[which]
 
 
+## The cards on the table that the question is also about, but that lie before somebody else, in the same words as `parts_of`:
+## who attacks while this player blocks, and whatever else can be chosen.
+static func also_asked(of: TableGame, whose: int, usable: Dictionary) -> Array:
+	if not of.my_turn_to_choose() or TableGame.kind_of(of.state.decision) == "priority":
+		return []
+	var foes := of.fight.everybody().filter(func(target: Dictionary) -> bool: return target.has("object")).map(func(target: Dictionary) -> int: return target.object)
+	var titles: Array = ["Can attack", "Can be attacked"] if of.fight.attacks() else ["Can block", "Attackers"] if of.fight.is_on() else ["Others that can be chosen", ""]
+	var out: Array = [[titles[0], []], [titles[1], []]]
+	var notes := _in_fight(of)
+	for c: Dictionary in of.state.view.battlefield:
+		if TableLayout.side_of(c) != whose and (c.id in foes or usable.has(c.id)):
+			out[int(c.id in foes)][1].append([c, 1, notes.get(c.id, []), ""])
+	return out.filter(func(part: Array) -> bool: return not part[1].is_empty())
+
+
+## What each card does in a fight, also as it is only planned: {id: [words]}.
+static func _in_fight(of: TableGame) -> Dictionary:
+	var out := {}
+	var names := {}
+	for c: Dictionary in of.state.view.battlefield:
+		names[c.id] = c.now.name
+	for a: Dictionary in of.fight.combat(of.state.view.combat):
+		out.get_or_add(a.attacker, []).append("Attacks %s" % Wording.target(of, a.defender))
+		for b: int in a.blockers:
+			out.get_or_add(b, []).append("Blocks %s" % names.get(a.attacker, "?"))
+	for id in of.fight.picked:
+		out.get_or_add(id, []).append("Picked")
+	return out
+
+
 ## Everything that lies before a player: [[title, [[card, how many of it, notes, pile]]]]. Equal cards are together, and what
 ## is attached to a card comes right after it. For a pile, which is named then, there is only its newest card.
 static func parts_of(of: TableGame, whose: int) -> Array:
@@ -138,14 +196,10 @@ static func parts_of(of: TableGame, whose: int) -> Array:
 	for c: Dictionary in view.battlefield:
 		there[c.id] = c
 	var attached := {}
-	var fights := {}
+	var fights := _in_fight(of)
 	for c: Dictionary in view.battlefield:
 		if c.attached_to != null and there.has(c.attached_to):
 			attached.get_or_add(c.attached_to, []).append(c)
-	for a: Dictionary in view.combat:
-		fights[a.attacker] = "Attacks %s" % Wording.target(of, a.defender)
-		for b: int in a.blockers:
-			fights[b] = "Blocks %s" % there.get(a.attacker, {"now": {"name": "?"}}).now.name
 	var creatures: Array = []
 	var others: Array = []
 	var lands: Array = []
@@ -159,7 +213,7 @@ static func parts_of(of: TableGame, whose: int) -> Array:
 		if same:
 			same[0][1] += 1
 		else:
-			row.append([c, 1, [fights[c.id]] if fights.has(c.id) else [], "", alone])
+			row.append([c, 1, fights.get(c.id, []), "", alone])
 	var out := []
 	for part: Array in [["Creatures", creatures], ["Other cards", others], ["Lands", lands]]:
 		part[1].sort_custom(func(a: Array, b: Array) -> bool: return String(a[0].now.name) < String(b[0].now.name) if a[0].now.name != b[0].now.name else a[0].id < b[0].id)
@@ -238,13 +292,19 @@ func _lay_out() -> void:
 			var b: Button = _room.get_child(at)
 			b.position = place
 			b.size = plan.size
+			# Long words get smaller instead of lying on the next card.
+			var words: Control = b.get_meta("words")
+			var wide := words.get_combined_minimum_size()
+			words.pivot_offset = wide / 2
+			words.scale = Vector2.ONE * minf(1, (plan.size.x - 10) / maxf(wide.x, 1))
 			at += 1
 
 
 func _button(one: Array) -> Button:
 	var card: Dictionary = one[0]
 	var which: String = one[3]
-	var can: bool = _usable.has(card.id) and not which
+	var foe: bool = _foes.has(card.id) and not which
+	var can: bool = foe or _usable.has(card.id) and not which
 	var out := CardList.button(can)
 	var face: TextureRect = out.get_child(0)
 	if faces:
@@ -256,18 +316,23 @@ func _button(one: Array) -> Button:
 	elif one[1] > 1:
 		notes.append("×%d" % one[1])
 	if card.get("tapped") and not pile:
-		notes.append("Tapped")
+		# Whoever fights says so.
+		if not one[2]:
+			notes.append("Tapped")
 		face.modulate = Color(0.75, 0.75, 0.82)
 	notes.append_array(one[2])
 	if not which and not pile:
 		notes.append_array(Wording.notes(card))
 		notes.append_array(Gained.few(Gained.words(card, _printed(card))))
-		if Wording.has_summoning_sickness(card):
+		# That does not keep anybody from blocking.
+		if Wording.has_summoning_sickness(card) and TableGame.kind_of(game.state.decision) != "declare_blockers":
 			notes.append("Summoning sickness")
 	_write_on(out, notes, Wording.strength(card) if not which and not pile else "")
 	out.pressed.connect(func() -> void:
 		if which:
 			show_pile(which)
+		elif foe:
+			foe_picked.emit(card.id)
 		elif can:
 			card_picked.emit(card.id))
 	out.mouse_entered.connect(_point_at.bind(card))
@@ -280,6 +345,7 @@ func _write_on(b: Button, notes: PackedStringArray, strength: String) -> void:
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	middle.add_theme_constant_override("separation", 3)
 	b.add_child(middle)
+	b.set_meta("words", middle)
 	for note in notes:
 		middle.add_child(Style.plate(note, 16))
 	# They grow from a point to the size of their words, which is another one before they are in the window.
@@ -328,14 +394,16 @@ func _go_to(by: int) -> void:
 	show_player(_tabs[posmod(at + by, _tabs.size())].get_meta("seat"))
 
 
-## No key means the table while this is before it. Those that go to the seats of the others show their cards here.
+## No key means the table while this is before it, but the space bar answers the question here as well.
 func _shortcut_input(event: InputEvent) -> void:
 	if event.is_action("full_screen"):
 		return
 	if event.is_action_pressed("table_back"):
 		back()
-	elif event.is_action_pressed("cards_large"):
+	elif event.is_action_pressed("cards_large") or event.is_action_pressed("view_essential"):
 		close_wanted.emit()
+	elif event.is_action_pressed("table_main") and _main and not _main.disabled:
+		_main.pressed.emit()
 	elif event.is_action_pressed("table_next", false, true):
 		_go_to(1)
 	elif event.is_action_pressed("table_previous", false, true):
@@ -344,6 +412,6 @@ func _shortcut_input(event: InputEvent) -> void:
 		show_player(game.seat)
 	else:
 		for i in range(1, _tabs.size()):
-			if event.is_action_pressed("view_seat_%d" % i):
+			if event.is_action_pressed("cards_of_%d" % i):
 				show_player(_tabs[i].get_meta("seat"))
 	get_viewport().set_input_as_handled()

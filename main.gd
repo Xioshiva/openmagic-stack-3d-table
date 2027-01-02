@@ -29,7 +29,7 @@ var _microphone := Microphone.new()
 ## A game on the server begins as soon as its cards are known.
 var _joining := false
 
-var _settings := {"stops": "useful", "stop_at": Stops.none(), "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "toward_me": true, "view": CameraRig.ABOVE, "hand": 1.0, "calm": true, "full": false, "microphone": false}
+var _settings := {"stops": "useful", "stop_at": Stops.none(), "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "toward_me": true, "begins_with": CameraRig.ESSENTIAL, "hand": 1.0, "calm": true, "full": false, "microphone": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
@@ -169,6 +169,7 @@ func _show_scenery() -> void:
 	if _scenery == now or not _world:
 		return
 	_scenery = now
+	LastPicture.fade(get_viewport(), self)
 	var plain := now != CameraRig.HOME
 	_world.visible = not plain
 	_world.process_mode = Node.PROCESS_MODE_DISABLED if plain else Node.PROCESS_MODE_INHERIT
@@ -465,7 +466,7 @@ func play(wish: Dictionary, short := false) -> void:
 		hud.portraits.append(_portraits[at] if at < _portraits.size() else look.portrait(at))
 	add_child(hud)
 	hud.offer_stops(game)
-	rig.usual = _settings.view
+	rig.usual = _settings.begins_with
 	view = TableView.new(game, look, rig, hud, _faces, _sounds, people)
 	hud.player_picked.connect(view.pick_player)
 	hud.target_picked.connect(view.fight_against)

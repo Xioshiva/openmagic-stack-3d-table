@@ -39,6 +39,7 @@ var _mourning: Tween
 
 func _ready() -> void:
 	hide()
+	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	(%Life as Label).add_theme_font_override("font", Style.numbers())
 	gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:

@@ -142,6 +142,7 @@ func _run() -> void:
 	_test_stack()
 	_test_journal()
 	_test_board_page()
+	_test_blocks_on_the_page()
 	_test_keywords()
 	_test_gained()
 	_test_guide()
@@ -270,14 +271,14 @@ func _test_deck_import() -> void:
 ## The menu for the views, and the camera that follows it.
 func _test_views() -> void:
 	var rig := _new_rig()
-	_check(rig.usual == CameraRig.ABOVE and rig.usual_place() == rig.above(), "a game does not begin with the view from above")
+	_check(rig.usual == CameraRig.ESSENTIAL and rig.usual_place() == rig.essential(), "a game does not begin with the essential view")
 	var menu := ViewMenu.new()
 	root.add_child(menu)
 	rig.view_changed.connect(menu.mark)
-	menu.offer(["Ann", "Bob", "Cleo"], 1)
 	var words := func() -> Array: return menu._list.get_children().map(func(b: Button) -> String: return b.text)
-	_check(words.call() == ["Essential", "From above", "From my seat", "At Cleo", "At Ann", "Flat cards"], "the menu offers other views: %s" % [words.call()])
+	_check(words.call() == ["Essential", "From above", "From my seat"], "the menu offers other views: %s" % [words.call()])
 	var marked := func() -> Array: return menu._rows.keys().filter(func(v: String) -> bool: return menu._rows[v].theme_type_variation == &"StepNow")
+	rig.usual = CameraRig.ABOVE
 	rig.go_usual(true)
 	_check(rig.view == CameraRig.ABOVE and marked.call() == [CameraRig.ABOVE] and menu._head.text == "From above", "the view from above is not marked")
 	_check(rig.camera.global_basis.z.y > 0.99, "from above, the camera does not look down")
@@ -287,8 +288,7 @@ func _test_views() -> void:
 	rig.usual = CameraRig.ESSENTIAL
 	rig.go_usual(true)
 	_check(marked.call() == [CameraRig.ESSENTIAL] and menu._head.text == "Essential" and rig.camera.global_basis.z.y > 0.97, "the essential view is not marked, or does not look down")
-	rig.go_to_seat(Transform3D(Basis(), Vector3(0, 0, -1)), 2)
-	_check(marked.call() == ["2"] and menu._head.text == "At Cleo", "the seat of somebody else is not marked")
+	rig.go_home(true)
 	rig._move(Vector2(0.1, 0))
 	_check(marked.call().is_empty() and menu._head.text == ViewMenu.OWN, "a view is marked that the player left")
 	# Folded, only the button takes room.
@@ -297,12 +297,12 @@ func _test_views() -> void:
 	_check(not menu._fold.visible and folded < 50, "the folded menu is %d high" % folded)
 	menu._head.pressed.emit()
 	await create_timer(ViewMenu.FOLDS * 2).timeout
-	_check(menu.is_open and menu.get_combined_minimum_size().y > folded + 5 * 28, "it does not fold open")
+	_check(menu.is_open and menu.get_combined_minimum_size().y > folded + 3 * 28, "it does not fold open")
 	var asked := []
 	menu.wanted.connect(func(view: String) -> void: asked.append(view))
 	for b: Button in menu._list.get_children():
 		b.pressed.emit()
-	_check(asked == [CameraRig.ESSENTIAL, CameraRig.ABOVE, CameraRig.HOME, "2", "0", ViewMenu.FLAT] and menu.is_open, "the buttons ask for other views: %s" % [asked])
+	_check(asked == [CameraRig.ESSENTIAL, CameraRig.ABOVE, CameraRig.HOME] and menu.is_open, "the buttons ask for other views: %s" % [asked])
 	menu._head.pressed.emit()
 	await create_timer(ViewMenu.FOLDS * 2).timeout
 	_check(not menu.is_open and is_equal_approx(menu.get_combined_minimum_size().y, folded), "it does not fold shut")
@@ -994,7 +994,7 @@ func _test_out() -> void:
 	main.start.wish.merge({"opponents": 3, "format": "open", "deck": ""}, true)
 	main.start._fill()
 	main._settings.delay = 0.0
-	main._settings.view = CameraRig.HOME
+	main._settings.begins_with = CameraRig.HOME
 	main.start._begin()
 	for i in 1200:
 		if main.view and main.game.my_turn_to_choose() and not main.view._undealt and main._sounds._ours.size() == Sounds.files().size():
@@ -1924,10 +1924,10 @@ func _test_interface() -> void:
 	menu.open(OPTIONS.duplicate(), false)
 	_test_graphics(menu.pages.graphics)
 	var opens_with: OptionButton = menu.pages.gameplay.opens_with
-	_check(opens_with.text == "the view from above", "the options do not say that a game begins from above")
+	_check(opens_with.text == "the essential view", "the options do not say that a game begins with the essential view")
 	for one: Array in [[0, CameraRig.ESSENTIAL], [2, CameraRig.HOME]]:
 		opens_with.item_selected.emit(one[0])
-		_check(menu.pages.gameplay.values.view == one[1], "the options cannot make a game begin with %s" % one[1])
+		_check(menu.pages.gameplay.values.begins_with == one[1], "the options cannot make a game begin with %s" % one[1])
 	menu.always_asks(true)
 	_check(menu.pages.gameplay.stops.disabled, "with full control there is nothing to choose about when to ask")
 	menu.always_asks(false)
@@ -3117,6 +3117,56 @@ func _test_board_page() -> void:
 	page.free()
 
 
+## In a fight, whoever attacks stands on the page beside one's own cards, so that one can block there.
+func _test_blocks_on_the_page() -> void:
+	var block := func(who: int, whom: int) -> Dictionary: return {"block": {"blocker": who, "attacker": whom}}
+	var game := _game("declare_blockers", 1, "declare_blockers", ["done", block.call(7, 1), block.call(7, 2), block.call(8, 1), block.call(8, 2)])
+	var board := [1, 2, 3].map(func(id: int) -> Dictionary: return _permanent(id, 1, "creature")) + [7, 8].map(func(id: int) -> Dictionary: return _permanent(id, 0, "creature"))
+	for c: Dictionary in board:
+		c.merge({"text": "", "mana_cost": null})
+		c.now.merge({"colors": [], "supertypes": [], "subtypes": [], "keywords": []})
+	var seat := func(id: int) -> Dictionary:
+		return {"id": id, "lost": false, "life": 20, "hand_size": 7, "library_size": 53, "poison": 0, "counters": {}, "command": [], "graveyard": [], "companion": null}
+	game.state.view.merge({"battlefield": board, "combat": [1, 2].map(func(id: int) -> Dictionary: return {"attacker": id, "defender": {"player": 0}, "blockers": []}), "players": [seat.call(0), seat.call(1)], "exile": []}, true)
+	game.state.names = ["Ann", "Bo"]
+	game.fight.follow(game.state.decision, 1)
+	var usable := {7: true, 8: true}
+	var said := func(whose: int) -> Array: return (BoardPage.also_asked(game, whose, usable) + BoardPage.parts_of(game, whose)).map(func(part: Array) -> Array: return [part[0], part[1].map(func(one: Array) -> Array: return [one[0].id, one[2]])])
+	_check(said.call(0) == [["Attackers", [[1, ["Attacks Ann"]], [2, ["Attacks Ann"]]]], ["Creatures", [[7, []], [8, []]]]], "who attacks does not stand beside one's own cards: %s" % [said.call(0)])
+	_check(said.call(1)[0] == ["Can block", [[7, []], [8, []]]], "who can block does not stand beside the attackers: %s" % [said.call(1)])
+	var page: BoardPage = load("res://view/board_page.tscn").instantiate()
+	root.add_child(page)
+	var tints: Array[Color] = [Color.RED, Color.BLUE]
+	page.open(game, 0, null, tints, [], usable)
+	var cards := func() -> Array: return page.get_node("%Room").get_children().filter(func(c: Node) -> bool: return c is Button)
+	var happened := []
+	page.card_picked.connect(func(id: int) -> void: happened.append(id))
+	page.foe_picked.connect(func(id: int) -> void: happened.append([id]))
+	(cards.call()[0] as Button).pressed.emit()
+	(cards.call()[2] as Button).pressed.emit()
+	_check(happened == [7], "an attacker can be clicked before anybody is picked: %s" % [happened])
+	game.fight.pick(7)
+	page.follow(usable)
+	_check(said.call(0)[1][1][0] == [7, ["Picked"]], "the page does not say who is picked: %s" % [said.call(0)])
+	(cards.call()[1] as Button).pressed.emit()
+	_check(happened == [7, [2]], "the attacker cannot be clicked for who is picked: %s" % [happened])
+	game.fight.aim({"object": 2})
+	page.follow(usable)
+	_check(said.call(0)[1][1][0] == [7, ["Blocks Card 2"]], "the page does not show the plan: %s" % [said.call(0)])
+	# The question and its buttons
+	var pressed := [0]
+	var there := Style.button("Block with 1", func() -> void: pressed[0] += 1, true)
+	root.add_child(there)
+	page.offer([[there, true]])
+	var here: Button = page.get_node("%Ways").get_child(0)
+	here.pressed.emit()
+	_check(here.text == "Block with 1" and pressed == [1] and page._main == here, "the button of the question does not work on the page")
+	page.offer([])
+	_check(page.get_node("%Ways").get_child_count() == 0 and page._main == null, "a button of another question stays")
+	there.free()
+	page.free()
+
+
 ## A turn is over when everybody at the table had theirs.
 func _test_turns() -> void:
 	for one: Array in [
@@ -3629,7 +3679,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "toward_me": true, "view": "above", "calm": true, "full": false, "microphone": false}
+const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "toward_me": true, "begins_with": "essential", "calm": true, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.
@@ -4359,6 +4409,7 @@ func _test_picking() -> void:
 	var input: TableInput = view._input
 	var signs: TargetSigns = view.get_children().filter(func(n: Node) -> bool: return n is TargetSigns)[0]
 	var on_screen := func(at: Vector3) -> Vector2: return main.rig.camera.unproject_position(at)
+	_check(main.rig.view == CameraRig.ESSENTIAL, "the game does not begin with the essential view")
 	# The camera may still be on its way, longer on a busy computer.
 	main.rig.go_above(true)
 	await _test_plain(main)
@@ -4658,7 +4709,7 @@ func _test_plain(main: Node) -> void:
 	var rig: CameraRig = main.rig
 	var world: Node3D = main._world
 	var layers := world.find_children("*", "CanvasLayer", true, false)
-	_check(rig.view == CameraRig.ABOVE, "the game does not begin with the view from above")
+	_check(rig.view == CameraRig.ABOVE, "the view from above is not there")
 	# A creature that is not on the table, and can attack the player after us
 	var nobody := 987
 	main.game.fight._can[nobody] = [{"player": posmod(main.game.seat + 1, 4)}]

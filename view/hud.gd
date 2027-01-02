@@ -213,7 +213,7 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	if _menu is JournalPage:
 		(_menu as JournalPage).follow()
 	elif _menu is BoardPage:
-		(_menu as BoardPage).follow(_usable_now())
+		_tell_page()
 	_write_last_lines()
 	if is_instance_valid(_summary):
 		_summary.follow(game)
@@ -1016,7 +1016,7 @@ func open_journal() -> void:
 	Polish.appear(page)
 
 
-## The cards of one player, flat and large. Without a seat, of whoever was looked at the last time, or of the next player.
+## A closer look at the cards of one player. Without a seat, of whoever was looked at the last time, or of the next player.
 func open_board(seat := -1) -> void:
 	if not _fight:
 		return
@@ -1037,11 +1037,21 @@ func open_board(seat := -1) -> void:
 		close_menu())
 	page.card_picked.connect(func(id: int) -> void:
 		_looked_at = page.seat
-		close_menu()
+		# A fight takes many clicks, one after the other.
+		if not _fight.fight.is_on():
+			close_menu()
 		card_picked.emit(id))
+	page.foe_picked.connect(func(id: int) -> void: target_picked.emit({"object": id}))
 	_root.add_child(page)
 	page.open(_fight, seat, faces, colors, portraits, _usable_now())
+	_tell_page()
 	Polish.appear(page)
+
+
+func _tell_page() -> void:
+	var page := _menu as BoardPage
+	page.offer(_buttons.get_children().filter(func(b: Node) -> bool: return b is Button and not b.is_queued_for_deletion()).map(func(b: Button) -> Array: return [b, b == _main]))
+	page.follow(_usable_now())
 
 
 ## The cards that the question is about: {id: true}

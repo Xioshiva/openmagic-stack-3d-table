@@ -167,7 +167,6 @@ func _ready() -> void:
 	hud.last_cards_wanted.connect(_show_last)
 	hud.emote_wanted.connect(game.emote)
 	game.emoted.connect(_story.show_emote)
-	hud.views.offer(game.state.names, game.seat)
 	hud.views.mark(rig.view)
 	rig.view_changed.connect(hud.views.mark)
 	rig.view_changed.connect(func(_view: String) -> void: _lay_out())
@@ -296,8 +295,7 @@ func pointed_at() -> int:
 	return card.id if card and card.lies() and card.id > 0 else 0
 
 
-## Goes to a view: CameraRig.ABOVE, CameraRig.ESSENTIAL, CameraRig.HOME, the number of somebody's seat, or ViewMenu.FLAT for all cards of one
-## player over the whole screen.
+## Goes to a view: CameraRig.ESSENTIAL, CameraRig.ABOVE or CameraRig.HOME.
 func look_from(which: String) -> void:
 	match which:
 		CameraRig.ABOVE:
@@ -306,10 +304,6 @@ func look_from(which: String) -> void:
 			rig.go_essential()
 		CameraRig.HOME:
 			rig.go_home()
-		ViewMenu.FLAT:
-			hud.open_board()
-		_:
-			rig.go_to_seat(people[int(which)].global_transform, int(which))
 
 
 ## After the player changed something in the options.
@@ -1350,15 +1344,18 @@ func seat_of_life(token: Node) -> int:
 	return _lives.find(token)
 
 
-## A character, a life total, a name or a button for somebody was clicked.
+## A character, a life total, a name or a button for somebody was clicked. If the question has nothing to do with them, that
+## gives a closer look at their cards.
 func pick_player(seat: int) -> void:
 	var options: Array = _by_player.get(seat, [])
 	if options.size() == 1:
 		_use(options[0])
 	elif options:
 		hud.open_menu(game, options)
-	else:
+	elif game.fight.picked or {"player": seat} in game.fight.everybody():
 		fight_against({"player": seat})
+	else:
+		hud.open_board(seat)
 
 
 ## Changes who fights whom, before the player confirms it.

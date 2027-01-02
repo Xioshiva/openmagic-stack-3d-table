@@ -5,7 +5,7 @@ extends Node3D
 ## From above and in the essential view, the cards lie for us to read: there the camera looks down and does not turn, and stays
 ## over the table.
 
-## Another view now: ABOVE, ESSENTIAL, HOME, the number of the seat that we look at, or "" after the player moved it by hand.
+## Another view now: ABOVE, ESSENTIAL, HOME, or "" after the player moved it by hand.
 signal view_changed(view: String)
 ## Somebody wants to turn a view from above, which stays as it is.
 signal not_turned
@@ -31,7 +31,7 @@ var active := true
 ## What it looks at. Large tables need more distance.
 var shape := TableShape.of(4)
 ## How a game begins: ABOVE, ESSENTIAL or HOME.
-var usual := ABOVE
+var usual := ESSENTIAL
 var view := "":
 	set(now):
 		if view != now:
@@ -134,11 +134,6 @@ func _place_of(one: String) -> Dictionary:
 ## Whether this is one of the views down at the table, without anybody around it.
 static func looks_down(one: String) -> bool:
 	return one in [ABOVE, ESSENTIAL]
-
-
-## Closer to whoever sits on this chair.
-func go_to_seat(chair: Transform3D, seat: int) -> void:
-	go(chair.origin + chair.basis.z * 0.525 + Vector3(0, 0.78, 0), chair.basis.get_euler().y, 0.24, 1.75, false, FOV, str(seat))
 
 
 ## Shakes the view for a moment, from 0 to 1.

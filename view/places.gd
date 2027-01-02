@@ -150,10 +150,12 @@ void fragment() {
 	// Dark and strong, so that the cards are the brightest.
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	vec3 own = color.rgb * 1.2;
+	const float DIM = 0.23;
 #else
 	vec3 own = pow(color.rgb, vec3(1.35));
+	const float DIM = 0.15;
 #endif
-	vec3 velvet = own * mix(0.15, 0.3, lit);
+	vec3 velvet = own * mix(DIM, 0.3, lit);
 	velvet *= mix(0.92, 1.22, woven(place, soft));
 	velvet *= mix(0.55, 1.0, smoothstep(0.0, 0.05, edge));
 	float thread = inked(abs(edge - 0.016) - 0.0011, soft);
