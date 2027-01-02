@@ -1,9 +1,9 @@
-The card table
+Tapped Out Isle
 
-Start CardTable (CardTable.exe on Windows). Nothing has to be installed.
+Start TappedOutIsle (TappedOutIsle.exe on Windows). Nothing has to be installed.
 
 - Windows may warn that it does not know the program, because it is not signed.
-- On Linux the file has to be allowed to run: chmod +x CardTable
+- On Linux the file has to be allowed to run: chmod +x TappedOutIsle
 - It needs a graphics card with Vulkan (or Direct3D 12 on Windows). On a weak one, choose
   simpler graphics under Options.
 - Card pictures come from Scryfall while you play, so real cards need the internet. The starter set does not.

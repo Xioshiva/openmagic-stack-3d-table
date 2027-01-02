@@ -1,6 +1,10 @@
 extends Node3D
 ## Puts the parts together: the room, the start screen, and a game with its view.
 
+## What players call this game. `config/name` in project.godot is an older name, because the folder with the saved games is
+## called after it.
+const NAME := "Tapped Out Isle"
+
 ## The screens. Give others here to change how the game looks, without a change to this script.
 @export var hud_scene: PackedScene = preload("res://view/hud.tscn")
 @export var start_scene: PackedScene = preload("res://view/start_screen.tscn")
@@ -61,6 +65,7 @@ var _chosen := -1
 
 
 func _ready() -> void:
+	get_window().title = NAME
 	Style.theme()  # with the signs for mana
 	rig.view_changed.connect(func(_view: String) -> void: _show_scenery())
 	rig.not_turned.connect(func() -> void: hud.say("This view does not turn. Key %s goes to your seat, and there it does." % OptionList.name_of("view_home")))
@@ -103,7 +108,7 @@ func _ready() -> void:
 		_check_itself()
 
 
-## Lets bots play one quick game and ends the program: `CardTable -- --check`. A finished build
+## Lets bots play one quick game and ends the program: `TappedOutIsle -- --check`. A finished build
 ## has no other way to show that everything is in it.
 func _check_itself() -> void:
 	_settings.delay = 0.0

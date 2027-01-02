@@ -804,6 +804,8 @@ func _test_told() -> void:
 	root.add_child(main)
 	while not main.start:
 		await process_frame
+	_check(root.title == main.NAME and main.start.get_node("%Title").text == main.NAME, "the window and the start screen have the same name: %s" % root.title)
+	_check(ProjectSettings.get_setting("application/config/name") == "Card Table 3D", "another name here would hide everybody's saved games")
 	main.start.wish.opponents = 1
 	main._settings.delay = 0.0
 	main.start._begin()
