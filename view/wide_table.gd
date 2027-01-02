@@ -46,7 +46,9 @@ static func light(look: Look) -> Environment:
 	out.ambient_light_color = Color("c3c8e0")
 	out.ambient_light_energy = 0.62
 	# Pictures on cards look like the files they come from. The plain renderer for old graphics cards has too much light for that.
-	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		out.tonemap_exposure = 0.85
+	else:
 		out.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	out.set_meta(Quality.CRISP, true)
 	return out
