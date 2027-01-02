@@ -700,6 +700,11 @@ func _point_of(target: Dictionary) -> Callable:
 		return func() -> Vector3: return life_point(target.player)
 	return func() -> Vector3:
 		var card: Variant = cards.get(target.object)
+		if card and card.on_screen:
+			# The hand lies on the screen, in front of the table. There, this is the place behind it.
+			var behind: Variant = _on_table(rig.camera.unproject_position(card.global_position))
+			if behind != null:
+				return behind
 		return card.global_position + Vector3(0, 0.01, 0) if card else Vector3(0, Look.TABLE_HEIGHT + 0.1, 0)
 
 

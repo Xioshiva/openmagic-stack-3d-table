@@ -3619,11 +3619,11 @@ func _test_aiming(main: Node) -> void:
 	var view: TableView = main.view
 	var input: TableInput = view._input
 	var asked: Dictionary = main.game.state.decision
-	var held: Array = view.cards.values().filter(func(c: Card3D) -> bool: return c.has_meta("hand"))
+	var held: Array = view.hand.cards
 	var source: Card3D = held[0]
 	var to := func(whom: Dictionary) -> Dictionary: return {"index": 0, "text": "", "choice": {"target": whom}}
 	_check(view.asks_for() == -1, "nothing gets a target while a hand is kept")
-	main.game.state.decision = {"player": 0, "kind": {"choose_target": {"source": source.id}}, "options": [to.call({"player": 2}), to.call({"object": held[1].id})]}
+	main.game.state.decision = {"player": 0, "question": "", "kind": {"choose_target": {"source": source.id}}, "options": [to.call({"player": 2}), to.call({"object": held[1].id})]}
 	view._sort_options()
 	_check(view.asks_for() == source.id, "the one that gets a target: %d" % view.asks_for())
 	for whom: Dictionary in [{"player": 2}, {"object": held[1].id}]:
@@ -3637,7 +3637,18 @@ func _test_aiming(main: Node) -> void:
 	input.at = main.rig.camera.unproject_position(Vector3(0, Look.TABLE_HEIGHT, 0))
 	_check(view._spot_to_choose().distance_to(Vector3(0, Look.TABLE_HEIGHT, 0)) < 0.01, "the arrow ends at the mouse: %s" % view._spot_to_choose())
 	input.at = Vector2(-1, -1)
-	_check(view._spot_to_choose().is_equal_approx(source.global_position + Vector3(0, 0.01, 0)), "there is an arrow without a mouse")
+	var begins: Vector3 = view._point_of({"object": source.id}).call()
+	_check(view._spot_to_choose().is_equal_approx(begins), "there is an arrow without a mouse")
+	# The hand lies on the screen, so the arrow is where the table is seen behind the card.
+	for i in 2:
+		source._process(5)
+	for look: Callable in [main.rig.go_above, main.rig.go_home]:
+		look.call(true)
+		view._process(0.01)
+		begins = view._point_of({"object": source.id}).call()
+		_check(source.on_screen and absf(begins.y - Look.TABLE_HEIGHT) < 0.001, "the arrow does not lie on the table: %s" % begins)
+		var apart: float = main.rig.camera.unproject_position(begins).distance_to(main.rig.camera.unproject_position(source.global_position))
+		_check(apart < 1, "the arrow is not at the card in the hand, but %f away" % apart)
 	input._by_keys = true
 	input.hovered = held[1]
 	_check(view._spot_to_choose().is_equal_approx(view._point_of({"object": held[1].id}).call()), "the keys do not move the arrow")
