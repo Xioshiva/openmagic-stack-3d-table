@@ -155,6 +155,13 @@ func target_at(point: Vector2, but: Card3D) -> Dictionary:
 	return {"player": seat} if seat >= 0 else {}
 
 
+## What a click would mean now, in the same words. Cards in the own hand count too.
+func target_now() -> Dictionary:
+	if _by_keys or hovered:
+		return {"object": hovered.id} if _is_there(hovered) else {}
+	return target_at(at, null)
+
+
 ## The same for a creature that fights: a player's part of the table stands for that player.
 func foe_at(point: Vector2, but: Card3D) -> Dictionary:
 	var target := target_at(point, but)

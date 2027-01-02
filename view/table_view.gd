@@ -576,6 +576,8 @@ func _draw_arrows() -> void:
 	_arrows.add(_aim_from, _aim_to, Color("ffd76b"))
 	for id: int in game.fight.picked:
 		_arrows.add(_point_of({"object": id}), _spot_for.bind(id), Color("ffd76b"))
+	if asks_for() >= 0:
+		_arrows.add(_point_of({"object": asks_for()}), _spot_to_choose, Color("ffd76b"))
 	_coming.show_for(Wording.attacks(game), game.fight.attacks(), _point_of)
 	var combat := _combat()
 	var by := {}  # target: who attacks it
@@ -616,9 +618,29 @@ func _spot_for(id: int) -> Vector3:
 	if _input.aiming or get_viewport().gui_get_hovered_control():
 		return here
 	var target := _meant(_input.foe_at(_input.at, null), [id])
-	if target:
-		return _before(target).call()
-	var place: Variant = _on_table(_input.at)
+	return _before(target).call() if target else _mouse_or(here)
+
+
+## The card whose spell or ability has to get a target from the player now, or -1.
+func asks_for() -> int:
+	if not game.my_turn_to_choose() or TableGame.kind_of(game.state.decision) != "choose_target":
+		return -1
+	return TableGame.details_of(game.state.decision).get("source", -1)
+
+
+## Where its arrow ends: at the target that a click would choose, or else at the mouse. There is none while the mouse is over
+## something that has nothing to do with it.
+func _spot_to_choose() -> Vector3:
+	var here := _point_of({"object": asks_for()}).call() as Vector3
+	var target := _input.target_now()
+	if target.has("object") and _by_object.has(target.object) or target.has("player") and _by_player.has(target.player):
+		return _point_of(target).call()
+	return here if get_viewport().gui_get_hovered_control() else _mouse_or(here)
+
+
+## The place on the table under the mouse, or this one if there is none.
+func _mouse_or(here: Vector3) -> Vector3:
+	var place: Variant = _on_table(_input.at) if get_viewport().get_visible_rect().has_point(_input.at) else null
 	return place if place != null else here
 
 
