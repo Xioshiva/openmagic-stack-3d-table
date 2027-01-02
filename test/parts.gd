@@ -623,6 +623,9 @@ func _test_abilities() -> void:
 		var from := Hud.grows_from(top, 430, 700)
 		var begins := top + from * (1 - Hud.CLOSE)
 		_check(begins >= 7.9 and (begins + 430 * Hud.CLOSE <= 700.1 or is_equal_approx(begins, 8) or from == 430), "what comes close at %d goes over the edge: from %f to %f" % [top, begins, begins + 430 * Hud.CLOSE])
+	_check(Hud.grows_to(Vector2(200, 400), Vector2(220, 480)) == 1.1, "what comes close is larger than its room")
+	_check(Hud.grows_to(Vector2(200, 400), Vector2(220, 390)) == 1.0, "what comes close gets smaller")
+	_check(Hud.grows_to(Hud.SHOWCASE) == Hud.CLOSE, "what others play does not come close")
 	hud.queue_free()
 	await process_frame
 	var places: Array[Vector2] = [Vector2(1300, 64), Vector2(178, 64)]
@@ -2953,11 +2956,22 @@ func _test_gained() -> void:
 	var card := Card3D.new()
 	root.add_child(card)
 	knight[0].now.keywords.append({"protection": {"color": "W"}})
-	card.write(knight[0], true, "1/1", 1, Gained.few(Gained.words(knight[0], knight[1])))
+	card.write(knight[0], true, "1/1", 1, Gained.words(knight[0], knight[1]))
 	_check(card._notes.text == "Indestructible\nProtection from white", "the card on the table tells it: " + card._notes.text)
 	_check((card._notes_plate.mesh as PlaneMesh).size.x <= Card3D.WIDTH, "without reaching over its edge")
 	card.write_again()
 	_check(card._notes.text == "Indestructible\nProtection from white", "also after an option changed")
+	# With more of it, the card can still be seen, and all of it is told under the mouse.
+	var busy: Dictionary = knight[0].merged({"counters": {"+1/+1": 3}}, true)
+	var many := PackedStringArray(["Flying", "Ward 2", "Can't block"])
+	card.write(busy, true, "1/1", 1, many)
+	_check(card._notes.text == "Can't block\n+3 more", "too much on a card, or the wrong thing: " + card._notes.text)
+	_check(card._notes_plate.visible and (card._notes_plate.mesh as PlaneMesh).size.y < Card3D.HEIGHT * 0.3, "its words cover %s of it" % ((card._notes_plate.mesh as PlaneMesh).size.y / Card3D.HEIGHT))
+	card.pointed_at = true
+	_check(card._notes.text == "Can't block\nFlying\nWard 2\n3 × +1/+1", "not everything is there under the mouse: " + card._notes.text)
+	card.pointed_at = false
+	card.write(busy, true, "1/1", 2, many.slice(0, 1))
+	_check(card._notes.text == "×2\nFlying\n3 × +1/+1", "several of them: " + card._notes.text)
 	card.write(now.call("Adanto Vanguard")[0], true, "1/1")
 	_check(card._notes.text == "", "until it is over")
 	card.free()
@@ -3615,7 +3629,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "view": "above", "calm": true, "full": false, "microphone": false}
+const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "toward_me": true, "view": "above", "calm": true, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.
@@ -4379,6 +4393,7 @@ func _test_picking() -> void:
 	view._process(0.01)
 	_check(not view.cards.values().any(func(c: Card3D) -> bool: return c.pointed_at), "a card thinks that the mouse is still on it")
 	_test_own_hand(main)
+	await _test_shown(main)
 	var place: Vector3 = view.people[3].global_position
 	view.people[3].global_position = view._lives[3].global_position.lerp(main.rig.camera.global_position, 0.3) - Vector3(0, 0.7, 0)
 	for i in 3:
@@ -4591,6 +4606,51 @@ func _test_own_hand(main: Node) -> void:
 	view._process(0.01)
 
 
+## Cards from elsewhere that may be played are beside the hand, and those that are only shown are at the edge. Only a question
+## about such cards opens a window.
+func _test_shown(main: Node) -> void:
+	var view: TableView = main.view
+	var hud: Hud = main.hud
+	var game: TableGame = main.game
+	var before := [game.state.view.looking_at, game.state.decision, game.state.view.may_play]
+	var top: Dictionary = game.state.view.hand[0].merged({"id": 9001, "zone": "library"}, true)
+	var theirs: Dictionary = top.merged({"id": 9002, "zone": "hand", "owner": 1}, true)
+	var asks := func(kind: Variant, choices: Array) -> void:
+		game.state.decision = before[1].merged({"kind": kind, "question": "Which one?", "options": range(choices.size()).map(func(i: int) -> Dictionary: return {"index": i, "text": "", "choice": choices[i]})}, true)
+		view.refresh([])
+	var in_hand := func() -> Array: return view.hand.cards.slice(game.state.view.hand.size()).map(func(c: Card3D) -> int: return c.id)
+	game.state.view.looking_at = [top, theirs]
+	asks.call("priority", ["pass"])
+	_check(in_hand.call() == [] and hud._tray and hud._beside and hud._tray_shows[0] == "Shown to you" and hud._tray_shows[1] == [9001, 9002], "what is only shown is not at the edge: %s" % [hud._tray_shows])
+	await process_frame
+	await process_frame
+	var screen: Vector2 = hud._root.size
+	_check(hud._tray.position.x < 20 and hud._tray.size.x < screen.x * 0.2 and hud._tray.get_rect().end.y <= hud.get_node("Root/Turn").position.y, "it covers something: %s" % hud._tray.get_rect())
+	asks.call("priority", ["pass", {"play_land": 9001}])
+	_check(in_hand.call() == [9001] and hud._tray_shows[1] == [9002] and hud._tray_shows[0] == "From %s's hand" % game.state.names[1], "a card that may be played is not in the hand: %s %s" % [in_hand.call(), hud._tray_shows])
+	_check(view.hand.cards[-1]._notes.text == "Library" and view.can_use(9001) and view.hand.cards[-1].has_meta("hand"), "it cannot be told from the others, or cannot be used")
+	asks.call("declare_blockers", ["done"])
+	_check(in_hand.call() == [9001] and hud._beside, "it does not stay there for the next question")
+	game.state.view.looking_at = [theirs]
+	asks.call("priority", ["pass"])
+	_check(in_hand.call() == [], "it stays although it is gone")
+	game.state.view.looking_at = [theirs]
+	asks.call({"choose": {"source": 1, "topic": "card"}}, [{"object": 9002}])
+	_check(hud._tray and not hud._beside and hud._tray_shows[0].begins_with("Which one?") and hud._tray.usable_cards().size() == 1, "a question about a card opens no window: %s" % [hud._tray_shows])
+	game.state.view.may_play = [[9002, false]]
+	asks.call("priority", ["pass"])
+	_check(in_hand.call() == [9002] and view.hand.cards[-1]._notes.text == "%s's\nhand" % game.state.names[1] and not hud._tray, "a card of somebody else that may be played is not in the hand: %s" % [in_hand.call()])
+	game.state.view.looking_at = before[0]
+	game.state.decision = before[1]
+	game.state.view.may_play = before[2]
+	view.refresh([])
+	_check(in_hand.call() == [] and not hud._tray, "something is left of it")
+	for count in range(1, 40):
+		for room: Vector2 in [Vector2(154, 180), Vector2(154, 260), Vector2(300, 300)]:
+			var size := CardList.size_beside(count, room)
+			_check(size.x >= 25 and size.x <= CardList.BESIDE and size.x <= room.x, "%d cards at the edge are %s large" % [count, size])
+
+
 ## From above there is a plain board with everybody's numbers, and in the essential view a table that is made for the screen.
 ## Nobody sits there. Afterwards we are back at our seat. A fight that is half planned stays so.
 func _test_plain(main: Node) -> void:
@@ -4642,7 +4702,16 @@ func _test_plain(main: Node) -> void:
 	_check(not view._wide.visible and not view._wide.can_process(), "the table of the essential view is still there")
 	_check(not view.plain and world.visible and world.can_process() and layers.all(func(layer: CanvasLayer) -> bool: return layer.visible), "the room does not come back")
 	_check(main._light.environment.background_color != Plain.GROUND and not Quality.plain, "the light of the room does not come back")
-	_check(not view._layout.facing and view._lives.all(func(life: LifeToken) -> bool: return not life.plain and life._bowl.all(func(part: Node) -> bool: return part.visible)), "the fires do not come back")
+	_check(view._layout.facing, "from one's own seat, the cards of the others are upside down")
+	main._settings.toward_me = false
+	view.look_from(CameraRig.ABOVE)
+	rig.go_home(true)
+	_check(not view._layout.facing, "the option to see them as they lie does nothing")
+	main._settings.toward_me = true
+	view.look_from(CameraRig.ABOVE)
+	rig.go_home(true)
+	view._process(0.01)
+	_check(view._layout.facing and view._lives.all(func(life: LifeToken) -> bool: return not life.plain and life._bowl.all(func(part: Node) -> bool: return part.visible)), "the fires do not come back")
 	_check(view._hands.slice(1).all(func(hand: Array) -> bool: return hand.size() == 7 and hand.all(func(card: Card3D) -> bool: return card.visible)), "the others do not hold their cards again")
 
 
