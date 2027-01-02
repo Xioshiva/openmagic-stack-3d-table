@@ -10,12 +10,15 @@ const WIDE := 348.0
 const OUT := 124.0
 const FACE := 56
 const EDGE := 12.0
+const DARK := Color(Style.NIGHT, 0.88)
 
 var game: TableGame
 
 var _faces: Array[Button] = []
 var _middle := Style.label("", 17, Style.GOLD, true)
 var _others := GridContainer.new()
+## What lies behind those, so that they can be read over the cards.
+var _below := PanelContainer.new()
 var _disc := Control.new()
 
 
@@ -36,11 +39,23 @@ func _init(for_game: TableGame, colors: Array[Color]) -> void:
 	_others.columns = mini(colors.size() - 1, 2)
 	_others.add_theme_constant_override("h_separation", 6)
 	_others.add_theme_constant_override("v_separation", 6)
-	add_child(_others)
+	_below.add_theme_stylebox_override("panel", _plate())
+	_below.add_child(_others)
+	add_child(_below)
 	for seat in colors.size():
 		if seat != game.seat:
 			_add_other(seat, colors[seat])
 	_process(0)
+
+
+static func _plate() -> StyleBoxFlat:
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = DARK
+	plate.border_color = Style.COPPER
+	plate.set_border_width_all(2)
+	plate.set_corner_radius_all(12)
+	plate.set_content_margin_all(8)
+	return plate
 
 
 func _add_face(what: String) -> void:
@@ -64,7 +79,7 @@ func _add_other(seat: int, color: Color) -> void:
 	var b := Style.button("", func() -> void: game.mute(seat, not game.is_muted(seat)))
 	b.theme_type_variation = &"StepButton"
 	b.add_theme_font_size_override("font_size", 15)
-	b.custom_minimum_size.x = WIDE / 2 - 3
+	b.custom_minimum_size.x = WIDE / 2 - 11
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.add_theme_color_override("font_color", color.lightened(0.45))
 	var write := func() -> void:
@@ -78,11 +93,11 @@ func _add_other(seat: int, color: Color) -> void:
 
 ## Opens around this point, or as near as there is room.
 func open(at: Vector2) -> void:
-	var below := _others.get_combined_minimum_size()
+	var below := _below.get_combined_minimum_size()
 	var all := Vector2(WIDE, WIDE + 10 + below.y)
 	var room := get_parent_area_size() - all - Vector2(EDGE, EDGE)
 	_disc.position = (at - _disc.size / 2).clamp(Vector2(EDGE, EDGE), room.max(Vector2(EDGE, EDGE)))
-	_others.position = _disc.position + Vector2((WIDE - below.x) / 2, WIDE + 10)
+	_below.position = _disc.position + Vector2((WIDE - below.x) / 2, WIDE + 10)
 	_disc.pivot_offset = _disc.size / 2
 	_disc.scale = Vector2.ONE * 0.6
 	modulate.a = 0
@@ -104,7 +119,7 @@ func _process(_delta: float) -> void:
 func _draw_disc() -> void:
 	var middle := _disc.size / 2
 	_disc.draw_circle(middle + Vector2(0, 5), WIDE / 2, Color(Style.NIGHT, 0.35), true, -1, true)
-	_disc.draw_circle(middle, WIDE / 2 - 2, Color(Style.NIGHT, 0.88), true, -1, true)
+	_disc.draw_circle(middle, WIDE / 2 - 2, DARK, true, -1, true)
 	_disc.draw_arc(middle, WIDE / 2 - 3, 0, TAU, 96, Style.COPPER, 3, true)
 	_disc.draw_arc(middle, WIDE / 2 - 8, 0, TAU, 96, Color(Style.GOLD, 0.35), 1, true)
 	_disc.draw_arc(middle, 62, 0, TAU, 64, Color(Style.GOLD, 0.35), 1, true)

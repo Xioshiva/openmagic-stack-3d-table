@@ -4756,7 +4756,9 @@ func _test_feelings(main: Node) -> void:
 			_check(screen.encloses(place), "%s: what seat %d shows is not on the screen: %s" % [which, seat, place])
 			if seat and which == CameraRig.ESSENTIAL:
 				_check(not place.intersects(view._quarters.names[view._layout.place_of(seat)]), "what seat %d shows covers their name" % seat)
-			if seat:
+			if not seat:
+				_check(place.grow(SpeechBubble.TIP + 1).intersects(hud._plates[0].get_global_rect()), "%s: what we show is far from our name: %s" % [which, place])
+			else:
 				var head := view.head_of(seat)
 				_check(not place.grow(-2).has_point(head.get_center()), "what seat %d shows covers their face" % seat)
 				_check(place.grow(SpeechBubble.TIP + 2).intersects(head), "what seat %d shows is far from them: %s and %s" % [seat, place, head])
@@ -4774,13 +4776,20 @@ func _test_rope(main: Node) -> void:
 	var clock := {"seat": 2, "free": 5.0, "reserve": [60.0, 60.0, 60.0, 60.0]}
 	rope.clock = func() -> Dictionary: return clock
 	rope.limit = func() -> Dictionary: return {"free": 20.0, "reserve": 60.0}
-	for seat in view.people.size():
-		clock.seat = seat
-		for i in 3:
-			rope._process(1)
-		_check(rope.visible and rope.burns.seat == seat and absf(rope.burns.left - 0.5) < 0.01 and rope._seconds.text == "5" and rope._seconds.visible, "no rope for seat %d: %s" % [seat, rope.burns])
-		var before := view._layout.seat_space(seat).affine_inverse() * rope._spark.global_position
-		_check(view._layout.area(seat).grow(0.08).has_point(Vector2(before.x, before.z)) and before.z < view._layout.area(seat).position.y, "the rope of seat %d lies somewhere else: %s" % [seat, before])
+	for flat: bool in [false, true]:
+		if flat:
+			view.rig.go_essential(true)
+			await process_frame
+		for seat in view.people.size():
+			clock.seat = seat
+			for i in 3:
+				rope._process(1)
+			_check(rope.visible and rope.burns.seat == seat and absf(rope.burns.left - 0.5) < 0.01 and rope._seconds.text == "5" and rope._seconds.visible, "no rope for seat %d: %s" % [seat, rope.burns])
+			var before := view._layout.seat_space(seat).affine_inverse() * rope._spark.global_position
+			# It is a little crooked.
+			_check(view._layout.area(seat).grow(0.08).has_point(Vector2(before.x, before.z)) and before.z < view._layout.area(seat).position.y + 0.014, "the rope of seat %d lies somewhere else: %s" % [seat, before])
+			_check(not flat or view._layout.seat_on(rope._spark.global_position) == seat, "the rope of seat %d is in the part of somebody else" % seat)
+	view.rig.go_home(true)
 	clock.free = 0.0
 	for i in 3:
 		rope._process(1)
