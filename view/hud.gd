@@ -721,6 +721,8 @@ func preview_beside(card: Dictionary, there: Rect2, keeps: Array[Array]) -> void
 	_put_preview(false)
 	_preview_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_preview_box.grow_vertical = Control.GROW_DIRECTION_END
+	# If there is no other room, it covers names and lines, and they are not written across it.
+	_preview_box.z_index = 1
 	# How long its words are is only known when they are written.
 	_preview_box.modulate.a = 0
 	_refresh_preview()
@@ -734,7 +736,7 @@ func _place_beside() -> void:
 	_preview_was = size
 	_preview_box.modulate.a = 1
 	var taken := _preview_keeps.duplicate()
-	taken.append_array([[_preview_of, 6.0], [_prompt.get_global_rect(), 6.0], [_phases.get_global_rect(), 1.0], [($Root/Corner as Control).get_global_rect(), 1.0]])
+	taken.append_array([[_preview_of, 6.0], [_prompt.get_global_rect(), 6.0], [_last_lines.get_global_rect(), 6.0], [_phases.get_global_rect(), 1.0], [($Root/Corner as Control).get_global_rect(), 1.0]])
 	for plate in _plates:
 		if plate.visible:
 			taken.append([plate.get_global_rect(), 2.0])
@@ -754,6 +756,7 @@ func _place_beside() -> void:
 func _put_preview(on_right: bool, over := 0.0) -> void:
 	_preview_right = on_right
 	_preview_over = over
+	_preview_box.z_index = 0
 	_preview.visible = over == 0
 	_preview.custom_minimum_size = PREVIEW
 	_preview_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN if on_right else Control.GROW_DIRECTION_END
