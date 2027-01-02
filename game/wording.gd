@@ -20,16 +20,14 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 	var details := TableGame.details_of(game.state.decision)
 	match choice[0]:
 		"cast", "cast_as":
-			var id: int = choice[1] if choice[0] == "cast" else choice[1].object
-			var way: int = 0 if choice[0] == "cast" else choice[1].way
-			for c: Dictionary in view.casting:
-				if c.object == id and c.way == way:
-					var words := game.with_names(option.text)
-					# The side that is cast, which is not always the one that lies there.
-					if c.get("name") and c.get("face_down") == null and c.name not in words:
-						words = "Cast %s" % c.name
-					var by: String = " with %s" % c.by if c.by else ""
-					return "%s%s: %s" % [words, by if by not in option.text else "", c.price]
+			var way := way_to_cast(game, option)
+			if way:
+				var words := game.with_names(option.text)
+				# The side that is cast, which is not always the one that lies there.
+				if way.get("name") and way.get("face_down") == null and way.name not in words:
+					words = "Cast %s" % way.name
+				var by: String = " with %s" % way.by if way.by else ""
+				return "%s%s: %s" % [words, by if by not in option.text else "", way.price]
 		"pass":
 			if view.stack:
 				return "Let %s resolve" % view.stack[-1].name
@@ -73,6 +71,25 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 		"sticker":
 			return sticker_offer(choice[1])
 	return title(game.with_names(option.text))
+
+
+## What the engine says about the way to cast something that this option stands for: {price, name, by, ...}, or nothing.
+static func way_to_cast(game: TableGame, option: Dictionary) -> Dictionary:
+	var choice := TableGame.parts(option.choice)
+	var way: int = choice[1].way if choice[0] == "cast_as" else 0
+	for c: Dictionary in game.state.view.get("casting", []):
+		if c.object == TableGame.object_of(option) and c.way == way:
+			return c
+	return {}
+
+
+## Asked before a commander leaves the command zone: what it costs, and how much of that is for casting it again.
+static func cast_commander(game: TableGame, name: String, casts: int, options: Array) -> String:
+	var cost: String = way_to_cast(game, options[0]).get("price", "") if options.size() == 1 else ""
+	var words := "Cast %s from the command zone%s?" % [name, " for %s" % cost if cost else ""]
+	if casts:
+		words += "\nIt costs {%d} more because you cast it %s before." % [casts * 2, "once" if casts == 1 else "twice" if casts == 2 else "%d times" % casts]
+	return Signs.text(words)
 
 
 ## The signs for this much mana, in the order W U B R G C.

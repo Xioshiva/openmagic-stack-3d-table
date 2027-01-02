@@ -906,8 +906,13 @@ func pick(id: int) -> void:
 	if game.fight.can(id):
 		return plan_anew(game.fight.pick.bind(id))
 	var plain_way: bool = TableGame.choice_of(options[0]) not in ["cast_as", "play_land_as"]
-	# Mana that nobody asked for cannot be given back, so a click that was meant for something else only opens the menu.
-	var early: bool = options[0] in _mana.get(id, []) and not _shows_mana()
+	var commander := game.waiting_commander(id)
+	if commander and options.all(func(o: Dictionary) -> bool: return TableGame.choice_of(o) in ["cast", "cast_as"]):
+		var card: Variant = find(id)
+		hud.open_menu(game, options, Wording.cast_commander(game, card.now.name, commander.casts, options), "Cast")
+		return
+	# A land that is tapped can be taken back. What costs life or the permanent itself first says so in the menu.
+	var early: bool = options[0] in _mana.get(id, []) and not _shows_mana() and not TableGame.only_taps(options[0])
 	if options.size() == 1 and plain_way and not early:
 		_use(options[0])
 	else:
