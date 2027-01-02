@@ -466,6 +466,8 @@ func play(wish: Dictionary, short := false) -> void:
 	hud.rest_picked.connect(func() -> void: view.plan_anew(game.fight.pick_rest))
 	hud.picked_put_back.connect(func() -> void: view.plan_anew(game.fight.put_back))
 	hud.plan_cleared.connect(func() -> void: view.plan_anew(game.fight.clear))
+	hud.plan_undone.connect(func() -> void: view.plan_anew(game.fight.undo))
+	hud.all_sent.connect(func(target: Dictionary) -> void: view.plan_anew(game.fight.send_rest.bind(target)))
 	hud.fight_confirmed.connect(game.confirm_fight)
 	hud.order_confirmed.connect(game.confirm_order)
 	hud.keep_wanted.connect(func() -> void: view.plan_anew(game.mulligan.keep))

@@ -12,6 +12,9 @@ signal target_picked(target: Dictionary)
 signal rest_picked
 signal picked_put_back
 signal plan_cleared
+signal plan_undone
+## Everybody who can attack this one does.
+signal all_sent(target: Dictionary)
 signal fight_confirmed
 signal order_confirmed
 ## The hand is kept, if the cards that it costs are chosen first. Then not yet, or for good.
@@ -312,9 +315,17 @@ func _show_fight(game: TableGame) -> void:
 		_add_button("Put it back" if plan.picked.size() == 1 else "Put them back", func() -> void: picked_put_back.emit())
 		return
 	if plan.attacks() and plan.rest():
-		Style.sign(_add_button("Attack with the others" if plan.size() else "Attack with all", func() -> void: rest_picked.emit()), "attack")
-	if plan.size():
-		Style.sign(_add_button("Start over", func() -> void: plan_cleared.emit()), "untap")
+		# With several players to attack, one click is enough as well.
+		var players := plan.everybody().filter(func(target: Dictionary) -> bool: return target.has("player"))
+		if plan.size() == 0 and players.size() > 1:
+			for target: Dictionary in players:
+				Style.mark(_add_button("All attack %s" % game.state.names[target.player], func() -> void: all_sent.emit(target)), colors[target.player])
+		else:
+			Style.sign(_add_button("Attack with the others" if plan.size() else "Attack with all", func() -> void: rest_picked.emit()), "attack")
+	if plan.can_undo():
+		Style.sign(_add_button("Undo", func() -> void: plan_undone.emit()), "untap")
+	if plan.size() > 1:
+		_add_button("Start over", func() -> void: plan_cleared.emit())
 	for o: Dictionary in game.state.decision.options:
 		if TableGame.choice_of(o) == "done":
 			_add_button(Wording.button(game, o), func() -> void: fight_confirmed.emit(), not Wording.gives_up(game, o))

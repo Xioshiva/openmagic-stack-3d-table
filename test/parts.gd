@@ -1663,17 +1663,19 @@ func _test_stops() -> void:
 	Style.theme()
 	var hud: Hud = load("res://view/hud.tscn").instantiate()
 	hud.game_settings = OPTIONS.duplicate()
+	hud.colors.assign([Color.RED, Color.GREEN, Color.BLUE])
 	root.add_child(hud)
 	# One button for a whole attack, also if only one creature is left to choose.
 	var one_attack := func(who: int, whom: int) -> Dictionary: return {"attack": {"attacker": who, "defender": {"player": whom}}}
-	for one: Array in [[[[7, 1]], [], "Attack with all"], [[[7, 1], [8, 1]], [], "Attack with all"], [[[7, 1], [7, 2]], [], "Attack with all"],
+	for one: Array in [[[[7, 1]], [], "Attack with all"], [[[7, 1], [8, 1]], [], "Attack with all"], [[[7, 1], [7, 2]], [], ["All attack Bo", "All attack Cy"]], [[[7, 1], [7, 2], [8, 1], [8, 2]], [7], ""],
 			[[[7, 1], [8, 1]], [7], "Attack with the others"], [[[7, 1]], [7], ""]]:
 		var charge: TableGame = at.call("declare_attackers", 0, [], "declare_attackers", ["done"] + one[0].map(func(a: Array) -> Dictionary: return one_attack.callv(a)))
 		charge.state.view.players = [{"lost": false}]
 		one[1].map(charge.fight.pick)
 		hud._show_question(charge, [], {})
 		var offered := hud._buttons.get_children().filter(func(b: Node) -> bool: return not b.is_queued_for_deletion()).map(func(b: Button) -> String: return b.text)
-		_check(offered.filter(func(text: String) -> bool: return text.begins_with("Attack with ") and not text.right(1).is_valid_int()) == ([one[2]] if one[2] else []), "no button for the whole attack: %s" % [offered])
+		var wanted: Array = one[2] if one[2] is Array else [one[2]] if one[2] else []
+		_check(offered.filter(func(text: String) -> bool: return text.begins_with("All attack ") or text.begins_with("Attack with ") and not text.right(1).is_valid_int()) == wanted, "no button for the whole attack: %s" % [offered])
 	game = _game("draw", 0, "priority", ["pass"])
 	game.settings.stop_at = {"mine": ["draw"], "theirs": []}
 	hud.offer_stops(game)
@@ -2940,6 +2942,33 @@ func _test_choices() -> void:
 	_check(not plan.aim({"player": 5}, 7) and plan.whom(7) == {"player": 1}, "attacks somebody who is not there")
 	plan.clear()
 	_check(plan.size() == 0 and plan.is_on(), "cannot start over")
+	# One step after the other is taken back, and starting over is one as well.
+	plan.undo()
+	_check(plan.whom(7) == {"player": 1} and plan.whom(8) == {"player": 1}, "what was cleared does not come back")
+	plan.pick(7)
+	_check(plan.picked == [7] and plan.whom(7) == {}, "a creature that attacks is not picked")
+	plan.undo()
+	_check(plan.picked.is_empty() and plan.whom(7) == {"player": 1}, "the picked creature does not attack again")
+	plan.undo()
+	_check(plan.whom(7) == {"player": 2} and plan.whom(8) == {"player": 1}, "the drag is not taken back")
+	plan.undo()
+	_check(plan.whom(7) == {"player": 2} and plan.whom(8) == {"player": 2}, "picking and aiming are not one step")
+	plan.undo()
+	_check(plan.size() == 0 and plan.picked.is_empty() and not plan.can_undo(), "the first step is not taken back")
+	plan.pick(7)
+	plan.pick(7)
+	_check(not plan.can_undo(), "there is something to undo, although nothing is different")
+	plan.pick(8)
+	plan.aim({"player": 1})
+	plan.send_rest({"player": 2})
+	_check(plan.whom(7) == {"player": 2} and plan.whom(8) == {"player": 1}, "sending all changes those that attack already")
+	plan.clear()
+	plan.send_rest({"player": 9})
+	plan.send_rest({"player": 2})
+	_check(plan.size() == 2 and plan.whom(8) == {"player": 2}, "all do not attack with one click")
+	plan.undo()
+	_check(plan.size() == 0 and plan.can_undo(), "sending all is not one step")
+	plan.clear()
 
 	var siege := _permanent(9, 0, "battle")
 	siege.protector = 2
