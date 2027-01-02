@@ -40,7 +40,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("emotes", false, true):
 		view.hud.open_emotes()
 	elif event.is_action_pressed("cards_large", false, true):
-		view.hud.open_board(view.seat_pointed_at())
+		view.hud.open_board(BoardPage.whom(game, view.seat_pointed_at()))
 	elif event.is_action_pressed("show_phases", false, true):
 		game.settings.phases = not game.settings.phases
 		use_settings()
