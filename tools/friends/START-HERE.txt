@@ -22,6 +22,10 @@ Playing together
      host gave you, and click "Sit down there".
   3. Click "I am ready". The host begins the game.
 
+  Everybody in a room needs the same version, and so does the host. The newest
+  one is always at
+  https://github.com/Xioshiva/openmagic-stack-3d-table/releases/latest
+
   Windows and Linux can play in the same room. If you lose the connection, the
   table gets it back by itself. You can also close the program and go on later
   with "Back to room".

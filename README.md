@@ -7,7 +7,10 @@ the game and passes on what you choose. The rules come from the engine, through 
 
 > Unofficial fan project, not affiliated with Wizards of the Coast. See [NOTICE.md](NOTICE.md).
 
-## Start it
+**[Download the newest version](https://github.com/Xioshiva/openmagic-stack-3d-table/releases/latest)** for Windows and Linux.
+Nothing has to be installed. To play with friends over a network, the package for the host is there as well.
+
+## Start it from its source
 
 You need Rust and Godot. In this folder:
 
@@ -48,6 +51,10 @@ python tools/for_friends.py GODOT TappedOutIsle-for-friends.zip
 GODOT is the program of the editor, with its export templates for both systems. It builds the engine for both, packs both programs with the
 one `TappedOutIsle.pck` that they share, and lets the one for your own system play a game first. Only files that git knows get into it, so your own
 looks stay out. `tools/friends/` has the text for your friends. It was tried on Linux; on Windows it has not run yet.
+
+Each release has three files, which always have the same names: this zip, and for whoever hosts a game `OpenMagic-online-windows.zip` and
+`OpenMagic-online-linux.tar.gz`, which `package/package.py` in
+[openmagic-stack-online](https://github.com/Xioshiva/openmagic-stack-online) makes. All three have the same version of the rules engine.
 
 ## Playing
 
