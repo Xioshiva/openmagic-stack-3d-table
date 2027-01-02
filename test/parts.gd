@@ -438,6 +438,16 @@ func _test_pictures() -> void:
 	var book := CardBook.new(engine)
 	_check(book.definition(CardBook.BUILT_IN).types == ["creature"] and book.definition(CardBook.BUILT_IN + 2).power == 2, "a face-down card is a 2/2")
 	_check(not book.definition(CardBook.BUILT_IN + 3).types and not book.definition(0xfffffff).has("power"), "an emblem or the monarch is no creature")
+	# What a saved game kept, from an engine with other cards before these.
+	var shock := book.find("Shock")
+	var delver := book.find("Delver of Secrets")
+	var kept := {"seen": {5: ["Shock", shock - 3, 0], 6: ["Shock", shock, 1], 7: ["Delver of Secrets", delver + 2, 0], 8: ["", null, 1], 9: ["No such card", 4, 0], 10: "x", 11: [3]}, "biggest": {"name": "Delver of Secrets", "card": delver - 1}}
+	Saves.count_anew(kept, book)
+	_check(kept == {"seen": {5: ["Shock", shock, 0], 6: ["Shock", shock, 1], 7: ["Delver of Secrets", delver, 0], 8: ["", null, 1], 9: ["No such card", 4, 0], 10: "x", 11: [3]}, "biggest": {"name": "Delver of Secrets", "card": delver}}, "takes other cards for those of a saved game: %s" % [kept])
+	for nothing: Dictionary in [{}, {"seen": null, "biggest": 3}, {"seen": {}, "biggest": {}}]:
+		var as_it_was := nothing.duplicate(true)
+		Saves.count_anew(nothing, book)
+		_check(nothing == as_it_was, "makes something of nothing: %s" % [nothing])
 	var deck: Dictionary = engine.parse_deck("4 Krenko, Mob Boss\n4 Shock\n4 Delver of Secrets\n48 Mountain")
 	var all := book.all_in([deck, deck])
 	_check(all.map(func(one: Array) -> Array: return [one[0].name, one[1]]) == [["Krenko, Mob Boss", false], ["Shock", false], ["Delver of Secrets", false], ["Insectile Aberration", false], ["Mountain", false], ["Goblin", true]], "the cards, their other sides and their tokens: %s" % [all.map(func(one: Array) -> String: return one[0].name)])

@@ -68,6 +68,18 @@ static func read(name: String) -> Dictionary:
 	return all
 
 
+## An engine with more cards gives them other numbers, so what the table kept besides the record gets those of now.
+static func count_anew(saved: Dictionary, book: CardBook) -> void:
+	# Somebody may have written into the file.
+	var seen: Variant = saved.get("seen")
+	for one: Variant in seen.values() if seen is Dictionary else []:
+		if one is Array and one.size() == 3 and one[0] is String and one[1] is int:
+			one[1] = book.number_now(one[0], one[1])
+	var biggest: Variant = saved.get("biggest")
+	if biggest is Dictionary and biggest.get("name") is String and biggest.get("card") is int:
+		biggest.card = book.number_now(biggest.name, biggest.card)
+
+
 ## Every saved game, the newest first.
 static func list() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
