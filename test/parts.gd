@@ -14,11 +14,17 @@ class Still extends RefCounted:
 	## The option that it takes for the player, and the settings that it was told last.
 	var automatic: Variant = null
 	var prefs := {}
+	## What it would tap for each option, and with -1 for what is being cast. `priced` are the options that it was asked about.
+	var payments := {}
+	var priced := []
 
 	func handle(_seat: int, request: Dictionary) -> Dictionary:
 		if request.type == "automatic":
 			prefs = request.prefs
 			return {"type": "automatic", "revision": state.revision, "option": automatic}
+		if request.type == "payment":
+			priced.append(request.get("option", -1))
+			return {"type": "payment", "revision": state.revision, "payment": payments.get(priced[-1])}
 		asked += int(request.type == "choose")
 		return state
 
@@ -1485,7 +1491,72 @@ func _test_clicks(lands: TableGame) -> void:
 	_check(click.call(chief, 8)[1][0] == Signs.text("Cast Chief from the command zone for {4}{R}?"), "there is no tax the first time")
 	chief.state.decision.options.append({"index": 3, "text": "Cast Chief with overload", "choice": {"cast_as": {"object": 8, "way": 1, "name": "Chief", "by": "overload"}}})
 	_check(click.call(chief, 8)[1].size() == 4, "two ways to cast a commander, and one to leave it")
+	await _test_payment_marks(hud)
 	hud.free()
+
+
+## What will be tapped is marked while the player holds a spell, points at a way to cast one, or still has to choose a target.
+func _test_payment_marks(hud: Hud) -> void:
+	var game := _game("precombat_main", 0, "priority", ["pass", {"play_land": 4}, {"cast_as": {"object": 5, "way": 1, "name": "", "by": "flashback"}}, {"cast": 5}, {"cast": 6}])
+	game.settings.auto_pay = true
+	game.engine.payments = {3: {"objects": [1, 2], "cost": "{1}{R}", "life": 0}, 4: {"objects": [2], "cost": "{R}", "life": 0}, -1: {"objects": [3], "cost": "{R}", "life": 0}}
+	var view := TableView.new(game, null, null, hud, null, null, [] as Array[TableCharacter])
+	view._sort_options()
+	var marks := view.payment_marks
+	var hold := func(id: int) -> void:
+		if is_instance_valid(view._input._pressed):
+			view._input._pressed.free()
+		view._input._pressed = null
+		if id:
+			var card := Card3D.new()
+			card.id = id
+			card.set_meta("hand", [0, 1, 0])
+			view._input._pressed = card
+		marks.follow()
+	_check(marks.ids.is_empty() and game.engine.priced.is_empty(), "marks something while nothing is held")
+	hold.call(5)
+	_check(marks.ids.keys() == [1, 2] and game.engine.priced == [3], "marks what the usual way to cast it costs: %s %s" % [marks.ids, game.engine.priced])
+	_check(view._glow_of({"id": 1}, [], []) == "pays" and view._glow_of({"id": 7}, [], []) == "none", "the cards do not show it")
+	marks.follow(0.1)
+	_check(game.engine.priced == [3], "asks again although nothing changed")
+	hold.call(6)
+	_check(marks.ids.keys() == [2], "another spell costs something else")
+	hold.call(4)
+	marks.follow(1.0)
+	_check(marks.ids.is_empty(), "a land costs something")
+	hold.call(5)
+	hold.call(0)
+	_check(marks.ids.size() == 2, "the marks are gone before the game went on")
+	marks.follow(1.0)
+	_check(marks.ids.is_empty(), "the marks stay without a spell")
+	hold.call(5)
+	game.state.revision = 2
+	hold.call(0)
+	_check(marks.ids.is_empty(), "the marks stay after the spell is paid")
+	# A target still has to be chosen.
+	game.state.view.announcing = {"triggered": false, "source": 5}
+	game.state.decision.kind = "choose_target"
+	marks.follow()
+	_check(marks.ids.keys() == [3], "no marks while the spell asks for a target")
+	game.state.view.announcing.triggered = true
+	marks.follow(1.0)
+	_check(marks.ids.is_empty(), "a trigger costs nothing")
+	# A way in a menu.
+	game.state.view.announcing = null
+	game.state.decision.kind = "priority"
+	hud.open_menu(game, [game.state.decision.options[3]], "Cast it?", "Cast")
+	marks.follow()
+	_check(marks.ids.keys() == [1, 2], "the question before a commander does not show what is tapped")
+	hud.close_menu()
+	marks.follow(1.0)
+	# Whoever pays by hand decides that, and an older engine does not know the question.
+	game.settings.auto_pay = false
+	hold.call(5)
+	_check(marks.ids.is_empty(), "marks what the player pays by hand")
+	game.settings.auto_pay = true
+	_check(TableGame._payment_in({"type": "error", "code": "bad_request", "message": "?"}) == {}, "an older engine breaks it")
+	hold.call(0)
+	view.free()
 
 
 ## Stops ask on an empty stack, in the turns that they are for, also on the way to somewhere else.

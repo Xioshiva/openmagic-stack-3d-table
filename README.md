@@ -72,6 +72,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   to take it back, or go **Back** and take another mulligan. Nothing counts before you press **End mulligan**.
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
   more than one way to use it, a menu opens.
+- While you hold a spell from your hand, or point at a way to cast something in a menu, the lands that will be tapped for it are
+  marked. They are exactly those that the automatic payment takes. With **Auto tap** off you pay by hand, and nothing is marked.
 - A click on your commander in the command zone asks first whether you want to cast it, with its price and how much of that is
   for casting it again.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
@@ -278,6 +280,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/sorrow.gd` | The weeping picture of whoever is out, for when their character is not to be seen | Change how long it stays, or its shader in `view/ui` |
 | `looks/dye.gd` | Gives a character other colours when it sits at the table a second time | Change its shader, or the colours under `again` in your look |
 | `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
+| `view/payment_marks.gd` | Which cards are marked because they will be tapped for what the player is about to cast | Take it out of `table_view.gd`, or ask `payment` of `TableGame` for something else |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
 | `view/plain.gd` | The colors and the light of the view from above | Change the numbers at the top |

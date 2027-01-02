@@ -98,6 +98,13 @@ func seat_pointed_at() -> int:
 	return view.seat_of_library(hovered) if hovered else seat_at(at)
 
 
+## The card from the hand that the mouse button is down on, whether it follows the mouse yet or not, or null.
+func held_card() -> Card3D:
+	if _is_there(dragged):
+		return dragged
+	return _pressed if _is_there(_pressed) and _pressed.has_meta("hand") else null
+
+
 static func _is_there(card: Variant) -> bool:
 	return is_instance_valid(card) and not card.is_queued_for_deletion()
 

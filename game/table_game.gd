@@ -290,6 +290,31 @@ static func only_taps(option: Dictionary) -> bool:
 	return choice_of(option) == "tap_for_mana" and option.text.begins_with("Tap ") and not " lose " in option.text
 
 
+## Whether this option can cost mana.
+static func may_cost(option: Dictionary) -> bool:
+	return choice_of(option) in ["cast", "cast_as", "activate", "special"]
+
+
+## What the engine would use to pay for the option with this number, or with -1 for what is being cast: {objects, cost, life},
+## with the numbers of everything that is tapped, or nothing. It changes nothing. Wait for the answer.
+func payment(option: int) -> Dictionary:
+	var answer: Dictionary = engine.handle(seat, _payment_request(option))
+	return _payment_in(answer)
+
+
+func _payment_request(option: int) -> Dictionary:
+	var out := {"type": "payment", "revision": state.revision}
+	if option >= 0:
+		out.option = option
+	return out
+
+
+## Older engines and servers do not know this question.
+static func _payment_in(answer: Dictionary) -> Dictionary:
+	var out: Variant = answer.get("payment")
+	return out if out is Dictionary and out.get("objects") is Array else {}
+
+
 ## The permanents that give mana for nothing but being tapped: {id: options}, with more than one option if the player can
 ## choose what mana. Without creatures, which may have to fight.
 func free_mana() -> Dictionary:
