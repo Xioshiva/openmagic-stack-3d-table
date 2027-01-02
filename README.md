@@ -35,6 +35,17 @@ It keeps the files only if somebody starts "3D table as a program" by hand under
 passes the program on also has to pass on `LICENSE`, `NOTICE.md` and the licences of the libraries
 inside, which `tools/licences.py` collects.
 
+For friends, there is one zip that works on Windows and on Linux:
+
+```sh
+pip install ziglang cargo-zigbuild
+python tools/for_friends.py GODOT CardTable-for-friends.zip
+```
+
+GODOT is the program of the editor, with its export templates for both systems. It builds the engine for both, packs both programs with the
+one `CardTable.pck` that they share, and lets the one for your own system play a game first. Only files that git knows get into it, so your own
+looks stay out. `tools/friends/` has the text for your friends. It was tried on Linux; on Windows it has not run yet.
+
 ## Playing
 
 - New to this? **First game** on the start screen deals two decks of easy cards, and a hint above the question says what you can

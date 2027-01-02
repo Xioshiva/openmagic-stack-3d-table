@@ -1,0 +1,62 @@
+The card table, for Windows and Linux
+=====================================
+
+Unpack the whole folder first. Then open, in this folder:
+
+  On Windows:  CardTable.exe
+  On Linux:    start-on-linux.sh
+
+Nothing has to be installed.
+
+  - Windows may warn that it does not know the program, because it is not
+    signed: "More info", then "Run anyway".
+  - On Linux, if a double-click only shows the file, choose "Run as a program" in
+    its menu, or open a terminal in this folder and type
+      sh start-on-linux.sh
+
+
+Playing together
+----------------
+  1. Write your name at the left, and choose a character and a deck.
+  2. Click "With others". Put in the address and the code of the room that the
+     host gave you, and click "Sit down there".
+  3. Click "I am ready". The host begins the game.
+
+  Windows and Linux can play in the same room. If you lose the connection, the
+  table gets it back by itself. You can also close the program and go on later
+  with "Back to room".
+
+
+Talking on Discord
+------------------
+  If the host uses the Discord bot, join the host's voice channel. The bot sits
+  there and hears everybody. It only measures how loud you speak, so that the
+  mouths at the table move. It records nothing and keeps nothing. If you don't
+  want that, type /seat number:0 there, and it leaves you out.
+  Use the same name here as on Discord, and the bot finds your seat by itself.
+  Otherwise type /seat and the number that /who shows.
+  The microphone of the table can stay off.
+
+
+What it needs
+-------------
+  - Windows 10 or newer, or a Linux with glibc 2.34 or newer, such as Ubuntu
+    22.04, Linux Mint 21, Debian 12, Fedora 35, Arch or SteamOS 3. Both with a
+    64-bit processor by Intel or AMD.
+  - A graphics card with Vulkan, or Direct3D 12 on Windows. On a weak one, choose
+    simpler graphics under Options.
+  - The internet for the pictures of real cards, which come from Scryfall while
+    you play. The starter set does not need it.
+  - To give the table another room and other characters, put a look into a folder
+    called "looks" in this folder. looks/README.md in the source explains how.
+
+
+About this version
+------------------
+NOTE
+This is free software under the GNU General Public License, version 3 or later.
+The source is at https://github.com/Xioshiva/openmagic-stack-3d-table, commit
+COMMIT, and that of the rules engine inside at
+https://github.com/Xioshiva/openmagic-stack. In the folder "licences" are that
+license and those of everything else inside. NOTICE.md there is about Magic: The
+Gathering, which belongs to Wizards of the Coast.
