@@ -10,6 +10,19 @@ signal picked
 var wanted := false
 ## Whether this player is speaking now. Then the name is there as well.
 var speaking := false
+## Only so wide, with more lines instead, or 0 for as wide as its words are.
+var width := 0.0:
+	set(now):
+		if width == now:
+			return
+		width = now
+		custom_minimum_size.x = now
+		for words: Label in [%Who, %Cards, %Facts]:
+			words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if now else TextServer.OVERRUN_NO_TRIMMING
+		(%Facts as Label).autowrap_mode = TextServer.AUTOWRAP_WORD if now else TextServer.AUTOWRAP_OFF
+		_write_cards()
+		reset_size()
+var _cards: PackedStringArray = []
 var _color := Color.WHITE
 var _edge: Variant  # the color of its frame now
 var _lost := false
@@ -44,13 +57,13 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 		add_theme_stylebox_override("panel", Style.frame(Style.drawing("plate", colors), Vector2(20, 20), Vector2(12, 7), 7))
 	_lost = p.lost
 	(%Life as Label).text = "out" if p.lost else str(int(p.life))
-	var cards := "hand %d   library %d" % [p.hand_size, p.library_size]
+	_cards = ["hand %d" % p.hand_size, "library %d" % p.library_size]
 	if p.get("attractions_left"):
-		cards += "   Attractions %d" % p.attractions_left
+		_cards.append("Attractions %d" % p.attractions_left)
 	var stickers: Array = p.get("stickers", [])
 	if stickers:
-		cards += "   stickers %d" % stickers.size()
-	(%Cards as Label).text = cards
+		_cards.append("stickers %d" % stickers.size())
+	_write_cards()
 	tooltip_text = "Stickers that are left:\n" + "\n".join(PackedStringArray(stickers.map(Wording.sticker_offer))) if stickers else ""
 	var facts := PackedStringArray()
 	if p.poison:
@@ -61,6 +74,10 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 	if commander_damage:
 		facts.append("commander damage %d" % commander_damage)
 	_show_facts("   ".join(facts))
+
+
+func _write_cards() -> void:
+	(%Cards as Label).text = ("\n" if width else "   ").join(_cards)
 
 
 func add_fact(words: String) -> void:

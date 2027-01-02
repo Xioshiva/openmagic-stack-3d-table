@@ -29,13 +29,22 @@ func _ready() -> void:
 		var pool := ManaPool.new()
 		add_child(pool)
 		pools.append(pool)
-		var place := view.life_point(seat) - Vector3(0, 0.055, 0)
-		# Away from the hands that hold the cards, and one's own away from the list of the steps.
-		pool.global_position = place + (Vector3(0.16, 0, 0) if seat == view.game.seat else -Vector3(place.x, 0, place.z).normalized() * 0.07)
 		pool.floated.connect(_sound.bind("mana", pool))
 		pool.lost.connect(_sound.bind("mana_gone", pool))
+	_settle()
+	view.laid_out.connect(_settle)
 	view.game.changed.connect(_show)
 	_show([])
+
+
+## Over the life total of each player: away from the hands that hold the cards, and one's own away from the list of the
+## steps. From above it floats at the life total.
+func _settle() -> void:
+	for seat in pools.size():
+		var place := view.life_point(seat) - Vector3(0, 0.055, 0)
+		if not view.plain:
+			place += Vector3(0.16, 0, 0) if seat == view.game.seat else -Vector3(place.x, 0, place.z).normalized() * 0.07
+		pools[seat].global_position = place
 
 
 ## A glass note for each, and not more than three when they fall.

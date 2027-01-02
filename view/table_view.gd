@@ -6,9 +6,14 @@ extends Node3D
 
 ## How thick a card in a library is, compared to one that lies alone.
 const THICK := 0.45
+## The same from above, where its sides would only be in the way.
+const THIN := 0.05
 ## How far a creature is lifted while the player chooses whom it fights.
 const PICKED_UP := 0.035
 const LIFE_TOKEN := preload("res://view/life_token.tscn")
+
+## Everything has another place on the table now.
+signal laid_out
 
 var game: TableGame
 var look: Look
@@ -67,6 +72,7 @@ var _story := TableStory.new(self)
 var hand := HandView.new(self)
 ## Whether we look from above at a plain board, where nobody sits and everything lies so that we can read it. See Plain.
 var plain := false
+var _quarters: Quarters
 ## While Opening shows the table, one's own character is there to be seen too.
 var filming := false
 ## Before the cards are dealt, nobody holds any.
@@ -89,8 +95,11 @@ func _init(with_game: TableGame, with_look: Look, with_rig: CameraRig, with_hud:
 
 func _ready() -> void:
 	_layout = TableLayout.new(game.setup.seats.size(), game.seat)
-	plain = rig.view == CameraRig.ABOVE
+	for seat in people.size():
+		people[seat].global_transform = _layout.chair(seat)
+	plain = CameraRig.looks_down(rig.view)
 	_layout.facing = _faces_me()
+	_layout.shape = _shape_now()
 	_back = StandardMaterial3D.new()
 	_back.albedo_texture = faces.back
 	_back.roughness = 0.5
@@ -108,7 +117,6 @@ func _ready() -> void:
 	add_child(attention)
 	_choose_effects()
 	for seat in game.setup.seats.size():
-		people[seat].global_transform = _layout.chair(seat)
 		_hands.append([])
 		var library := _new_card(-1000 - seat)
 		library.dress(null, _back)
@@ -129,6 +137,7 @@ func _ready() -> void:
 	hud.views.mark(rig.view)
 	rig.view_changed.connect(hud.views.mark)
 	rig.view_changed.connect(func(_view: String) -> void: _lay_out())
+	get_viewport().size_changed.connect(_lay_out)
 	refresh([])
 
 
@@ -136,17 +145,33 @@ func _faces_me() -> bool:
 	return plain or game.settings.get("face_me", false)
 
 
-## The view from above has its own way to lay out the cards. They glide from one to the other.
+## The table that people sit at, or for the essential view the board that is made for this screen.
+func _shape_now() -> TableShape:
+	if rig.view != CameraRig.ESSENTIAL:
+		return TableShape.of(people.size())
+	var screen := get_viewport().get_visible_rect().size
+	if not _quarters or _quarters.screen != screen:
+		_quarters = Quarters.new(people.size(), screen)
+	return _quarters
+
+
+## The views from above have their own ways to lay out the cards. They glide from one to the other.
 func _lay_out() -> void:
-	var facing := _faces_me()
-	if plain == (rig.view == CameraRig.ABOVE) and _layout.facing == facing:
+	plain = CameraRig.looks_down(rig.view)
+	var shape := _shape_now()
+	if _layout.shape == shape and _layout.facing == _faces_me() and _lives[0].plain == plain:
 		return
-	plain = rig.view == CameraRig.ABOVE
+	_layout.shape = shape
 	_layout.facing = _faces_me()
-	for life in _lives:
-		life.plain = plain
+	for seat in _lives.size():
+		_lives[seat].plain = plain
+		_lives[seat].position = _layout.life(seat)
+	for card: Node in get_children():
+		if card is Card3D:
+			card.shape = shape
 	_piled.clear()
 	refresh([])
+	laid_out.emit()
 
 
 ## Before a game begins: no fire burns, and nobody holds cards until `deal`. Waking lights every fire
@@ -199,12 +224,14 @@ func pointed_at() -> int:
 	return card.id if card and card.lies() and card.id > 0 else 0
 
 
-## Goes to a view: CameraRig.ABOVE, CameraRig.HOME, the number of somebody's seat, or ViewMenu.FLAT for all cards of one
+## Goes to a view: CameraRig.ABOVE, CameraRig.ESSENTIAL, CameraRig.HOME, the number of somebody's seat, or ViewMenu.FLAT for all cards of one
 ## player over the whole screen.
 func look_from(which: String) -> void:
 	match which:
 		CameraRig.ABOVE:
 			rig.go_above()
+		CameraRig.ESSENTIAL:
+			rig.go_essential()
 		CameraRig.HOME:
 			rig.go_home()
 		ViewMenu.FLAT:
@@ -284,7 +311,8 @@ func refresh(events: Array) -> void:
 func _show_turn() -> void:
 	var colors: Array[Color] = []
 	for seat in _lives.size():
-		colors.append(color_of(seat))
+		# From above, the part of a player who is out turns grey.
+		colors.append(Plain.OUT if plain and game.state.view.players[seat].lost else color_of(seat))
 		_lives[seat].active = seat == game.state.view.active
 	var piles: Array[String] = ["library", "graveyard", "exile"]
 	if game.state.view.players.any(func(p: Dictionary) -> bool: return p.get("commanders") or _command(p) or p.get("attractions_left")):
@@ -317,9 +345,9 @@ func _place_cards() -> void:
 	var picked := game.fight.picked
 	_fights = _combat()
 	_foes = game.fight.targets()
-	if _laid_for.is_empty() or not _same_cards(on_table, _laid_for[0]) or _laid_for[1] != _fights or _laid_for[2] != picked or _laid_for[3] != _layout.facing:
+	if _laid_for.is_empty() or not _same_cards(on_table, _laid_for[0]) or _laid_for[1] != _fights or _laid_for[2] != picked or _laid_for[3] != _layout.facing or _laid_for[4] != _layout.shape:
 		_laid = _layout.battlefield(view.merged({"battlefield": on_table, "combat": _fights, "picked": picked}, true))
-		_laid_for = [on_table, _fights.duplicate(true), picked.duplicate(), _layout.facing]
+		_laid_for = [on_table, _fights.duplicate(true), picked.duplicate(), _layout.facing, _layout.shape]
 	var places := _laid
 	for c: Dictionary in on_table:
 		var place: Transform3D = places[c.id].place
@@ -455,7 +483,7 @@ func _forget_place(card: Card3D) -> void:
 
 func _put_pile(wanted: Dictionary, pile: Array, seat: int, which: String) -> void:
 	# The Attraction deck belongs to the command zone. It lies under everything else there.
-	var below: float = game.state.view.players[seat].get("attractions_left", 0) * THICK if which == "command" else 0.0
+	var below: float = game.state.view.players[seat].get("attractions_left", 0) * _thick() if which == "command" else 0.0
 	var key := [seat, which]
 	var laid: Array = _piled.get(key, [[], -1.0, []])
 	if laid[1] != below or not _same_cards(pile, laid[0]):
@@ -534,7 +562,7 @@ func _place_hidden_cards() -> void:
 			if on_screen:
 				card.jump_to(TableLayout.held(_hand_place(p.id), held.size() - 1, hidden))
 				continue
-			card.jump_to(_layout.pile(p.id, "library", p.library_size * THICK, true))
+			card.jump_to(_layout.pile(p.id, "library", p.library_size * _thick(), true))
 			_launch(card, p.id, held.size() - 1)
 		while held.size() > hidden:
 			held.pop_back().queue_free()
@@ -543,8 +571,12 @@ func _place_hidden_cards() -> void:
 ## One card that is as thick as a whole deck, face down.
 func _stack_up(deck: Card3D, seat: int, which: String, count: int) -> void:
 	deck.visible = count > 0
-	deck._body.scale.y = maxf(1, count * THICK)
-	deck.goal = _layout.pile(seat, which, count * THICK - 1, true)
+	deck._body.scale.y = maxf(1, count * _thick())
+	deck.goal = _layout.pile(seat, which, count * _thick() - 1, true)
+
+
+func _thick() -> float:
+	return THIN if plain else THICK
 
 
 func _glow_of(card: Dictionary, fights := _combat(), targets := game.fight.targets()) -> String:
@@ -607,7 +639,7 @@ func _draw_arrows() -> void:
 		by.get_or_add(a.defender, []).append(a.attacker)
 	for target: Dictionary in by:
 		# With more than two players they stand together in front of whoever they attack, and one arrow is enough.
-		for who: Array in ([by[target]] if people.size() > 2 else by[target].map(func(id: int) -> Array: return [id])):
+		for who: Array in ([by[target]] if _layout.go_to_defender() else by[target].map(func(id: int) -> Array: return [id])):
 			_arrows.add(_middle_of(who), _before(target), Color("e8371a"))
 	for a: Dictionary in combat:
 		var band := TableGame.band_of(view, a.attacker)
@@ -646,12 +678,14 @@ func _spot_for(id: int) -> Vector3:
 	return place if place != null else here
 
 
-## Where an attack ends: right before the life total, so that its number can still be read.
+## Where an attack ends: right before the life total, so that its number can still be read. In the essential view that is
+## beside it, because how much damage comes stands towards the middle.
 func _before(target: Dictionary) -> Callable:
 	if target.has("object"):
 		return _point_of(target)
 	var there := life_point(target.player)
-	var place := Vector3(there.x, Look.TABLE_HEIGHT + 0.02, there.z) + Vector3(-there.x, 0, -there.z).normalized() * 0.14
+	var inwards := Vector3(signf(_quarters.middle().x - there.x), 0, 0) * 0.13 if _layout.is_flat() else Vector3(-there.x, 0, -there.z).normalized() * 0.14
+	var place := Vector3(there.x, Look.TABLE_HEIGHT + 0.02, there.z) + inwards
 	return func() -> Vector3: return place
 
 
@@ -709,9 +743,9 @@ func _held(seat: int, index: int, count: int) -> Transform3D:
 	return _layout.open_hand(seat, index, count) if plain else TableLayout.held(people[seat].held_cards(), index, count)
 
 
-## In the flame, so that what points at it does not cover the number.
+## In the flame, so that what points at it does not cover the number. From above there is none.
 func life_point(seat: int) -> Vector3:
-	return _lives[seat].global_position + Vector3(0, 0.115, 0)
+	return _lives[seat].global_position + Vector3(0, 0.03 if plain else 0.115, 0)
 
 
 ## The life total on the table. After a blow it waits until that hits.
@@ -794,7 +828,7 @@ func _process(delta: float) -> void:
 	_face_words(camera, delta)
 	for card: Card3D in _hands[game.seat]:
 		card.visible = own.visible and not plain
-	hud.place_plates(camera, people, game.seat)
+	hud.place_plates(camera, people, game.seat, _quarters if _layout.is_flat() else null)
 	hud.fade_showcase(_may_answer(), delta)
 
 
@@ -1092,7 +1126,7 @@ func _show_pile(seat: int, which: String) -> void:
 func _on_table(point: Vector2, up := 0.0) -> Variant:
 	var camera := rig.camera
 	var place: Variant = Plane(Vector3.UP, Look.TABLE_HEIGHT + up).intersects_ray(camera.project_ray_origin(point), camera.project_ray_normal(point))
-	return place if place != null and place.length() < 2.5 else null
+	return place if place != null and (plain or place.length() < 2.5) else null
 
 
 ## The player on whose part of the cloth this point of the screen is, or -1.

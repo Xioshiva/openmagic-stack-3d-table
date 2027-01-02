@@ -51,8 +51,11 @@ const LISTED := 60
 ## How big the pictures beside the table are.
 const PREVIEW := Vector2(286, 400)
 const SHOWCASE := Vector2(257, 360)
-## How many lines of the log are always there to read.
+## The second one in the essential view, where it has its place over the steps.
+const SHOWCASE_LEFT := Vector2(172, 241)
+## How many lines of the log are always there to read, and in the essential view, where the board begins below them.
 const LAST_LINES := 3
+const LAST_ESSENTIAL := 2
 ## As TableLayout.QUESTION, while there are hints above the question.
 const GUIDED := 446.0
 
@@ -94,6 +97,9 @@ var _plates: Array[NamePlate] = []
 var _shown_card := {}
 var _fight: TableGame  # the game, for who attacks together with whom
 var _me := 0
+
+## Whether this is the essential view, with a board that needs most of the screen.
+var _essential := false
 
 ## Where to look from.
 @onready var views: ViewMenu = %Views
@@ -173,7 +179,7 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 		(_menu as JournalPage).follow()
 	elif _menu is BoardPage:
 		(_menu as BoardPage).follow(_usable_now())
-	_last_lines.text = Signs.text("\n".join(PackedStringArray(game.log.slice(-LAST_LINES))))
+	_write_last_lines()
 	if view.result != null and not _over:
 		_over = true
 		# After everyone saw the last blow.
@@ -198,6 +204,10 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 			_tray_shows = now
 	elif _tray_shows:
 		_close_tray()
+
+
+func _write_last_lines() -> void:
+	_last_lines.text = Signs.text("\n".join(PackedStringArray(_fight.log.slice(-LAST_ESSENTIAL if _essential else -LAST_LINES)))) if _fight else ""
 
 
 func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> void:
@@ -405,8 +415,13 @@ func covered_at_right() -> float:
 	return GUIDED if guide else TableLayout.QUESTION
 
 
-## Puts every name above or beside its character, and one's own into the corner.
-func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> void:
+## Puts every name above or beside its character, and one's own into the corner. `board` is for the essential view, where
+## every player has a place for their name.
+func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, board: Quarters = null) -> void:
+	if _essential != (board != null):
+		_essential = board != null
+		_write_last_lines()
+		_refresh_showcase()
 	var screen := _root.size
 	var free := Rect2(8, 8, screen.x - 16, screen.y - 136)
 	# The buttons in the corner and the last lines of the log.
@@ -416,8 +431,17 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 		var plate := _plates[seat]
 		if not plate.visible:
 			continue
+		plate.width = board.names[0].size.x if board and seat != own else 0.0
 		if seat == own:
 			plate.position = Vector2(16, screen.y - plate.size.y - 16)
+			continue
+		if board:
+			var place := posmod(seat - own, _plates.size())
+			var room := board.names[place]
+			# It goes along when the player looks closer. The edge that is at the outside of the board stays where it is.
+			var outer := Vector2(room.position.x, room.position.y if board.turns[place] else room.end.y)
+			var there := board.at(outer)
+			plate.position = camera.unproject_position(Vector3(there.x, Look.TABLE_HEIGHT, there.y)) - (Vector2.ZERO if board.turns[place] else Vector2(0, plate.size.y))
 			continue
 		var top := people[seat].top()
 		var at := camera.unproject_position(top) - Vector2(plate.size.x / 2, plate.size.y)
@@ -430,6 +454,9 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 		taken.append(Rect2(plate.position, plate.size).grow(4))
 	for one: Control in [_showcase, _preview_box] if _preview_right else [_showcase]:
 		one.position = beside_corner(corner, taken.slice(2), screen.x - 16, one.size, _prompt.position.y - 8)
+	if board:
+		# At the left, over the steps of the turn, nobody has cards.
+		_showcase.position = Vector2(8, _last_lines.position.y + _last_lines.size.y + 6)
 
 
 ## Where a large picture at the right goes, which ends at `right` if it can. What stands in the corner may be long in a
@@ -503,7 +530,9 @@ func showcase(card: Dictionary, text: String, seconds: float) -> void:
 
 func _refresh_showcase() -> void:
 	if _showcase_shows:
-		_show_picture(_showcase_card, _showcase_shows, SHOWCASE)
+		_show_picture(_showcase_card, _showcase_shows, SHOWCASE_LEFT if _essential else SHOWCASE)
+		_showcase_text.custom_minimum_size.x = (SHOWCASE_LEFT if _essential else SHOWCASE).x - 28
+		_showcase.reset_size()
 
 
 ## `stays` while the player may still answer it.

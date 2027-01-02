@@ -1,20 +1,28 @@
 class_name TableLayout
 extends RefCounted
-## Decides where everything lies on the table, whose shape depends on the number of players: see TableShape. Places are
-## in the world; a seat's own space has +Z towards its player, and the cloth ends there at Look.HALF.
+## Decides where everything lies on the table, whose shape depends on the number of players: see TableShape, and Quarters
+## for the essential view. Places are in the world; a seat's own space has +Z towards its player, and the cloth ends there
+## at Look.HALF.
 
 const TOP := Look.TABLE_HEIGHT + 0.0015
 const GAP := 0.014
-## How far the next card of a pile sticks out, for a card of size 1.
-const STEP := Vector2(0.01, 0.011)
 ## How far what flies hovers over the cloth, for a card of size 1.
 const HOVER := 0.02
 ## How deep a row is that stands in the middle before a player.
 const ROW := 0.215
+## How far an aura or equipment looks out from under its creature, for a card of size 1.
+const UNDER := 0.024
+## How far those who fight step forward, if they stay on their own side.
+const FORWARD := 0.03
+## In the essential view: how large lands are, compared to creatures.
+const LANDS := 0.78
 
 var players: int
 var me: int
-var shape: TableShape
+var shape: TableShape:
+	set(now):
+		shape = now
+		size = shape.size
 ## Whether everyone's cards lie so that we can read them, instead of facing their owner.
 var facing := false
 ## Of a card on a pile, or in the air.
@@ -33,7 +41,17 @@ func _init(how_many: int, own_seat: int) -> void:
 	players = how_many
 	me = own_seat
 	shape = TableShape.of(players)
-	size = shape.size
+
+
+## Whether the cards lie on the board of the essential view.
+func is_flat() -> bool:
+	return shape is Quarters
+
+
+## With more than two players, attackers step in front of whoever they attack. In the essential view there is no room for
+## that, and arrows show it.
+func go_to_defender() -> bool:
+	return players > 2 and not is_flat()
 
 
 ## How many seats after ours this one is, the way turns go.
@@ -52,6 +70,11 @@ func seat_space(seat: int) -> Transform3D:
 ## Where a seat's permanents lie, in its own space.
 func area(seat: int) -> Rect2:
 	return shape.fields[place_of(seat)]
+
+
+## The whole part of the table that belongs to a seat, in its own space.
+func ground(seat: int) -> Rect2:
+	return shape.ground(place_of(seat))
 
 
 ## Where a character sits, looking at the table.
@@ -120,7 +143,7 @@ func battlefield(view: Dictionary) -> Dictionary:
 		fighting[a.attacker] = true
 		for b: int in a.blockers:
 			fighting[b] = true
-		if players > 2:
+		if go_to_defender():
 			if a.defender.has("player"):
 				before[a.attacker] = a.defender.player
 			elif on_table.has(a.defender.object):
@@ -144,6 +167,9 @@ func battlefield(view: Dictionary) -> Dictionary:
 			_add_to_row(battles if "battle" in types else creatures if "creature" in types else lands if "land" in types else others, c, hosts, fighting)
 		for row: Array in [creatures, battles, lands, others]:
 			row.sort_custom(_by_name)
+		if is_flat():
+			_lay_part(out, _bring_together(creatures, view) + battles, others, lands, seat, hosts, fighting)
+			continue
 		_lay_row(out, _bring_together(creatures, view) + battles, seat, true, hosts, fighting)
 		_lay_row(out, lands + others, seat, false, hosts, fighting)
 	for key: Array in attackers:
@@ -174,6 +200,9 @@ static func _by_name(a: Array, b: Array) -> bool:
 
 ## The player on whose part of the table this point is, or before whom it is in the middle, or -1.
 func seat_on(place: Vector3) -> int:
+	if is_flat():
+		var there := (shape as Quarters).place_at(Vector2(place.x, place.z))
+		return posmod(me + there, players) if there >= 0 else -1
 	if shape.beside(Vector2(place.x, place.z)) > 0:
 		return -1
 	var out := -1
@@ -229,29 +258,126 @@ static func _alike(a: Dictionary, b: Dictionary) -> bool:
 		and a.now.get("given", []).size() == b.now.get("given", []).size() and a.get("lights", []) == b.get("lights", []) and a.get("stickers", []) == b.get("stickers", [])
 
 
+## In the essential view: everything that a player has, in the rows that let the cards be largest. The creatures begin at the middle
+## of the board, and the lands, which are smaller, at the outer edge. What else there is lies between them.
+func _lay_part(out: Dictionary, creatures: Array, others: Array, lands: Array, seat: int, hosts: Dictionary, fighting: Dictionary) -> void:
+	var zone := area(seat)
+	var backs: Array = [_in_rows(others + lands, 1), _in_rows(others + lands, 2), _in_rows(others + lands, 3)]
+	if others and lands:
+		backs = [[others + lands], [others, lands], _in_rows(others, 2) + [lands], [others] + _in_rows(lands, 2), _in_rows(others, 2) + _in_rows(lands, 2)]
+	var best := []
+	for many in range(1, 5):
+		var front := _in_rows(creatures, many)
+		for back: Array in backs:
+			var sizes := _sizes(front, back, zone.size, hosts)
+			if not best or sizes[2] > best[2][2] + 0.001:
+				best = [front, back, sizes]
+	var near := zone.position.y + FORWARD
+	for row: Array in best[0]:
+		near = _lay_flat(out, row, seat, hosts, fighting, near, best[2][0])
+	near = zone.end.y
+	for row: Array in best[1]:
+		near -= _high(row, hosts) * best[2][1] + GAP
+	near += GAP
+	for row: Array in best[1]:
+		near = _lay_flat(out, row, seat, hosts, fighting, near, best[2][1])
+
+
+static func _in_rows(all: Array, many: int) -> Array:
+	var out := []
+	var each := maxi(1, ceili(float(all.size()) / many))
+	for i in range(0, maxi(all.size(), 1), each):
+		out.append(all.slice(i, i + each))
+	return out
+
+
+## The size of the cards in front and of those at the back if they lie in these rows, and how good that is. An empty row
+## needs room too, so that nothing moves when the first card comes.
+func _sizes(front: Array, back: Array, room: Vector2, hosts: Dictionary) -> Array:
+	var fit := func(rows: Array) -> float:
+		var out := shape.most
+		for row: Array in rows:
+			var all := 0.0
+			for group: Array in row:
+				all += lerpf(Card3D.WIDTH, Card3D.HEIGHT, 1.0 if is_wide(group[0]) else 0.7) + mini(group.size() - 1, 5) * shape.step.x
+			if row:
+				out = minf(out, (room.x - (row.size() - 1) * GAP) / all)
+		return out
+	var high := func(rows: Array) -> float: return rows.reduce(func(sum: float, row: Array) -> float: return sum + _high(row, hosts), 0.0)
+	var first: float = fit.call(front)
+	var second: float = fit.call(back)
+	# Below this size they overlap instead.
+	var bad := maxf(0, shape.least - first) + maxf(0, shape.least - second)
+	first = maxf(first, shape.least)
+	second = maxf(second, shape.least)
+	var deep: float = high.call(front)
+	var deep_back: float = high.call(back)
+	var free := room.y - FORWARD - (front.size() + back.size() - 1) * GAP
+	var large := free / (deep + LANDS * deep_back)
+	if LANDS * large > second:
+		large = (free - deep_back * second) / deep
+	elif LANDS * large < shape.least:
+		large = maxf((free - deep_back * shape.least) / deep, free / (deep + deep_back))
+	large = minf(large, first)
+	var small := minf(minf(second, large), (free - deep * large) / deep_back)
+	bad += maxf(0, shape.least - large) + maxf(0, shape.least - small)
+	return [large, small, large + 0.6 * small - 4 * bad - 0.03 * (front.size() + back.size())]
+
+
+## How long a pile is in its row, whatever is tapped, so that cards do not grow and shrink all the time.
+static func _usual(group: Array, across: bool) -> float:
+	if is_wide(group[0]):
+		return Card3D.WIDTH if across else Card3D.HEIGHT
+	return lerpf(Card3D.WIDTH, Card3D.HEIGHT, 0.75 if across else 0.35)
+
+
+## How much of the screen's height a row needs, for cards of size 1.
+func _high(row: Array, hosts: Dictionary) -> float:
+	return Card3D.HEIGHT + _most_under(row, hosts) * UNDER + _most_equal(row) * shape.step.y
+
+
+static func _most_under(row: Array, hosts: Dictionary) -> int:
+	return row.reduce(func(most: int, group: Array) -> int: return maxi(most, hosts.get(group[0].id, []).size()), 0)
+
+
+static func _most_equal(row: Array) -> int:
+	return row.reduce(func(most: int, group: Array) -> int: return maxi(most, mini(group.size() - 1, 5)), 0)
+
+
+## Lays one row of cards of this size, from `near` on towards the outer edge. Returns where the next row begins.
+func _lay_flat(out: Dictionary, row: Array, seat: int, hosts: Dictionary, fighting: Dictionary, near: float, big: float) -> float:
+	var zone := area(seat)
+	# What lies under a creature looks out above it on the screen.
+	var above := _most_under(row, hosts) * UNDER if absf(turn_of(seat)) < 0.1 else 0.0
+	var middle := near + (above + _most_equal(row) * shape.step.y / 2 + Card3D.HEIGHT / 2) * big
+	_lay_row(out, row, seat, true, hosts, fighting, zone, 1, seat, Vector2(big, middle))
+	return near + _high(row, hosts) * big + GAP
+
+
 ## Lays piles side by side along a player's edge of the table, near the middle or near the player. `zone` has
-## room for so many `rows`. With another one than the player's own, they can be the cards of somebody else.
-func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dictionary, fighting: Dictionary, zone := area(seat), rows := 2, owner := seat) -> void:
+## room for so many `rows`. With another one than the player's own, they can be the cards of somebody else. `fixed` is the
+## size of the cards and how far from the middle the row is, if that is already known.
+func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dictionary, fighting: Dictionary, zone := area(seat), rows := 2, owner := seat, fixed := Vector2.ZERO) -> void:
 	if row.is_empty():
 		return
 	var space := seat_space(seat)
 	var way := _way(owner, seat)
 	# Cards that we can read lie across the row of someone who sits at the side, and so do attackers from there.
 	var across := absf(space.basis.x.dot(way.x)) < 0.5
-	var sticks_out := STEP.y if across else STEP.x
+	var sticks_out := shape.step.y if across else shape.step.x
 	var piles := 0.0
 	for group: Array in row:
 		piles += mini(group.size() - 1, 5) * sticks_out
-	# The size does not depend on what is tapped, so that cards do not grow and shrink all the time.
-	var usual := lerpf(Card3D.WIDTH, Card3D.HEIGHT, 0.75 if across else 0.35)
 	var all := piles
 	for group: Array in row:
-		all += usual if not is_wide(group[0]) else Card3D.WIDTH if across else Card3D.HEIGHT
+		all += _usual(group, across)
 	var room := zone.size.x
 	var fits := (room - (row.size() - 1) * GAP) / all
 	var big := clampf(snappedf(fits - 0.02, 0.05), shape.least, shape.most)
 	# Also a card that is turned has to fit between the front and the back.
 	big = minf(big, (zone.size.y - GAP) / rows / Card3D.HEIGHT)
+	if fixed:
+		big = fixed.x
 
 	var lengths: Array[float] = []
 	var total := -GAP
@@ -266,6 +392,8 @@ func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dic
 	var x: float = clampf(-total / 2, zone.position.x, maxf(zone.position.x, zone.end.x - total))
 	var half := Card3D.HEIGHT * big / 2
 	var z := zone.end.y - half if rows == 1 or not in_front else zone.position.y + half
+	if fixed:
+		z = fixed.y
 	# Where cards must overlap, the title of the lower one stays free.
 	var forward := (space.basis.x * Vector3(1, 0, 1)).dot(Vector3.ONE) > 0
 	for i in row.size():
@@ -276,16 +404,16 @@ func _lay_row(out: Dictionary, row: Array, seat: int, in_front: bool, hosts: Dic
 		# Where cards overlap, it would hide the title of the next one.
 		if squeeze == 1 and CardPowers.of(first) & CardPowers.FLYING:
 			level = HOVER / Card3D.THICKNESS
-		var ahead := 0.03 if fighting.has(first.id) and players == 2 else 0.0
+		var ahead := FORWARD if fighting.has(first.id) and not go_to_defender() else 0.0
 		var middle := space * Vector3(x + lengths[i] / 2, TOP, z - ahead)
 		var pile_size := mini(group.size() - 1, 5)
 		for k in group.size():
 			var up := (k + under.size() * 2 + level) * Card3D.THICKNESS * big
-			var by := way * Vector3(STEP.x, 0, STEP.y) * big * (mini(k, 5) - pile_size / 2.0)
+			var by := way * Vector3(shape.step.x, 0, shape.step.y) * big * (mini(k, 5) - pile_size / 2.0)
 			out[group[k].id] = _placed(way, _turns_of(group[k], owner), big, middle + by + Vector3(0, up, 0), group.size() if k == group.size() - 1 else 0)
 		for k in under.size():
 			var up := (under.size() - k - 1) * 2 * Card3D.THICKNESS * big
-			var by := way * Vector3(0.012, 0, -0.024 * big) * (k + 1)
+			var by := way * Vector3(0.012, 0, -UNDER * big) * (k + 1)
 			out[under[k].id] = _placed(way, _turns_of(under[k], owner), big, middle + by + Vector3(0, up, 0), 0)
 		x += (lengths[i] + GAP) * squeeze
 
@@ -339,12 +467,17 @@ func open_hand(seat: int, index: int, count: int) -> Transform3D:
 func stack(camera: Camera3D, index: int, count: int, wide := false) -> Transform3D:
 	var eye := camera.global_transform
 	var middle := Vector3(0.56 if players == 2 else 0.0, Look.TABLE_HEIGHT, 0)
+	if is_flat():
+		var at := (shape as Quarters).middle()
+		middle = Vector3(at.x, Look.TABLE_HEIGHT, at.y)
 	middle += (eye.origin - middle).normalized() * 0.34
 	# How high the picture is there, in metres.
 	var high := 2 * tan(deg_to_rad(camera.fov) / 2) * (middle - eye.origin).dot(-eye.basis.z)
 	var step := high * stack_high * Card3D.WIDTH / Card3D.HEIGHT * STACK_GAP * stack_seen(count)
 	var from_middle := index - (count - 1) / 2.0
-	if in_fight:
+	if is_flat():
+		pass
+	elif in_fight:
 		middle = eye * Vector3(0.34 * high, 0.3 * high, eye.basis.z.dot(middle - eye.origin))
 		from_middle = index - count + 1
 	elif players == 2:

@@ -7,7 +7,8 @@ const PLANNED := Color("ffe2a0")
 const COMING := Color("ffb49c")
 ## Above the life total, so that both can be read.
 const UP := 0.2
-## From above they would lie on it, so there they stand below it on the screen, so many metres away.
+## From above they would lie on it, so there they stand below it on the screen, or above it in the lower half, where the name
+## is below. This is how many metres they are away.
 const BELOW := 0.15
 ## What the list of the steps covers at the left of the screen, and how near to another edge the words may come, in pixels.
 const LIST := 142.0
@@ -42,7 +43,8 @@ func _process(_delta: float) -> void:
 
 ## Where the words about this life total go.
 static func beside(camera: Camera3D, life: Vector3) -> Vector3:
-	return life + Vector3(0, UP, 0).lerp(-camera.global_basis.y * BELOW, smoothstep(0.8, 0.95, camera.global_basis.z.y))
+	var side := 1.0 if (life - camera.global_position).dot(camera.global_basis.y) < 0 else -1.0
+	return life + Vector3(0, UP, 0).lerp(camera.global_basis.y * side * BELOW, smoothstep(0.8, 0.95, camera.global_basis.z.y))
 
 
 ## How large these words are, in metres.
