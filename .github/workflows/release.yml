@@ -1,0 +1,38 @@
+# Publishes a new version on https://github.com/Xioshiva/openmagic-stack-3d-table/releases/latest. README.md says when.
+#
+# Nothing but the button "Run workflow" starts this: no tag, no push, no pull request and no clock. Keep it that way, because what it
+# does cannot be taken back once somebody has downloaded the files.
+name: Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  files:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    uses: ./.github/workflows/packages.yml
+  publish:
+    name: Publish
+    needs: files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8  # into the folders files and text
+      - name: Publish the three files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          day=$(date -u +%F)
+          tag=$day; number=1
+          while gh api "repos/$GH_REPO/git/ref/tags/$tag" > /dev/null 2>&1; do
+            number=$((number + 1)); tag=$day.$number
+          done
+          title="Tapped Out Isle, $(date -d "$day" '+%-d %B %Y')"
+          if [ "$number" -gt 1 ]; then title="$title, number $number"; fi
+          cd files
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes-file ../text/notes.md --latest \
+            TappedOutIsle-for-friends.zip OpenMagic-online-windows.zip OpenMagic-online-linux.tar.gz
+          echo "Published: https://github.com/$GH_REPO/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,170 @@
+# Builds the three files of a release, and tries them out on Linux and on Windows.
+#
+# This publishes nothing. "Release" does, after it has run all of this again. In a pull request this only shows that it still
+# works; the files are then under "Actions" for a day, for everybody who is signed in to GitHub.
+name: Files of a release
+on:
+  workflow_call:
+  pull_request:
+    paths: [.github/workflows/packages.yml, "tools/*.py", tools/friends/start-on-linux.sh]
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      online: ${{ steps.parts.outputs.online }}
+    env:
+      GODOT_FILES: https://github.com/godotengine/godot/releases/download/4.8-stable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: table
+      - uses: actions/checkout@v4
+        with:
+          repository: Xioshiva/openmagic-stack-online
+          ref: main
+          path: online
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: Xioshiva/openmagic-stack-web
+          ref: main
+          path: web
+          fetch-depth: 0
+      - name: Take versions with the same rules engine
+        id: parts
+        run: |
+          python3 table/tools/release.py choose online web
+          git -C web submodule update --init --depth 1
+          echo "online=$(git -C online rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Get what builds programs for both systems
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown,x86_64-pc-windows-gnu && rustup default stable
+          sudo apt-get update -q && sudo apt-get install -qy gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 cmake
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install -q cargo-zigbuild==0.25.1 ziglang==0.17.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: Get Godot and its empty programs
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "$GODOT_FILES/Godot_v4.8-stable_linux.x86_64.zip"
+          curl -sSfLO "$GODOT_FILES/Godot_v4.8-stable_export_templates.tpz"
+          sha512sum --check << END
+          3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b  Godot_v4.8-stable_linux.x86_64.zip
+          1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307  Godot_v4.8-stable_export_templates.tpz
+          END
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          folder="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$folder"
+          unzip -qj Godot_v4.8-stable_export_templates.tpz templates/version.txt "templates/linux_*.x86_64" "templates/windows_*_x86_64*.exe" -d "$folder"
+          rm Godot_*
+      - name: The web page
+        working-directory: web
+        run: |
+          version=$(cargo tree --manifest-path engine/Cargo.toml -p rules-wasm --depth 1 --prefix none | sed -n 's/^wasm-bindgen v//p')
+          name=wasm-bindgen-$version-x86_64-unknown-linux-musl
+          curl -sSfL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$name.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          PATH="$RUNNER_TEMP/$name:$PATH" engine/crates/wasm/build.sh web
+          ./bundle.sh "$RUNNER_TEMP/page.html"
+      - name: For whoever hosts a game
+        working-directory: online
+        run: |
+          mkdir ../files
+          commit=$(git -C ../web rev-parse --short HEAD)
+          python3 package/package.py "$RUNNER_TEMP/page.html" "$commit" ../files/OpenMagic-online-windows.zip
+          python3 package/package.py "$RUNNER_TEMP/page.html" "$commit" ../files/OpenMagic-online-linux.tar.gz
+      - name: For everybody who plays
+        run: python3 table/tools/for_friends.py "$RUNNER_TEMP/godot" files/TappedOutIsle-for-friends.zip
+      - name: Play online with the 3D table and the server from the package
+        shell: bash  # with pipefail
+        run: |
+          tar xzf files/OpenMagic-online-linux.tar.gz -C "$RUNNER_TEMP"
+          mkdir -p table/engine/target/release
+          cp table/engine/target/for-friends/x86_64-unknown-linux-gnu/release/librules_godot.so table/engine/target/release
+          "$RUNNER_TEMP/godot" --headless --path table --import
+          "$RUNNER_TEMP/godot" --headless --path table --script res://test/online.gd -- "$RUNNER_TEMP/OpenMagic-online/online-server" 2>&1 | tee "$RUNNER_TEMP/online.log"
+          # Godot goes on after an error in a script.
+          if grep -q "SCRIPT ERROR" "$RUNNER_TEMP/online.log"; then exit 1; fi
+      - name: The text for the page of the release
+        run: |
+          python3 table/tools/release.py notes online web files > notes.md
+          cat notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files
+          path: files
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: text
+          path: notes.md
+          retention-days: 1
+
+  # As somebody who has downloaded them, but without a picture.
+  try:
+    name: Try on ${{ matrix.system }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Linux
+            runner: ubuntu-latest
+            host: OpenMagic-online-linux.tar.gz
+            end: ""
+            table: TappedOutIsle.x86_64
+          - system: Windows
+            runner: windows-latest
+            host: OpenMagic-online-windows.zip
+            end: .exe
+            table: TappedOutIsle.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Xioshiva/openmagic-stack-online
+          ref: ${{ needs.build.outputs.online }}
+          path: online
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: files
+          path: files
+      - name: Unpack them
+        run: |
+          case "$RUNNER_OS" in
+            Windows) 7z x -y -bd files/TappedOutIsle-for-friends.zip && 7z x -y -bd "files/${{ matrix.host }}" ;;
+            *) unzip -q files/TappedOutIsle-for-friends.zip && tar xzf "files/${{ matrix.host }}" ;;
+          esac
+          ls -l TappedOutIsle OpenMagic-online
+      - name: The table plays a game by itself
+        timeout-minutes: 10
+        run: |
+          "TappedOutIsle/${{ matrix.table }}" --headless -- --check 2>&1 | tee check.log
+          grep -q "check: ok" check.log
+          if grep -q "SCRIPT ERROR" check.log; then exit 1; fi
+      - name: The server lets others play
+        timeout-minutes: 5
+        run: node online/clients/js/test.mjs "$PWD/OpenMagic-online/online-server${{ matrix.end }}"
+      - name: The server hands out the web page
+        timeout-minutes: 2
+        working-directory: OpenMagic-online
+        run: |
+          ./online-server${{ matrix.end }} --no-data --web web > ../server.log 2>&1 &
+          curl -sSf --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:7777/health
+          curl -sSf --output ../page.html http://127.0.0.1:7777/
+          cmp ../page.html web/index.html
+          kill %1
+      - name: The Discord bot starts
+        run: OpenMagic-online/online-discord${{ matrix.end }} --help
