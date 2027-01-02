@@ -69,6 +69,8 @@ static var pixels := 0.0
 const READABLE := 12.0
 const LETTERS := 0.0157
 const MOST := 1.9
+## How much wider a plate is than its words.
+const MARGIN := 0.01
 
 var _badge: Label3D
 var _notes: Label3D
@@ -76,8 +78,8 @@ var _badge_plate: MeshInstance3D
 var _notes_plate: MeshInstance3D
 var _shade: MeshInstance3D
 var _zzz: Zzz
-## How it was written the last time: whether on the battlefield, its printed strength, and how many lie there.
-var _write_like := [false, "", 1]
+## How it was written the last time: whether on the battlefield, its printed strength, how many lie there and what it gained.
+var _write_like := [false, "", 1, PackedStringArray()]
 ## The keywords that it has, or had when it was last on the battlefield, as the bits of CardPowers.
 var powers := 0
 ## What is to be seen of them, once it had any.
@@ -188,7 +190,7 @@ func _fit_plate(plate: MeshInstance3D, label: Label3D) -> void:
 	plate.visible = label.text != ""
 	if plate.visible:
 		var words := _badge_font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size) * label.pixel_size
-		var size := Vector2(maxf(words.x + 0.01, words.y * 0.9), words.y * 0.86)
+		var size := Vector2(maxf(words.x + MARGIN, words.y * 0.9), words.y * 0.86)
 		(plate.mesh as PlaneMesh).size = size
 		plate.set_instance_shader_parameter("size", size)
 		plate.set_instance_shader_parameter("border", label.modulate)
@@ -338,10 +340,10 @@ func dress(front: Material, back: Material) -> void:
 
 
 ## Writes on the card what is different now: size, damage and counters. `count` is for equal cards on
-## a pile: 0 for one below the top.
-func write(card: Dictionary, on_battlefield: bool, printed_strength: String, count := 1) -> void:
+## a pile: 0 for one below the top. `gained` is what it has now beyond what is printed on it, see Gained.
+func write(card: Dictionary, on_battlefield: bool, printed_strength: String, count := 1, gained := PackedStringArray()) -> void:
 	data = card
-	_write_like = [on_battlefield, printed_strength, count]
+	_write_like = [on_battlefield, printed_strength, count, gained]
 	if card and on_battlefield:
 		powers = CardPowers.of(card)
 	_show_signs(powers if card and on_battlefield and count > 0 else 0)
@@ -354,6 +356,7 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	if count > 1:
 		notes.append("×%d" % count)
 	notes.append_array(Wording.notes(card))
+	notes.append_array(gained)
 	var sick := Wording.has_summoning_sickness(card)
 	# The letters above it say so already, and words would cover the picture of every new creature.
 	if sick and (pointed_at or not Zzz.are_shown):
@@ -364,7 +367,7 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 ## For when the same card has to say something else, because of the mouse or an option.
 func write_again() -> void:
 	if data:
-		write(data, _write_like[0], _write_like[1], _write_like[2])
+		write.callv([data] + _write_like)
 
 
 ## Every step of the game comes here for every card, and letters are slow to build. So only what is new is written.
@@ -386,6 +389,11 @@ func _show_words(strength: String, color: Color, notes: String, sick: bool) -> v
 	_notes.line_spacing = -8
 	_fit_plate(_badge_plate, _badge)
 	_fit_plate(_notes_plate, _notes)
+	# Long ones get smaller, so that they don't reach over the cards beside it.
+	var wide: float = (_notes_plate.mesh as PlaneMesh).size.x
+	if wide > WIDTH:
+		_notes.font_size = floori(_notes.font_size * (WIDTH - MARGIN) / (wide - MARGIN))
+		_fit_plate(_notes_plate, _notes)
 	turn_words()
 
 

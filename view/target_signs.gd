@@ -95,7 +95,7 @@ func _process(delta: float) -> void:
 		_lit[seat] = move_toward(_lit[seat], 1.0 if seat == under and can else 0.0, delta * 7)
 		_turn[seat] = fposmod(_turn[seat] + delta * (0.25 + 1.6 * _lit[seat]), TAU)
 		# On the chest. One's own character is not there to be seen, so its sign is over the life total.
-		var here := view.people[seat].visible
+		var here := view.people[seat].is_visible_in_tree()
 		one.global_position = view.people[seat].top() - Vector3(0, 0.78, 0) if here else view.life_point(seat) + Vector3(0, 0.075, 0)
 		one.scale = Vector3.ONE * (1.0 if here else 0.6)
 		one.set_instance_shader_parameter("shown", smoothstep(0, 1, _shown[seat]))

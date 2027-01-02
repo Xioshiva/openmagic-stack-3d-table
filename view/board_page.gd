@@ -261,6 +261,7 @@ func _button(one: Array) -> Button:
 	notes.append_array(one[2])
 	if not which and not pile:
 		notes.append_array(Wording.notes(card))
+		notes.append_array(Gained.few(Gained.words(card, _printed(card))))
 		if Wording.has_summoning_sickness(card):
 			notes.append("Summoning sickness")
 	_write_on(out, notes, Wording.strength(card) if not which and not pile else "")
@@ -302,6 +303,10 @@ func _refresh_pictures(key: String) -> void:
 		_point_at(_card)
 
 
+func _printed(card: Dictionary) -> Dictionary:
+	return faces.definition.call(card.card) if faces else {}
+
+
 ## The card that is read at the side. The last one stays there.
 func _point_at(card: Dictionary) -> void:
 	_card = card
@@ -313,7 +318,7 @@ func _point_at(card: Dictionary) -> void:
 		return
 	if faces:
 		(%Picture as TextureRect).texture = faces.large_picture(card)
-	(%Words as Label).text = Wording.all_about(game, card, game.seat)
+	(%Words as Label).text = Wording.all_about(game, card, game.seat, _printed(card))
 	if game.settings.get("explain", true):
 		(%Explained as Label).text = "\n".join(Keywords.lines(card))
 

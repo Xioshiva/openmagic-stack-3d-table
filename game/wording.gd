@@ -432,19 +432,27 @@ static func about(card: Dictionary, names: Array, me: int, band := [], partner_n
 	return out
 
 
-## Everything to be known about a card, for reading it beside its picture. `game` can be null if nobody plays yet.
-static func all_about(game: TableGame, card: Dictionary, me: int) -> String:
+## Everything to be known about a card, for reading it beside its picture. `game` can be null if nobody plays yet. With
+## its definition, `printed`, this also says what it gained and lost.
+static func all_about(game: TableGame, card: Dictionary, me: int, printed := {}) -> String:
 	var lines := PackedStringArray()
 	var now: Dictionary = card.now
+	var lies: bool = game != null and card in game.state.view.battlefield
 	if now.name == "" and card.get("known_as"):
 		lines.append(card.known_as)
 	else:
 		lines.append(now.name if now.name else "A face-down card")
 		var strong := strength(card)
 		lines.append(type_line(now, card.token) + ("   " + strong if strong else ""))
-		lines.append_array(about(card, game.state.names if game else [], me, mates(game, card.get("id", -1)) if game else [], partner(game, card) if game else "", game and card in game.state.view.battlefield))
+		lines.append_array(about(card, game.state.names if game else [], me, mates(game, card.get("id", -1)) if game else [], partner(game, card) if game else "", lies))
 		if card.text:
 			lines.append(rules(card.text))
+	var gained := Gained.words(card, printed)
+	if gained:
+		lines.append("Now: " + ", ".join(gained))
+	var lost := Gained.lost(card, printed) if lies else PackedStringArray()
+	if lost:
+		lines.append("Now without: " + ", ".join(lost))
 	for kind: String in card.counters:
 		if kind not in ["loyalty", "defense"]:  # they stand behind the types
 			lines.append("%d × %s counter" % [card.counters[kind], kind])
