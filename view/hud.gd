@@ -168,8 +168,8 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	_last_lines.text = Signs.text("\n".join(PackedStringArray(game.log.slice(-LAST_LINES))))
 	if view.result != null and not _over:
 		_over = true
-		# After everyone saw the last blow.
-		get_tree().create_timer(1.8).timeout.connect(func() -> void:
+		# After everyone saw the last blow, and how who lost took it.
+		get_tree().create_timer(3.4).timeout.connect(func() -> void:
 			if is_inside_tree() and not is_instance_valid(_summary):
 				show_summary(game))
 	if piles:

@@ -251,6 +251,21 @@ func held_cards() -> Transform3D:
 	return global_transform * hand * _fan
 
 
+## Below the eyes, if they can be found, and otherwise about where they are.
+func below_eyes() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	if not _rest.has("head"):
+		return out
+	var head := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("head"))
+	if _eyes:
+		for at in _eyes.below():
+			out.append(head * _to_head * at)
+	else:
+		for side: float in [-0.05, 0.05]:
+			out.append(face() + global_basis.x * side)
+	return out
+
+
 ## Playing a card also takes a word or two.
 func reach() -> void:
 	super()
@@ -327,12 +342,13 @@ func _measure() -> void:
 
 func _animate_body(delta: float) -> void:
 	var time: float = _time * temper.pace
-	var lively: float = temper.lively
+	var lively: float = temper.lively * (1 - 0.8 * slump)
 	# Breathing, and slowly shifting the weight
 	var breath := sin(time * 1.6)
 	_bend("chest", Vector3.RIGHT, breath * -0.012)
 	for side: String in ["shoulder_L", "shoulder_R"]:
-		_bend(side, Vector3.BACK, breath * (0.012 if side == "shoulder_L" else -0.012))
+		# They hang, and jump up in a fright and with every sob.
+		_bend(side, Vector3.BACK, (breath * 0.012 - 0.2 * slump + 0.16 * fright + 0.05 * sob) * (1 if side == "shoulder_L" else -1))
 	_bend("spine", Vector3.BACK, 0.018 * lively * (sin(time * 0.37) + 0.5 * sin(time * 0.83 + 2)))
 	_bend("spine", Vector3.UP, 0.025 * lively * sin(time * 0.29 + 1))
 
@@ -340,7 +356,7 @@ func _animate_body(delta: float) -> void:
 	var lean := 0.36 * sin(_gesture * PI)
 	match feeling:
 		"sad":
-			lean += 0.15 * strength
+			lean += 0.15 * strength + 0.15 * slump - 0.2 * fright + 0.025 * sob
 		"surprised":
 			lean -= 0.12 * strength
 		"angry":
@@ -367,8 +383,9 @@ func _animate_body(delta: float) -> void:
 		_bend(bone, Vector3.RIGHT, _swing.y * LOOSE[bone])
 	if not _speaks:
 		_animate_mouth(delta)
-	# Now and then an ear moves by itself.
+	# Now and then an ear moves by itself. Of somebody sad they hang down to the sides.
 	for side: String in ["ear_L", "ear_R"]:
+		_bend(side, Vector3.BACK, 0.55 * slump * (-1 if side == "ear_L" else 1))
 		_bend(side, Vector3.RIGHT, 0.2 * pow(maxf(0, sin(time * 0.9 + (1.0 if side == "ear_L" else 0.0))), 24))
 
 
@@ -388,6 +405,7 @@ func _animate_mouth(delta: float) -> void:
 			smile = -0.7 * strength
 		"sad":
 			smile = -strength
+			open = maxf(open, 0.5 * fright + (0.12 + 0.12 * sob) * weeps)
 	_open = lerpf(_open, maxf(open, 0), 1 - exp(-22 * delta))
 	_smile = lerpf(_smile, smile, 1 - exp(-9 * delta))
 	_bend("jaw", Vector3.RIGHT, _open * JAW)
@@ -441,7 +459,8 @@ func _animate_head(delta: float) -> void:
 	var tilt := gaze.tilt + idle.tilt
 	match feeling:
 		"sad":
-			look.y -= 0.3 * strength
+			look.y += -0.3 * strength * (1 - 0.9 * slump) + 0.45 * fright + 0.04 * sob
+			tilt += 0.1 * slump
 		"happy":
 			look.y += 0.12 * sin(time * 8) * strength
 			tilt += 0.1 * sin(time * 5) * strength
@@ -607,6 +626,10 @@ func _animate_face(delta: float) -> void:
 	# Lids go down with the eyes.
 	var low := 0.24 * clampf(-gaze.eyes.y / gaze.reach.y, 0, 1) * (1 - strength)
 	values.blink = 0.0 if feeling == "relaxed" and strength > 0.5 else maxf(maxf(gaze.closed, low), idle.lids * (1 - strength)) * (1 - values.happy)
+	if feeling == "sad":
+		values.blink = maxf(values.blink * (1 - fright), 0.25 * slump + 0.5 * weeps)
+		values.surprised = fright
+		values.sad *= 1 - fright
 	for face in _faces:
 		var mesh: MeshInstance3D = face[0]
 		var shapes: Dictionary = face[1]

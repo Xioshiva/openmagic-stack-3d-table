@@ -348,6 +348,13 @@ static func held(fan: Transform3D, index: int, count: int, lifted := 0.0) -> Tra
 	return fan * turned
 
 
+## Where somebody who is out has put down their cards, as a fan with the backs up: beside their life if only two play.
+## With more, their permanents are gone, and the cards lie there.
+func laid_down(seat: int) -> Transform3D:
+	var at := Vector2(0.47, 0.9) if players == 2 else Vector2(0, 0.73)
+	return Transform3D(seat_space(seat).basis * Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), _point(seat, at, 0.006))
+
+
 ## What is on the stack floats over the middle of the table, as large as in a hand: the first thing at the left, and what
 ## resolves next at the right, before the others. Two players have cards in the middle, so there it begins at the right.
 ## The middle belongs to attackers in a fight, and then it is smaller and above the table.

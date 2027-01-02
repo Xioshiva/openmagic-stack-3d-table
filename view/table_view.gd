@@ -10,6 +10,8 @@ const THICK := 0.45
 const AWAY := 5.0
 ## How far a creature is lifted while the player chooses whom it fights.
 const PICKED_UP := 0.035
+## How many seconds the cards still lie there that somebody put down who is out, if the others play on.
+const LIES := 3.5
 const LIFE_TOKEN := preload("res://view/life_token.tscn")
 
 var game: TableGame
@@ -25,6 +27,7 @@ var _layout: TableLayout
 var _back: StandardMaterial3D
 var cards := {}  # id: Card3D
 var _hands: Array[Array] = []  # the cards that others hold, by seat
+var _clearing := {}  # seat: true, while the cards of somebody who is out still lie there
 var _libraries: Array[Card3D] = []
 var _attraction_decks := {}  # seat: Card3D, only for players who have one
 var _lives: Array[LifeToken] = []
@@ -160,6 +163,14 @@ func held_by(seat: int) -> Array:
 ## The card that follows the mouse, or null.
 func dragged() -> Card3D:
 	return _input.dragged if is_instance_valid(_input.dragged) else null
+
+
+## Where the fan of cards is that somebody else holds. Whoever is out has put it down before them, still face down.
+func _fan_of(seat: int) -> Transform3D:
+	var who := people[seat]
+	if not who.beaten:
+		return who.held_cards()
+	return _layout.laid_down(seat)
 
 
 ## The player whose cards, character, name or life total are under the mouse, or -1. One's own hand is always there, so it says
@@ -318,7 +329,7 @@ func _place_cards() -> void:
 		for i in hand.size():
 			var c: Dictionary = hand[i]
 			var before_us: bool = p.id == _open_hand or p.id == game.seat
-			_put(wanted, c, TableLayout.hand(rig.camera, i, hand.size(), false) if before_us else TableLayout.held(people[p.id].held_cards(), i, hand.size()), false)
+			_put(wanted, c, TableLayout.hand(rig.camera, i, hand.size(), false) if before_us else TableLayout.held(_fan_of(p.id), i, hand.size()), false)
 			# One's own cards wait below the edge while another hand is open.
 			cards[c.id].set_meta("hand" if before_us else "held", [i, hand.size(), p.id])
 			cards[c.id].quick = before_us
@@ -488,6 +499,9 @@ func _place_hidden_cards() -> void:
 			continue
 		var held: Array = _hands[p.id]
 		var hidden: int = 0 if _undealt else p.hand_size - _hand_of(p.id).size()
+		if p.lost and held and not hidden:
+			_clear_away(p.id)
+			continue
 		while held.size() < hidden:
 			var card := _new_card(-1)
 			card.collision_layer = 0
@@ -497,6 +511,23 @@ func _place_hidden_cards() -> void:
 			_launch(card, p.id, held.size() - 1)
 		while held.size() > hidden:
 			held.pop_back().queue_free()
+
+
+## The cards of somebody who is out have left the game. They still lie where they were put down for a moment, and then
+## they vanish.
+func _clear_away(seat: int) -> void:
+	if _clearing.has(seat):
+		return
+	_clearing[seat] = true
+	create_tween().tween_callback(func() -> void:
+		_clearing.erase(seat)
+		if not game.state.view.players[seat].lost:
+			return
+		var gone: Array = _hands[seat]
+		_hands[seat] = []
+		for card: Card3D in gone:
+			card.goal = card.goal.scaled_local(Vector3.ONE * 0.05)
+			create_tween().tween_callback(card.queue_free).set_delay(0.5)).set_delay(LIES)
 
 
 ## One card that is as thick as a whole deck, face down.
@@ -702,7 +733,7 @@ func _process(delta: float) -> void:
 			card.goal = TableLayout.hand(camera, at[0], at[1], card == hovered, _hand_down if at[2] == _open_hand else AWAY)
 		elif card.has_meta("held"):
 			var at: Array = card.get_meta("held")
-			card.goal = TableLayout.held(people[at[2]].held_cards(), at[0], at[1])
+			card.goal = TableLayout.held(_fan_of(at[2]), at[0], at[1])
 		elif card.has_meta("stack"):
 			var at: Array = card.get_meta("stack")
 			card.goal = _layout.stack(camera, at[0], at[1], TableLayout.is_wide(card.data))
@@ -724,9 +755,9 @@ func _process(delta: float) -> void:
 	var thinks: int = state.waiting_for if state.waiting_for != null else state.active
 	for seat in _hands.size():
 		var who := people[seat]
-		var fan := who.held_cards()
+		var fan := _fan_of(seat)
 		var count := _hands[seat].size()
-		who.holding = 0 if _undealt or seat == game.seat else game.state.view.players[seat].hand_size
+		who.holding = 0 if _undealt or seat == game.seat or who.beaten else maxi(count, game.state.view.players[seat].hand_size)
 		who.alone = false
 		who.busy = seat == thinks
 		for i in count:

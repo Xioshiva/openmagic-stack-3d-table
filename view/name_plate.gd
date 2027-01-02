@@ -14,6 +14,7 @@ var _color := Color.WHITE
 var _edge: Variant  # the color of its frame now
 var _lost := false
 var _fading: Tween
+var _mourning: Tween
 
 
 func _ready() -> void:
@@ -42,6 +43,8 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 		if marked or active:
 			colors["#1d2250"] = edge.darkened(0.62)
 		add_theme_stylebox_override("panel", Style.frame(Style.drawing("plate", colors), Vector2(20, 20), Vector2(12, 7), 7))
+	if p.lost != _lost:
+		_mourn(p.lost)
 	_lost = p.lost
 	(%Life as Label).text = "out" if p.lost else str(int(p.life))
 	var cards := "hand %d   library %d" % [p.hand_size, p.library_size]
@@ -61,6 +64,22 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 	if commander_damage:
 		facts.append("commander damage %d" % commander_damage)
 	_show_facts("   ".join(facts))
+
+
+## Whoever is out of the game hangs their head here as well. From above one sees no characters.
+func _mourn(now: bool) -> void:
+	var picture := %Portrait as TextureRect
+	if _mourning:
+		_mourning.kill()
+	if not now:
+		picture.material = null
+		return
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://view/ui/sorrow.gdshader")
+	picture.material = paint
+	_mourning = create_tween()
+	_mourning.tween_method(func(how: float) -> void: paint.set_shader_parameter("sorrow", how), 0.0, 1.0, 1.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_mourning.tween_method(func(how: float) -> void: paint.set_shader_parameter("tears", how), 0.0, 5.0, 4.5)
 
 
 func add_fact(words: String) -> void:

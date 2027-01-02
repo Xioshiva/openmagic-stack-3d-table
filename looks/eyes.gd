@@ -130,6 +130,14 @@ func _add(part: Dictionary, paint: Material) -> void:
 	_balls.append({"middle": part.middle, "radius": part.radius, "out": atan2(way.x, way.z), "parts": [[show, part.far / part.radius]]})
 
 
+## The place under each eye where tears come from, in the space of the mesh.
+func below() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for ball in _balls:
+		out.append(ball.middle + Vector3(sin(ball.out), 0, cos(ball.out)) * ball.radius * 0.9 + Vector3(0, -ball.radius * 0.75, 0))
+	return out
+
+
 ## Turns both eyes towards a point in the space of the mesh.
 func look_at(point: Vector3) -> void:
 	for ball in _balls:

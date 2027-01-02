@@ -6,6 +6,8 @@ extends Node3D
 
 ## The mouse finds characters in this layer.
 const LAYER := 8
+## How high a pawn sits.
+const SEAT := 0.33
 const FEELINGS: Array[String] = ["happy", "sad", "angry", "surprised", "relaxed"]
 
 ## The point that the character looks at, in the world, and how wide the thing is that it looks at.
@@ -27,6 +29,14 @@ var busy := false
 var alone := true
 ## What it does while it has nothing to do.
 var idle := Idle.new()
+## Whether this one is out of the game. See `give_up`.
+var beaten := false
+## From 0 to 1, how far it has sunk down since then.
+var slump := 0.0
+## The first fright, and how much it weeps, both from 0 to 1, and the shaking while it does, from -1 to 1.
+var fright := 0.0
+var weeps := 0.0
+var sob := 0.0
 ## What the voice of a real player does to the mouth: how much it shows of aa, oh and ee, from 0 to 1.
 var spoken := Vector3.ZERO
 ## From 0 to 1, how far one of the held cards is pulled up, for a better look at it. See `consider`.
@@ -34,13 +44,29 @@ var lifted := 0.0
 ## Which one that is.
 var lifted_card := 0
 
+## How long the fright lasts, how long it takes to sink down after that, and when the first tears end.
+const FRIGHT := 0.5
+const SINKS := 1.2
+const DRIES := 6.0
+## After those, a tear falls about this often, in seconds.
+const TEAR := 8.0
+
 var _time := randf() * 10.0
 var _lift_until := 0.0
 var _feel_until := 0.0
 var _felt_since := 0.0
 var _gesture := 0.0
+var _beaten_for := 0.0
+## Whether it shows more of its sorrow than how it sits.
+var _openly := true
+var _sunk := 0.0
+var _tears: Tears
+## The part of a pawn that bends.
+var _body: Node3D
 var _head: Node3D
 var _mouth: Node3D
+var _frown: Node3D
+var _brows: Array[Node3D] = []
 var _pupils: Array[Node3D] = []
 var _arm: Node3D
 var _other_arm: Node3D
@@ -62,6 +88,66 @@ func laugh() -> float:
 	return strength * smoothstep(0.0, 0.15, t) * smoothstep(0.95, 0.65, t) if feeling == "happy" else 0.0
 
 
+## This one is out of the game: after a fright it sinks down with its face in its hands and weeps, and then it sits there
+## sadly until `take_heart`. With `long_ago` it has done all that already, as in a game from the disk. Without `openly`
+## it only sinks down.
+func give_up(long_ago := false, openly := true) -> void:
+	if beaten:
+		return
+	feel("sad", INF)
+	beaten = true
+	_openly = openly
+	_beaten_for = DRIES if long_ago else 0.0
+	_sunk = 1.0 if long_ago else 0.0
+	_lift_until = 0.0
+	idle.grieves = true
+	if openly and not long_ago:
+		idle.begin("weep")
+
+
+## Sits up again.
+func take_heart() -> void:
+	if not beaten:
+		return
+	beaten = false
+	idle.grieves = false
+	feel("", 0)
+
+
+## Moves the sorrow on.
+func _grieve(delta: float) -> void:
+	if not beaten and _sunk <= 0:
+		return
+	if beaten and _time >= _feel_until:
+		# After whatever it felt in between.
+		feel("sad", INF)
+	_beaten_for += delta
+	var t := _beaten_for
+	_sunk = move_toward(_sunk, 1.0 if beaten and (t > FRIGHT or not _openly) else 0.0, delta / SINKS)
+	fright = smoothstep(0, 0.14, t) * smoothstep(FRIGHT + 0.25, FRIGHT - 0.05, t) if beaten and _openly else 0.0
+	weeps = smoothstep(FRIGHT + 0.5, FRIGHT + 1.2, t) * smoothstep(DRIES, DRIES - 1.2, t) * _sunk if _openly else 0.0
+	# In bursts, with a breath between them.
+	sob = sin(t * 21) * smoothstep(-0.1, 0.5, sin(t * 3.3)) * weeps
+	# Later, a deep sigh now and then.
+	var sigh := pow(maxf(0, sin(t * 0.7)), 8) * smoothstep(DRIES, DRIES + 2, t)
+	slump = smoothstep(0, 1, _sunk) * (1 - 0.22 * sigh)
+	if not _openly:
+		return
+	if not _tears:
+		_tears = Tears.new()
+		add_child(_tears)
+	var pause := INF if not beaten or t < FRIGHT + 0.7 else 0.42 if t < DRIES - 0.8 else TEAR
+	_tears.step(delta, below_eyes(), pause)
+
+
+## Where tears come from, in the world.
+func below_eyes() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for eye in _pupils:
+		out.append(eye.global_position + _head.global_basis * Vector3(signf(eye.position.x) * 0.012, -0.036, 0.022))
+	return out
+
+
 ## Moves the free hand, as if to play a card.
 func reach() -> void:
 	_gesture = 1.0
@@ -76,6 +162,7 @@ func consider(which: int, seconds := 1.2) -> void:
 
 ## The game is over, or left.
 func go_free() -> void:
+	take_heart()
 	feel("", 0)
 	holding = 0
 	busy = false
@@ -122,7 +209,8 @@ func _process(delta: float) -> void:
 	_time += delta
 	strength = move_toward(strength, 1.0 if _time < _feel_until else 0.0, delta * 4)
 	_gesture = move_toward(_gesture, 0.0, delta * 0.85)
-	idle.step(delta, temper, holding > 0, busy, _gesture <= 0 and lifted <= 0 and _time > _feel_until, alone)
+	_grieve(delta)
+	idle.step(delta, temper, holding > 0, busy and not beaten, beaten or _gesture <= 0 and lifted <= 0 and _time > _feel_until, alone)
 	lifted = move_toward(lifted, 1.0 if _time < _lift_until and holding > 0 else 0.0, delta * 3)
 	animate(delta)
 
@@ -132,21 +220,35 @@ func animate(delta: float) -> void:
 	if not _head:
 		return
 	var time: float = _time * temper.pace
-	var there := _head.get_parent_node_3d().to_local(looking_at) - _head.position
+	var sad := strength if feeling == "sad" else 0.0
+	_body.transform = Transform3D(Basis(Vector3.RIGHT, 0.3 * slump - 0.13 * fright + 0.02 * sob), Vector3(0, SEAT, 0)) * Transform3D(Basis.IDENTITY, Vector3(0, -SEAT, 0))
+	var there := _body.to_local(looking_at) - _head.position
 	gaze.follow(Vector2(atan2(there.x, there.z), atan2(there.y, Vector2(there.x, there.z).length())), atan2(wide / 2, there.length()), temper, delta)
 	# It nods a little with every syllable. Between them, and while it is silent, its mouth is a line.
-	_mouth.scale = Vector3(1.0 - 0.35 * spoken.y + 0.25 * spoken.z, 0.12 + 1.1 * spoken.x + 1.0 * spoken.y + 0.45 * spoken.z, 0.35)
-	_head.rotation = Vector3(-gaze.head.y + idle.nod + 0.12 * (spoken.x + spoken.y + spoken.z) + (0.35 * strength if feeling == "sad" else 0.0), gaze.head.x + idle.shake * 2, gaze.tilt + idle.tilt)
+	_frown.visible = sad > 0.4 and fright < 0.3 and spoken.length() < 0.1
+	_mouth.visible = not _frown.visible
+	_mouth.scale = Vector3(1.0 - 0.35 * spoken.y + 0.25 * spoken.z, 0.12 + 1.1 * spoken.x + 1.0 * spoken.y + 0.45 * spoken.z + 0.9 * fright, 0.35)
+	_head.rotation = Vector3(-gaze.head.y + idle.nod + 0.12 * (spoken.x + spoken.y + spoken.z) + 0.35 * sad * (1 - 0.8 * slump) + 0.05 * sob, gaze.head.x + idle.shake * 2, gaze.tilt + idle.tilt + 0.12 * slump)
 	for pupil in _pupils:
 		pupil.rotation = Vector3(-gaze.eyes.y, gaze.eyes.x, 0) * 1.7
-		pupil.scale.y = lerpf(1.0, 0.08, maxf(gaze.closed, idle.lids))
+		pupil.scale.y = lerpf(1.0, 0.08, maxf(maxf(gaze.closed, idle.lids), 0.3 * slump + 0.45 * weeps))
+	for brow in _brows:
+		# The inner ends go up.
+		brow.rotation.z = signf(brow.position.x) * lerpf(0.1, -0.42, maxf(sad, fright * 0.5))
+		brow.position.y = 0.072 + 0.02 * fright + 0.006 * sad
 	var jump := absf(sin(time * 9)) * 0.03 if feeling in ["happy", "surprised"] else -0.03 if feeling == "sad" else 0.0
-	_head.position.y = 0.95 + sin(time * 1.8) * 0.004 + jump * strength
+	_head.position.y = 0.95 + sin(time * 1.8) * 0.004 + jump * strength - 0.03 * slump + 0.025 * fright
 	# The hands hang around the body. The right one goes to the table, and the left one holds the cards.
 	_grip = move_toward(_grip, 1.0 if holding > 0 else 0.0, delta * 2)
 	var played := sin(_gesture * PI)
-	_arm.position = _round(idle.right).lerp(Vector3(-0.2, 0.72, 0.42), played)
-	_other_arm.position = _round(idle.left).lerp(Vector3(0.06, 0.66, 0.22), smoothstep(0, 1, _grip))
+	_arm.position = _hand(idle.right).lerp(Vector3(-0.2, 0.72, 0.42), played)
+	_other_arm.position = _hand(idle.left).lerp(Vector3(0.06, 0.66, 0.22), smoothstep(0, 1, _grip))
+
+
+## Where a hand of a pawn is, also one that lies on the head when that moves.
+func _hand(hand: Idle.Hand) -> Vector3:
+	var at := _round(hand)
+	return at.lerp(_body.transform * at, hand.head)
 
 
 ## A pawn is not as wide as others, and its hands float next to it.
@@ -165,12 +267,14 @@ static func pawn(color: Color) -> TableCharacter:
 	var wood := _paint(Color("5a3a22"), 0.55)
 	out._part(Shapes.turned([Vector2(0, 0), Vector2(0.15, 0), Vector2(0.155, 0.012), Vector2(0.14, 0.03), Vector2(0.06, 0.05), Vector2(0.045, 0.08), Vector2(0.06, 0.14), Vector2(0.045, 0.2),
 		Vector2(0.06, 0.24), Vector2(0.19, 0.255), Vector2(0.205, 0.265), Vector2(0.205, 0.29), Vector2(0.19, 0.3), Vector2(0, 0.3)]), wood, Vector3.ZERO)
+	out._body = Node3D.new()
+	out.add_child(out._body)
 	out._part(Shapes.turned([Vector2(0.17, 0.295), Vector2(0.195, 0.305), Vector2(0.2, 0.33), Vector2(0.19, 0.36), Vector2(0.165, 0.38), Vector2(0.17, 0.4), Vector2(0.16, 0.44),
-		Vector2(0.125, 0.54), Vector2(0.095, 0.66), Vector2(0.082, 0.76), Vector2(0.085, 0.8), Vector2(0, 0.83)], 48), skin, Vector3.ZERO)
-	out._part(Shapes.turned([Vector2(0.08, 0.765), Vector2(0.12, 0.775), Vector2(0.142, 0.79), Vector2(0.142, 0.8), Vector2(0.12, 0.815), Vector2(0.075, 0.822)], 48), dark, Vector3.ZERO)
+		Vector2(0.125, 0.54), Vector2(0.095, 0.66), Vector2(0.082, 0.76), Vector2(0.085, 0.8), Vector2(0, 0.83)], 48), skin, Vector3.ZERO, out._body)
+	out._part(Shapes.turned([Vector2(0.08, 0.765), Vector2(0.12, 0.775), Vector2(0.142, 0.79), Vector2(0.142, 0.8), Vector2(0.12, 0.815), Vector2(0.075, 0.822)], 48), dark, Vector3.ZERO, out._body)
 	out._head = Node3D.new()
 	out._head.position.y = 0.95
-	out.add_child(out._head)
+	out._body.add_child(out._head)
 	out._part(_ball(0.155), skin, Vector3.ZERO, out._head)
 	out._part(Shapes.turned([Vector2(0.03, 0.14), Vector2(0.02, 0.16), Vector2(0.032, 0.178), Vector2(0.02, 0.198), Vector2(0, 0.203)], 24), dark, Vector3.ZERO, out._head)
 	for side: float in [-1.0, 1.0]:
@@ -183,7 +287,10 @@ static func pawn(color: Color) -> TableCharacter:
 		var brow := out._part(_ball(0.03), dark, Vector3(side * 0.062, 0.072, 0.132), out._head)
 		brow.scale = Vector3(1.1, 0.28, 0.4)
 		brow.rotation = Vector3(-0.4, 0, side * 0.1)
+		out._brows.append(brow)
 	out._mouth = out._part(_ball(0.036), _paint(Color("2a0f14"), 0.4), Vector3(0, -0.062, 0.138), out._head)
+	out._frown = out._part(_frown_on(0.155), _paint(Color("2a0f14"), 0.4), Vector3.ZERO, out._head)
+	out._frown.hide()
 	out._arm = out._part(_ball(0.045), dark, Vector3(-0.2, 0.62, 0.2))
 	out._other_arm = out._part(_ball(0.045), dark, Vector3(0.06, 0.66, 0.22))
 	return out
@@ -198,6 +305,25 @@ func _part(mesh: Mesh, paint: Material, at: Vector3, parent: Node3D = self) -> M
 	part.layers = 2
 	parent.add_child(part)
 	return part
+
+
+## A mouth whose corners hang down, on the front of a ball of this size.
+static func _frown_on(radius: float) -> ArrayMesh:
+	const STEPS := 14
+	const WIDE := 0.036
+	var rings: Array[PackedVector3Array] = []
+	for i in STEPS + 1:
+		var turn := lerpf(-1.1, 1.1, float(i) / STEPS)
+		var at := Vector3(sin(turn) * WIDE, cos(turn) * WIDE - 0.094, 0)
+		at.z = sqrt(radius * radius - at.length_squared())
+		var out := at.normalized()
+		var across := out.cross(Vector3(cos(turn), -sin(turn), 0)).normalized()
+		var thick := 0.0075 * sqrt(1 - pow(turn / 1.14, 2))
+		var ring := PackedVector3Array()
+		for k in 10:
+			ring.append(at + (out * cos(k * TAU / 10) + across * sin(k * TAU / 10)) * thick)
+		rings.append(ring)
+	return Shapes.skin(rings)
 
 
 static func _ball(radius: float) -> SphereMesh:

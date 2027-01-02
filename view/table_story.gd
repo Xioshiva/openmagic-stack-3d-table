@@ -11,6 +11,8 @@ var _run_over := {}
 ## When each of those hits, and when what was poisoned is covered: {id: seconds from now}.
 var _hits := {}
 var _poisoned := {}
+## Who is out of the game: {seat: true}.
+var _out := {}
 ## The latest blow with lifelink: {seat: who gains the life, from, wait}.
 var _gives := {}
 
@@ -138,8 +140,7 @@ func tell(events: Array) -> void:
 			"player_lost":
 				if about.player != view.game.seat and view.game.state.view.result == null:
 					view.hud.announce("%s is out" % view.game.state.names[about.player])
-				view.people[about.player].feel("sad", 1000)
-				eyes.notice(eyes.face(about.player), 0.09, 2.4, [about.player], 1.0, 0.3)
+				_show_out(about.player, later.get(about.player, 0.0))
 			"life_gained":
 				var wait := 0.0
 				if _gives.get("seat") == about.player:
@@ -153,10 +154,33 @@ func tell(events: Array) -> void:
 			_later(later[p.id], view.show_life.bind(p.id))
 		else:
 			view.show_life(p.id)
+		if p.lost and not _out.has(p.id):
+			# That happened before we came.
+			_out[p.id] = true
+			view.people[p.id].give_up(true, view.effects.strong)
+		elif not p.lost and _out.erase(p.id):
+			# It was only a game within the game.
+			view.people[p.id].take_heart()
 	var result: Variant = view.game.state.view.result
 	if result != null and not _over:
 		_over = true
 		_end(result.won if result is Dictionary else -1)
+
+
+## Somebody is out, after the blow that did it: their fire goes out, their cards sink on the table and so do they, and the
+## others look at them for a moment. The game does not wait for any of it.
+func _show_out(seat: int, wait: float) -> void:
+	if _out.has(seat):
+		return
+	_out[seat] = true
+	var eyes := view.attention
+	_later(wait, view.people[seat].give_up.bind(false, view.effects.strong))
+	eyes.notice(eyes.face(seat), 0.09, 2.6, [seat], 1.0, wait + 0.4)
+	eyes.turn_to(seat, eyes.before(seat), 0.2, 4.0, wait + 0.6)
+	# The flames need a moment to go out.
+	_later(wait + 0.9, func() -> void: view.effects.smoke(view.life_point(seat) - Vector3(0, 0.03, 0)))
+	if view.game.state.view.result == null:
+		_later(wait + 0.3, func() -> void: view.sounds.play("loss", view.life_point(seat), 0.0, 0.8))
 
 
 ## The others look at the card while it flies, and then often at whoever played it.
@@ -294,7 +318,13 @@ static func _color_of(card: Dictionary) -> Color:
 
 func _end(winner: int) -> void:
 	for seat in view.people.size():
-		view.people[seat].feel("happy" if seat == winner else "sad", 1000)
+		if seat == winner:
+			view.people[seat].feel("happy", 1000)
+		elif winner >= 0:
+			# Also whoever did not lose before somebody else won.
+			_show_out(seat, 0.0)
+		elif not _out.has(seat):
+			view.people[seat].feel("sad", 1000)
 	if winner >= 0:
 		var color: Color = view.color_of(winner)
 		for i in 5:
