@@ -13,11 +13,47 @@ const CARD := Vector2(150, 210)
 const WIDEST := 0.6
 ## Two piles beside each other may take more.
 const WIDEST_PILES := 0.72
+## The list at the side: how large a card is at most, the largest that fits is taken, and the gap between two.
+const BESIDE := 92.0
+const GAP := 4.0
 
 
 func _ready() -> void:
 	(%Close as Button).pressed.connect(close_wanted.emit)
 	Style.sign(%Close, "close")
+
+
+## A small list for the edge of the screen, in so much room. It is no question, so it must not cover anything.
+func show_beside(title: String, cards: Array, usable: Dictionary, faces: CardFaces, room: Vector2) -> void:
+	theme_type_variation = &""
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	grow_horizontal = Control.GROW_DIRECTION_END
+	grow_vertical = Control.GROW_DIRECTION_END
+	(%Title as Label).text = title
+	(%Title as Label).add_theme_font_size_override("font_size", 15)
+	(%Title as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	(%Title as Label).custom_minimum_size.x = 92
+	(%Close as Button).text = ""
+	(%Close as Button).tooltip_text = "Hide"
+	# The frame, and two lines with the title
+	room -= Vector2(36, 72)
+	var size := size_beside(cards.size(), room)
+	(%Cards as HFlowContainer).add_theme_constant_override("h_separation", int(GAP))
+	(%Cards as HFlowContainer).add_theme_constant_override("v_separation", int(GAP))
+	var columns := maxi(1, int((room.x + GAP) / (size.x + GAP)))
+	(%Scroll as Control).custom_minimum_size = Vector2(mini(columns, cards.size()) * (size.x + GAP), minf(ceili(float(cards.size()) / columns) * (size.y + GAP), room.y))
+	_add(cards, usable, faces, size)
+
+
+## The largest cards of which so many fit. With very many, the list is scrolled.
+static func size_beside(count: int, room: Vector2) -> Vector2:
+	var out := Vector2.ZERO
+	for columns in range(1, 6):
+		var wide := minf(BESIDE, floorf((room.x + GAP) / columns - GAP))
+		out = Vector2(wide, roundf(wide * CARD.y / CARD.x))
+		if ceili(float(count) / columns) * (out.y + GAP) <= room.y:
+			break
+	return out
 
 
 ## The cards in `usable` can be clicked. `stays` for a list that belongs to the current question.
@@ -27,8 +63,13 @@ func show_cards(title: String, cards: Array, usable: Dictionary, faces: CardFace
 	var all := cards.size() * (CARD.x + 8)
 	var room := screen * WIDEST
 	(%Scroll as Control).custom_minimum_size = Vector2(maxf(minf(room, all + 12), 320), CARD.y + 6 if all < room else CARD.y * 2 + 20)
+	_add(cards, usable, faces)
+
+
+func _add(cards: Array, usable: Dictionary, faces: CardFaces, size := CARD) -> void:
 	for c: Dictionary in cards:
 		var b := _card(c, usable.has(c.id), faces)
+		b.custom_minimum_size = size
 		if usable.has(c.id):
 			b.pressed.connect(func() -> void: picked.emit(c.id))
 		%Cards.add_child(b)

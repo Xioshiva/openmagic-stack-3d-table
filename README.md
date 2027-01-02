@@ -106,6 +106,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   the game is in. It is off when a game starts.
 - Your triggered abilities go on the stack by themselves, and what triggered first happens first. To choose the order
   yourself, switch off **Auto order triggered abilities** in the options. Targets are always asked for.
+- Cards that you may play from elsewhere, such as the top of your library, lie beside those in your hand, with a word about
+  where they come from. Cards that are only shown to you are in a small list at the left edge.
 - When several copies of the same trigger wait on the stack, **Resolve all** lets them resolve one after the other, quickly.
   It stops as soon as something else comes that you could answer.
 - When a triggered ability says "you may", **Always yes** and **Always no** answer it for the rest of the game, for all copies
@@ -185,7 +187,7 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - While you have to decide, and during a fight, everything around the table moves slower and shines less, so that the cards
   stand out. **Options** can switch that off.
 - Letters rise from a creature that came this turn and cannot attack yet. Point at it to read why.
-- The place, the fire and the runes at the edge of whoever's turn it is light up. The signs on the cloth show where the library, graveyard, exile and command zone go.
+- The whole place, the fire and the runes at the edge of whoever's turn it is light up, and so does their name over the steps. The signs on the cloth show where the library, graveyard, exile and command zone go.
 - Without a mouse: the left and right arrows go from card to card and on to the buttons, Enter uses one, and
   Escape opens the options or closes what is open. In menus all arrows work. F11 is for the full screen. A gamepad
   should work the same way, with its cross and buttons, but nobody has tried one yet. All keys have names in the
@@ -227,7 +229,7 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
   only tells what you were allowed to see, and a saved game keeps it.
 - **Options** has three pages. **Gameplay** sets whether mana is paid for you (Auto tap), whether your triggers are put in order for you, whether the steps of the turn
-  are shown (also on L), whether everyone's cards face you, how often you are asked, the pace and the size of your hand, and lists all keys, by
+  are shown (also on L), whether everyone's cards face you (they do at first), how often you are asked, the pace and the size of your hand, and lists all keys, by
   the names that they have on your keyboard. **Audio** has the volume of everything, the music, the effects and the room,
   and whether the table is heard while you use another window.
 - **Graphics** has the full screen, blows, sparks and the shaking view, and three levels. You can change each part
