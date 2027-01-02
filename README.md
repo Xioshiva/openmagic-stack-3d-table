@@ -128,7 +128,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - If you control another player's turn, their hand lies open before you, and the question says for whom you decide.
 - A companion lies in the corner of the command zone. Click it to put it into your hand.
 - To aim at a player, click their character, their life total or their button.
-- What the others cast appears large at the top right, and stays while you can answer it.
+- What the others cast, and their abilities, come close at the right for a moment, one after the other so that you miss none,
+  and then stand large at the top right. They stay while you can answer them.
 - While you choose a target or a mode for an ability, a card at the top right has nothing on it but what this ability does.
   Abilities on the stack look the same, with only the mode that was chosen.
 - Spells and abilities that wait to resolve float over the middle of the table: the first one at the left, and the one that

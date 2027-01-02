@@ -561,7 +561,7 @@ func _test_abilities() -> void:
 	root.add_child(hud)
 	hud.add_child(faces)
 	await process_frame
-	hud.showcase(source, "Bo casts it", 60)
+	hud.showcase([{"card": source, "text": "Bo casts it", "seconds": 60.0, "color": Color.RED}])
 	hud.show_ability(ability)
 	hud.fade_showcase(false, 0.1)
 	_check(hud._showcase.visible and hud._showcase_card.texture == front.albedo_texture and not hud._showcase_text.is_visible_in_tree(), "the ability is not shown while you choose")
@@ -580,6 +580,29 @@ func _test_abilities() -> void:
 	hud._showcase_until = 0
 	hud.fade_showcase(false, 1)
 	_check(not hud._showcase.visible, "it stays for ever")
+	# Each of several plays is seen, and none of them hides because the player looks at a card at the left.
+	var seen := []
+	var plays: Array[Dictionary] = []
+	for i in Hud.WAITING + 2:
+		plays.append({"card": source, "text": "%d" % i, "seconds": 60.0, "color": Color.RED})
+	hud.preview(source, true)
+	hud.showcase(plays)
+	for i in Hud.WAITING + 2:
+		hud.fade_showcase(false, 0.01)
+		hud.fade_showcase(false, 0.01)
+		if hud._showcase.visible:
+			seen.append(hud._showcase_text.text)
+		hud._showcase_until = 0
+	_check(seen == ["2", "3", "4", "5"], "these plays were seen: %s" % [seen])
+	hud._showcase_since = Time.get_ticks_msec()
+	hud._showcase_until = hud._showcase_since + 60000
+	hud.showcase([plays[0]])
+	_check(hud._showcase_until == hud._showcase_since + int(Hud.SEEN * 1000), "a play waits for a minute until another one is over")
+	hud.preview({})
+	for top: float in [64, 200, 330]:
+		var from := Hud.grows_from(top, 430, 700)
+		var begins := top + from * (1 - Hud.CLOSE)
+		_check(begins >= 7.9 and (begins + 430 * Hud.CLOSE <= 700.1 or is_equal_approx(begins, 8) or from == 430), "what comes close at %d goes over the edge: from %f to %f" % [top, begins, begins + 430 * Hud.CLOSE])
 	hud.queue_free()
 	await process_frame
 	var places: Array[Vector2] = [Vector2(1300, 64), Vector2(178, 64)]
@@ -4073,6 +4096,7 @@ func _test_picking() -> void:
 	_check(signs._signs.all(func(one: Node3D) -> bool: return not one.visible), "the rings go when the choice is over")
 	_test_aiming(main)
 	_test_veil(main)
+	_test_plays(main)
 	main.leave()
 	for i in 3:
 		await process_frame
@@ -4121,6 +4145,21 @@ func _test_aiming(main: Node) -> void:
 	input.hovered = null
 	main.game.state.decision = asked
 	view._sort_options()
+
+
+## What the others play is shown large, one after the other, and the same trigger only once.
+func _test_plays(main: Node) -> void:
+	var view: TableView = main.view
+	var source: int = view.hand.cards[0].id
+	var event := func(kind: String, player: int, text: String) -> Dictionary: return {"event": {"type": kind, "player": player, "source": source, "item": -5}, "text": text}
+	main.hud._plays.clear()
+	main.game.hold = 0
+	view._story._show_large([event.call("spell_cast", 1, "One casts a spell"), event.call("ability_triggered", 2, "It triggers"), event.call("ability_triggered", 2, "It triggers"),
+		event.call("ability_triggered", 2, "It triggers"), event.call("ability_triggered", 3, "Another one"), event.call("spell_cast", 0, "This one is ours"), event.call("land_played", 1, "No spell")])
+	_check(main.hud._plays.map(func(one: Dictionary) -> String: return one.text) == ["One casts a spell", "It triggers\n3 times", "Another one"], "these are shown: %s" % [main.hud._plays.map(func(one: Dictionary) -> String: return one.text)])
+	_check(is_equal_approx(0.55 * (1 + main.game.hold), 1.9 + 1.3 + 1.3), "the game does not wait until all are seen, but %f" % main.game.hold)
+	main.hud._plays.clear()
+	main.game.hold = 0
 
 
 ## While something on the table has to be chosen, only that keeps its light.

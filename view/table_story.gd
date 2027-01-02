@@ -3,6 +3,9 @@ extends Node
 ## Tells what happens at the table, with sounds, blows, sparks, faces and words. The TableView has put
 ## all cards where they belong before that.
 
+## The usual pause after everything that can be seen, in seconds: TableGame.settings.delay at first.
+const USUAL := 0.55
+
 var view: TableView
 
 var _over := false
@@ -528,8 +531,10 @@ func _end(winner: int) -> void:
 
 # ---- What the others do ----
 
-## Shows spells and abilities of the others large, and gives time to read them.
+## Shows spells and abilities of the others large, and gives time to read them. The same ability that triggers several
+## times is there once.
 func _show_large(events: Array) -> void:
+	var plays: Array[Dictionary] = []
 	for e: Dictionary in events:
 		var about: Dictionary = e.event
 		if about.type not in ["spell_cast", "ability_activated", "ability_triggered", "stack_copied"] or about.player == view.game.seat:
@@ -546,8 +551,15 @@ func _show_large(events: Array) -> void:
 		if at and not "target" in words:
 			words += "\nat " + ", ".join(at)
 		var spell: bool = about.type == "spell_cast"
-		view.hud.showcase(card, words, 1.9 if spell else 1.3)
-		view.game.hold = maxf(view.game.hold, 2.4 if spell else 1.4)
+		if plays and plays[-1].words == words and not spell:
+			plays[-1].times += 1
+			plays[-1].text = "%s\n%d times" % [words, plays[-1].times]
+			continue
+		plays.append({"card": card, "text": words, "words": words, "times": 1, "seconds": 1.9 if spell else 1.3, "color": view.color_of(about.player)})
+	if plays:
+		view.hud.showcase(plays)
+		var seconds: float = plays.slice(-Hud.WAITING).reduce(func(sum: float, one: Dictionary) -> float: return sum + one.seconds, 0.0)
+		view.game.hold = maxf(view.game.hold, seconds / USUAL - 1)
 
 
 func _name_of(target: Dictionary) -> String:
