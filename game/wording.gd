@@ -80,7 +80,7 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 ## The engine's words for what would happen to a card that does not go to a graveyard, without what the question says already:
 ## "Rest in Peace: exile it".
 static func instead_of(words: String) -> String:
-	for part: Array in [["^Apply (.+?) first\\b", "$1"], [": If .*? would [^,]*, ", ": "], [" instead\\b", ""], ["\\.$", ""]]:
+	for part: Array in [["^Apply (.+?)( first)?(?=: |$)", "$1"], [": If .*? would [^,]*, ", ": "], [" instead\\b", ""], ["\\.$", ""]]:
 		words = RegEx.create_from_string(part[0]).sub(words, part[1])
 	return words
 
@@ -212,10 +212,11 @@ static func _question(game: TableGame, me: int) -> String:
 			if card and "battle" in card.now.types and card.get("protector") == null:
 				return "Who protects %s? Everyone else can attack it." % card.now.name
 		"may", "may_pay":
-			# What the ability says, because the engine only names the card.
+			# What the ability says, if the engine only names the card. It usually tells what would happen: "Healer: gain 1 life?"
 			var one := game.asks_again()
-			if one.get("text"):
-				return Signs.text("%s\n%s" % [game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me]), game.with_names(one.text)])
+			var asked := game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me])
+			if one.get("text") and not asked.begins_with("%s: " % one.name):
+				return Signs.text("%s\n%s" % [asked, game.with_names(one.text)])
 		"to_bottom", "to_graveyard", "order_top" when game.order.is_on():
 			return "%s. %s" % [order_title(game.order), order_hint(game.order)]
 		"choose_pile":

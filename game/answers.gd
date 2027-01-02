@@ -1,7 +1,7 @@
 class_name Answers
 extends RefCounted
 ## What the player always answers when the same triggered ability asks again, until the game is over. An ability is known
-## by what the engine says about it: its question and what would happen. So all copies of a card share one answer.
+## by what the engine says about it: the name in its question and what would happen. So all copies of a card share one answer.
 
 const WORDS := {"yes": "Always yes", "no": "Always no", "pass": "Always pass"}
 
@@ -55,7 +55,7 @@ func about(decision: Dictionary, view: Dictionary, whose: int) -> Dictionary:
 				return {}
 			var known: bool = _gone.get("source", -1) == what.source
 			return {
-				"key": "%d %s %s" % [whose, decision.question, JSON.stringify([what.get("effects"), what.get("then"), what.get("otherwise")])], "ways": ["yes", "no"],
+				"key": "%d %s %s" % [whose, _asked_by(decision), JSON.stringify([what.get("effects"), what.get("then"), what.get("otherwise"), what.get("cost")])], "ways": ["yes", "no"],
 				"name": _gone.name if known else decision.question, "text": _words(_gone) if known else "",
 			}
 		"priority":
@@ -63,6 +63,12 @@ func about(decision: Dictionary, view: Dictionary, whose: int) -> Dictionary:
 			if top and is_plain(top) and (_met.get(_key(top), 0) > 1 or all.has(_key(top))):
 				return {"key": _key(top), "ways": ["pass"], "name": top.name, "text": _words(top)}
 	return {}
+
+
+## The question without what it says after the name of the card, which can be about another card every time: "Healer: destroy
+## Goblin?" It begins with "For Player 2: " when we decide for somebody else.
+static func _asked_by(decision: Dictionary) -> String:
+	return decision.question.get_slice(": ", 0 if decision.get("acts_for") == null else 1)
 
 
 static func _words(item: Dictionary) -> String:

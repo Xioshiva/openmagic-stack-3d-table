@@ -3146,6 +3146,12 @@ func _test_triggers() -> void:
 	_check(asks.call(5, gain, false).asks_again().is_empty(), "what is not triggered does not come again and again")
 	one.answers.follow([item.call(20, 5, gain)], [])
 	_check(one.asks_again().text == "Gain 1 life." and Wording.question(one) == "Use the effect of Healer?\nGain 1 life.", "does not say what the ability does: " + Wording.question(one))
+	one.state.decision.question = "Healer: gain 1 life?"
+	_check(Wording.question(one) == "Healer: gain 1 life?", "says twice what the ability does: " + Wording.question(one))
+	var key: String = one.asks_again().key
+	one.state.decision.question = "Healer: gain 1 life for Goblin?"
+	_check(one.asks_again().key == key, "asks again because the words are about another card")
+	one.state.decision.question = "Use the effect of Healer?"
 	for answer: String in ["yes", "no"]:
 		one.answers.give(one.asks_again(), answer)
 		_check(_taken(one) == answer, "does not remember the answer %s" % answer)
