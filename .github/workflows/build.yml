@@ -29,14 +29,14 @@ jobs:
             godot_sha512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
             archive: Godot_v4.8-stable_linux.x86_64.zip
             templates: linux_*.x86_64
-            program: CardTable
+            program: TappedOutIsle
           - system: Windows
             runner: windows-latest
             godot: Godot_v4.8-stable_win64.exe
             godot_sha512: 77434f7784af1cdec189904028a8ba1fe491c101d95eed480f9fe09d960eb33c06bd1115b03f5ad70a644315973b869296eb1cc9b8be45940b0acce4a0dd9b7a
             archive: Godot_v4.8-stable_win64.exe.zip
             templates: windows_*_x86_64*.exe
-            program: CardTable.exe
+            program: TappedOutIsle.exe
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -72,19 +72,19 @@ jobs:
       - name: Make the program
         run: |
           godot="$PWD/build/godot/${{ matrix.godot }}"
-          mkdir -p build/debug build/CardTable
+          mkdir -p build/debug build/TappedOutIsle
           "$godot" --headless --path . --import
           "$godot" --headless --path . --export-debug "${{ matrix.system }}" "build/debug/${{ matrix.program }}"
-          "$godot" --headless --path . --export-release "${{ matrix.system }}" "build/CardTable/${{ matrix.program }}"
-          cp LICENSE NOTICE.md tools/READ-ME-FIRST.txt build/CardTable
-          curl -sSfL https://raw.githubusercontent.com/godotengine/godot/4.8-stable/COPYRIGHT.txt -o build/CardTable/GODOT-COPYRIGHT.txt
-          python tools/licences.py build/CardTable/LICENCES.txt
-          ls -l build/debug build/CardTable
+          "$godot" --headless --path . --export-release "${{ matrix.system }}" "build/TappedOutIsle/${{ matrix.program }}"
+          cp LICENSE NOTICE.md tools/READ-ME-FIRST.txt build/TappedOutIsle
+          curl -sSfL https://raw.githubusercontent.com/godotengine/godot/4.8-stable/COPYRIGHT.txt -o build/TappedOutIsle/GODOT-COPYRIGHT.txt
+          python tools/licences.py build/TappedOutIsle/LICENCES.txt
+          ls -l build/debug build/TappedOutIsle
       - name: Let it play a game by itself, without a picture
         timeout-minutes: 10
         run: |
           # Only the one for testing says when something is wrong in a script.
-          for folder in debug CardTable; do
+          for folder in debug TappedOutIsle; do
             "build/$folder/${{ matrix.program }}" --headless -- --check 2>&1 | tee check.log
             grep -q "check: ok" check.log
             if grep -q "SCRIPT ERROR" check.log; then exit 1; fi
@@ -94,12 +94,12 @@ jobs:
         run: |
           cd build
           case "$RUNNER_OS" in
-            Windows) 7z a -bd CardTable-Windows.zip CardTable ;;
-            *) tar czf CardTable-Linux.tar.gz CardTable ;;  # remembers that the program may be started
+            Windows) 7z a -bd TappedOutIsle-Windows.zip TappedOutIsle ;;
+            *) tar czf TappedOutIsle-Linux.tar.gz TappedOutIsle ;;  # remembers that the program may be started
           esac
       - uses: actions/upload-artifact@v7
         if: inputs.keep
         with:
-          name: CardTable-${{ matrix.system }}
-          path: build/CardTable-*
+          name: TappedOutIsle-${{ matrix.system }}
+          path: build/TappedOutIsle-*
           retention-days: 7

@@ -1,6 +1,6 @@
-# OpenMagic Stack: 3D table
+# Tapped Out Isle
 
-A front end for the rules engine [OpenMagic Stack](https://github.com/Xioshiva/openmagic-stack) in [Godot 4](https://godotengine.org) (4.8 or newer): two to six
+The 3D table of the rules engine [OpenMagic Stack](https://github.com/Xioshiva/openmagic-stack), made with [Godot 4](https://godotengine.org) (4.8 or newer): two to six
 characters sit around a table, in the spirit of Tabletop Simulator, and you play against them. It only draws
 the game and passes on what you choose. The rules come from the engine, through the messages in its
 [docs/SESSION.md](https://github.com/Xioshiva/openmagic-stack/blob/main/docs/SESSION.md).
@@ -22,13 +22,16 @@ Or open this folder in the Godot editor and press F5.
 ## As a program of its own
 
 ```sh
-godot --headless --path . --export-release "Windows" ../CardTable.exe   # or "Linux"
+godot --headless --path . --export-release "Windows" ../TappedOutIsle.exe   # or "Linux"
 ```
 
 This needs Godot's export templates (in the editor: Editor, Manage Export Templates) and the engine built for that
 system. The result starts without Godot or Rust. It has the library among the stars, because the folders in `looks/` stay out of
-it; a player can put looks into a folder `looks` beside the program. `CardTable -- --check` lets bots play one quick
+it; a player can put looks into a folder `looks` beside the program. `TappedOutIsle -- --check` lets bots play one quick
 game and says whether everything is there.
+
+`config/name` in `project.godot` is still the first name, "Card Table 3D": Godot calls the folder with the saved games, decks
+and settings after it, and they would all seem lost with another.
 
 GitHub makes the program for Windows and Linux with every pull request, and lets it check itself.
 It keeps the files only if somebody starts "3D table as a program" by hand under Actions and ticks "keep". Whoever
