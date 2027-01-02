@@ -55,6 +55,11 @@ static func kept() -> Dictionary:
 static func forget(client: OnlineClient) -> void:
 	if kept().get("token", "") not in ["", client.seat_to_keep().get("token")]:
 		return
+	give_up()
+
+
+## Deletes the file, whoever it is about. The server does not hear of it, so the others wait for as long as they want to.
+static func give_up() -> void:
 	for path: String in [file, file + ".new"]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)

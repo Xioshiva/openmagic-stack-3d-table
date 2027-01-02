@@ -58,7 +58,7 @@ var _symbols: ManaSymbols
 var _played := {}
 var _saved_turn := -1
 var _time := 0.0
-var _chosen := -1
+var _chosen: Array[int] = []
 
 @onready var rig: CameraRig = $CameraRig
 @onready var _light: WorldEnvironment = $Light
@@ -141,7 +141,7 @@ func build_room(with_look: Look) -> void:
 	_shape = null
 	_cast.clear()
 	_portraits.clear()
-	_chosen = -1
+	_chosen = []
 	if _faces and look != with_look:
 		_faces.queue_free()
 		_faces = null
@@ -250,6 +250,7 @@ func show_start() -> void:
 	start.options_changed.connect(_use_settings)
 	start.quit_wanted.connect(func() -> void: get_tree().quit())
 	start.changed.connect(_show_choice)
+	start.people_changed.connect(_show_choice)
 	start.look_chosen.connect(func(i: int) -> void:
 		_wish.merge(start.wish, true)
 		start.queue_free()
@@ -259,39 +260,41 @@ func show_start() -> void:
 		_curtain.open())
 	add_child(start)
 	_show_choice()
-	if online.is_open():
-		start.show_online()
-		_join_game()
+	_join_game()
 
 
 ## The table for so many players, and everybody at it. The chair at the camera stays empty, as it would hide the table.
 ## So whoever the player is sits beside the one across from it.
 func _show_choice() -> void:
 	var sitting := start.sitting_now()
-	var shape := TableShape.of(sitting.size())
+	# Somebody who waits for friends is at a table for two.
+	var shape := TableShape.of(maxi(sitting.size(), 2))
 	if shape != _shape and not _curtain.visible:
 		_curtain.hold()
 		_curtain.open(0.8)
-	set_table(sitting.size())
+	set_table(shape.players)
 	_dice.put_away(shape)
 	if _board:
 		_board.around.show_cards(true)
 	var chairs: Array[Transform3D] = []
 	var across := 1
-	for place in sitting.size():
+	for place in shape.players:
 		chairs.append(shape.chair(place))
 		if cos(shape.turns[place]) < cos(shape.turns[across]) + 0.001:
 			across = place
 	chairs[0] = chairs[across].translated_local(Vector3(shape.beside_you, 0, 0))
 	chairs[across] = chairs[across].translated_local(Vector3(-shape.beside_you, 0, 0))
 	seat_people(sitting, chairs)
-	if _chosen != sitting[0]:
-		person(sitting[0]).feel("happy", 1.4)
-	_chosen = sitting[0]
+	for at in sitting:
+		# In the beginning, only the player's own character greets.
+		if at not in _chosen and (_chosen or at == sitting[0]):
+			person(at).feel("happy", 1.4)
+	_chosen = sitting
 	if is_instance_valid(_idle):
 		_idle.queue_free()
 	var everybody: Array[TableCharacter] = []
 	everybody.assign(sitting.map(person))
+	start.name_people(everybody)
 	_idle = Attention.new(everybody, rig)
 	_idle.moving = [_dice.held_at]
 	start.add_child(_idle)
@@ -337,7 +340,8 @@ func begin(wish: Dictionary) -> void:
 		_curtain.visible = false
 		start.show_problem(engine.problem)
 		return
-	_stand_up()
+	# Whoever plays alone waits for no answer of a server any more.
+	online.close()
 	_close_start()
 	play(wish)
 
@@ -357,18 +361,12 @@ func resume(saved: Dictionary) -> void:
 		return
 	Saves.count_anew(saved, CardBook.new(engine))
 	saved.pack = packs[0]
-	_stand_up()
+	online.close()
 	_close_start()
 	play(saved, true)
 
 
 # ---- A game on a server ----
-
-## The player plays alone for now. The seat in the room stays theirs, but nobody there can begin without them meanwhile.
-func _stand_up() -> void:
-	if online.status == OnlineClient.Status.SEATED:
-		online.tell({"type": "ready", "ready": false})
-
 
 func _on_online_update(update: Dictionary) -> void:
 	_join_game()

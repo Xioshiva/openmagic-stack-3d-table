@@ -267,6 +267,8 @@ func _test_deck_import() -> void:
 	start.engine = engine
 	start.look = Look.new()
 	start.looks = [start.look]
+	start.online = OnlineClient.new()
+	start.add_child(start.online)
 	start.options = OPTIONS.duplicate()
 	start.wish.merge({"deck": StartScreen.OWN, "list": "4x Shock (M21) 159 *F*\n56 mountain [Land]"}, true)
 	root.add_child(start)
@@ -2710,7 +2712,7 @@ func _test_fuse() -> void:
 	_check(Fuse.of(clock.call(1, 0.0, 0.0), {"free": 30.0, "reserve": 0.0}).left == 0, "without spare time, something is left of it")
 	_check(Fuse.words({}) == "No time limit" and Fuse.words(limit) == "30 seconds for a decision, and 60 seconds to spare for the game" and Fuse.words({"free": 90.0, "reserve": 300.0}).contains("90 seconds") and Fuse.words({"free": 90.0, "reserve": 300.0}).contains("5 minutes"), "the limit has other words")
 	var room := {"options": {"clock": {"free_s": 45, "reserve_s": 120}}}
-	_check(OnlineGame.limit_of(room) == OnlinePanel.CLOCKS.values()[2] and OnlineGame.limit_of({"options": {"clock": null}}) == OnlinePanel.CLOCKS.values()[0], "the host's choices are not those of the server")
+	_check(OnlineGame.limit_of(room) == OnlineRoom.CLOCKS.values()[2] and OnlineGame.limit_of({"options": {"clock": null}}) == OnlineRoom.CLOCKS.values()[0], "the host's choices are not those of the server")
 
 
 ## The scenery gets slow and dark while the player must look, does not flicker in between, and comes back.
@@ -3610,6 +3612,8 @@ func _test_guide() -> void:
 	start.engine = engine
 	start.look = Look.new()
 	start.looks = [start.look]
+	start.online = OnlineClient.new()
+	start.add_child(start.online)
 	start.options = OPTIONS.duplicate()
 	root.add_child(start)
 	var begun := []
@@ -3652,6 +3656,8 @@ func _test_own_bots() -> void:
 	start.engine = ClassDB.instantiate("RulesEngine")
 	start.look = Look.new()
 	start.looks = [start.look]
+	start.online = OnlineClient.new()
+	start.add_child(start.online)
 	start.options = OPTIONS.duplicate()
 	root.add_child(start)
 	var bots: OptionButton = start.get_node("%Bots")
@@ -4423,9 +4429,11 @@ func _test_screens() -> void:
 		start.engine = ClassDB.instantiate("RulesEngine")
 		start.look = Look.new()
 		start.looks = [start.look]
+		start.online = OnlineClient.new()
+		start.add_child(start.online)
 		start.options = OPTIONS.duplicate()
 		screen.add_child(start)
-		start._show_options()
+		start._show_options(start.get_node("%Options"))
 		await _look_inside(start, size)
 		_check(screen.gui_get_focus_owner() != null, "a gamepad finds something on the start screen")
 		start.free()
@@ -4477,11 +4485,7 @@ func _test_room_to_start() -> void:
 		for one: Control in start.get_node("%Who").get_children():
 			rows[one.position.y] = true
 		_check(start.look.characters().size() == 4 and rows.size() == 1, "four characters sit in one row on a screen of %s" % size)
-		start.show_online()
-		await process_frame
-		var beside := (start._side as Control).get_global_rect()
-		_check(not beside.intersects((start.get_node("Root/Panel") as Control).get_global_rect()) and beside.end.x < size.x, "playing with others opens beside the start panel on a screen of %s: %s" % [size, beside])
-		await _come_back_to_a_room(start, size)
+		await _sit_in_a_room(start, size)
 		start.free()
 
 		var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()
@@ -4492,36 +4496,44 @@ func _test_room_to_start() -> void:
 		screen.free()
 
 
-## The start screen opens with the room that the player still sits in, as after a game. All of the room can be read, the side
-## can be closed and opened again, and when the room is gone, nothing of it stays.
-func _come_back_to_a_room(start: StartScreen, size: Vector2i) -> void:
+## The start screen shows the room that the player sits in, as a guest and as the host of a full one. The large button stays
+## on the screen, and when the room is gone, nothing of it stays.
+func _sit_in_a_room(start: StartScreen, size: Vector2i) -> void:
 	var client := start.online
-	var side := start._side as Control
-	var online: Button = start.get_node("%Online")
-	var rules: OptionButton = start.get_node("%Rules")
-	var pack: OptionButton = start.get_node("%Pack")
-	start._close_side()
-	client.seat = 1
-	client.room = {"room": "ABC234", "phase": "over", "game": 1, "you": 1, "host": 0, "options": {"format": "commander"}, "seats": [
-		{"kind": "person", "name": "A friend with a name of many words", "ready": false, "connected": true, "figure": ""},
-		{"kind": "person", "name": "Ann", "ready": false, "connected": true, "figure": ""}]}
-	client.status = OnlineClient.Status.SEATED
-	for time: String in ["first", "second"]:
-		start.show_online()
+	var panel: Control = start.get_node("Root/Panel")
+	var wide := panel.size.x
+	var bar: ScrollBar = start.get_node("%Scroll").get_v_scroll_bar()
+	var look_at_it := func(what: String) -> void:
 		for i in 4:
 			await process_frame
-		var lines := side.get_global_rect()
-		_check(Rect2(Vector2.ZERO, size).encloses(lines) and absf(lines.get_center().y - size.y / 2.0) < 2, "the room is on a screen of %s for the %s time: %s" % [size, time, lines])
-		_check(not lines.intersects((start.get_node("Root/Panel") as Control).get_global_rect()), "and beside the start panel: %s" % lines)
-		_check(rules.disabled and pack.disabled and start.wish.format == "commander" and online.text == "Room ABC234", "and the start panel says so: " + online.text)
-		start._close_side()
-	_check(not side.visible and rules.disabled, "the room goes on while the side is closed")
+		_check(panel.size.x == wide and Rect2(Vector2.ZERO, size).encloses(panel.get_global_rect()), "%s is on a screen of %s: %s" % [what, size, panel.get_global_rect()])
+	start._change("friends", true)
+	await look_at_it.call("the way to friends")
+	_check(start._ways.is_visible_in_tree() and not start._start.is_visible_in_tree() and not start.get_node("%Deck").visible, "only what is about friends")
+	_check(bar.visible == (size.y < 900), "which fits on a screen of %s" % size)
+	var person := {"kind": "player", "name": "A friend with a name of many words", "ready": false, "connected": true, "figure": "", "deck": {"name": "A deck with a name of many words as well", "cards": 100}}
+	var room := {"room": "ABC234", "phase": "over", "game": 1, "you": 1, "host": 0, "options": {"format": "commander"}, "seats": [person, person.merged({"name": "Ann"}, true), {"kind": "free"}]}
+	client.seat = 1
+	client._token = "nobody knows"
+	client._address = "ws://table.example.org/play"
+	client.room = room
+	client.chat.assign([{"who": person.name, "text": "many words ".repeat(20)}, {"who": "Ann", "text": "Hello"}])
+	client.status = OnlineClient.Status.SEATED
+	await look_at_it.call("the room of a friend")
+	var foot: OnlineRoom = start._room
+	_check(start.wish.format == "commander" and not start.get_node("%FormatRow").visible and foot._intro.is_visible_in_tree() and "Commander" in foot._intro.text, "a guest reads the rules: " + foot._intro.text)
+	_check(foot._main.text == "I am ready" and not foot._main.disabled and not _scrolls(foot._main), "and can be ready")
+	# Everybody of a full table, with Ann as the host.
+	client.room = room.merged({"host": 1, "seats": [person, person.merged({"name": "Ann"}, true), person, {"kind": "bot", "name": "Sky", "figure": "sky", "deck": {"name": "", "cards": 100}}, person.merged({"connected": false}), person]}, true)
+	client.room_changed.emit(client.room)
+	await look_at_it.call("a full table")
+	_check(start.get_node("%Title").text == "Ann's table" and foot._copy.is_visible_in_tree() and foot._main.disabled and not _scrolls(foot._main), "the host waits for the others: " + foot._main.text)
+	_check(start.sitting_now().size() == 6 and not foot._add_bot.is_visible_in_tree() and not start._side.visible, "all of them are at the table")
 	client.status = OnlineClient.Status.OFF
-	_check(not rules.disabled and not pack.disabled and online.text == "With others", "nothing stays of a room that ends meanwhile: " + online.text)
-	start.show_online()
-	for i in 4:
-		await process_frame
-	_check(Rect2(Vector2.ZERO, size).encloses(side.get_global_rect()) and side.find_children("*", "LineEdit", true, false).any(func(one: LineEdit) -> bool: return one.is_visible_in_tree() and one.placeholder_text == "Code of the room"), "and there is the way into another one")
+	await look_at_it.call("the way to another room")
+	_check(start._ways.is_visible_in_tree() and not start._room.is_visible_in_tree() and start.get_node("%Title").text == StartScreen.NAME and start.sitting_now() == [start.wish.who], "nothing stays of a room that ends meanwhile")
+	start._change("friends", false)
+	_check(start._start.is_visible_in_tree() and start.get_node("%FormatRow").visible, "and a game alone is possible")
 
 
 ## The format decides which decks are offered, and the player says which card leads their own list.
@@ -4582,10 +4594,10 @@ func _test_formats() -> void:
 	start._change("pack", 1)
 	_check(start.format_called("modern").is_empty() and start.wish.format == start._formats[0].id and start.wish.deck in start._ready_made, "no Modern without real cards")
 	# A room decides about both.
-	start.play_in("modern", true, 0)
-	_check(start.wish.pack == 0 and start.wish.format == "modern" and start.get_node("%Pack").disabled, "the cards of the server")
-	start.play_in("", true)
-	_check(start.wish.format == "modern" and not start.get_node("%Pack").disabled, "the player's own choice again")
+	start._play_in("modern", true, 0)
+	_check(start.wish.pack == 0 and start.wish.format == "modern", "the cards of the server")
+	start._play_in("", true)
+	_check(start.wish.format == "modern", "the player's own choice again")
 	for pack in start._packs.size():
 		start._change("pack", pack)
 		choose.call("sixty_card")
@@ -4621,10 +4633,8 @@ func _test_formats() -> void:
 	start._fill()
 	_check(leader.disabled and start.own_deck() == "60 Forest", "nobody can lead forests")
 	# In somebody else's room, their format counts.
-	start.play_in("sixty_card", false)
-	_check(start.wish.format == "sixty_card" and rules.disabled and start.own_deck() == "60 Forest", "the room decides")
-	start.play_in("", true)
-	_check(not rules.disabled, "the player decides again")
+	start._play_in("sixty_card", false)
+	_check(start.wish.format == "sixty_card" and start.own_deck() == "60 Forest", "the room decides")
 	start.free()
 
 
@@ -4733,6 +4743,8 @@ func _test_saved_decks() -> void:
 	start.engine = ClassDB.instantiate("RulesEngine")
 	start.look = Look.new()
 	start.looks = [start.look]
+	start.online = OnlineClient.new()
+	start.add_child(start.online)
 	start.options = OPTIONS.duplicate()
 	var faces := CardFaces.new()
 	root.add_child(faces)
@@ -4808,10 +4820,10 @@ func _test_saved_decks() -> void:
 	_check(start.wish.deck in start._ready_made and "Goblins (Commander)" in offered.call(mine) and not "Goblins" in offered.call(bots[0]), "a deck of another format: %s" % [offered.call(mine)])
 	choose.call(mine, "Goblins (Commander)")
 	_check(start.wish.format == "commander" and start.wish.deck == "Saved: Goblins", "brings its format along")
-	start.play_in("sixty_card", false)
+	start._play_in("sixty_card", false)
 	choose.call(mine, "Goblins")
-	_check(start.wish.format == "sixty_card" and start.wish.deck == "Saved: Goblins" and not start.get_node("%Theirs").visible, "but not in somebody else's room")
-	start.play_in("", true)
+	_check(start.wish.format == "sixty_card" and start.wish.deck == "Saved: Goblins", "but not in somebody else's room")
+	start._play_in("", true)
 	choose.call(mine, "Goblins (Commander)")
 	start.get_node("%DeleteDeck").pressed.emit()
 	start.get_node("%DeleteDeck").pressed.emit()
