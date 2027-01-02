@@ -619,6 +619,7 @@ func open_menu(game: TableGame, options: Array, question := "", yes := "") -> vo
 			var button: Button = list.get_child(0)
 			button.text = yes
 			button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_menu.set_meta("option", options[0])
 		list.add_child(Style.button("Cancel", close_menu))
 	if options.size() > MANY:
 		var scroll := ScrollContainer.new()
@@ -636,6 +637,16 @@ func open_menu(game: TableGame, options: Array, question := "", yes := "") -> vo
 	if _menu:
 		var at := _root.get_local_mouse_position() + Vector2(12, -_menu.size.y / 2)
 		_menu.position = at.clamp(Vector2(8, 8), (_root.size - _menu.size - Vector2(8, 8)).max(Vector2(8, 8)))
+
+
+## The option of the open menu that the mouse or the keyboard is at, or that the menu is about, or nothing.
+func option_pointed_at() -> Dictionary:
+	if not _menu:
+		return {}
+	var under := get_viewport().gui_get_focus_owner() if by_keys else get_viewport().gui_get_hovered_control()
+	if under and under.has_meta("option") and _menu.is_ancestor_of(under):
+		return under.get_meta("option")
+	return _menu.get_meta("option", {})
 
 
 ## The options with these words in them, first those that begin with them.
@@ -663,6 +674,7 @@ func _list(game: TableGame, list: VBoxContainer, options: Array) -> void:
 	for o: Dictionary in options.slice(0, LISTED):
 		var b := Style.button(Wording.button(game, o), func() -> void: chosen.emit(o))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.set_meta("option", o)
 		list.add_child(b)
 	if options.size() > LISTED:
 		list.add_child(Style.label("%d more. Search for them above." % (options.size() - LISTED), 14))

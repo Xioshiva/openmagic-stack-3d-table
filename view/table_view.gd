@@ -62,6 +62,8 @@ var _fights: Array = []
 var _foes: Array = []
 
 var _input := TableInput.new(self)
+## What will be tapped for the spell that the player is about to cast.
+var payment_marks := PaymentMarks.new(self)
 var _story := TableStory.new(self)
 ## The hand that lies before us.
 var hand := HandView.new(self)
@@ -101,6 +103,7 @@ func _ready() -> void:
 	add_child(effects)
 	add_child(moments)
 	add_child(_input)
+	add_child(payment_marks)
 	add_child(_story)
 	add_child(hand)
 	add_child(TargetSigns.new(self, _input))
@@ -550,6 +553,8 @@ func _stack_up(deck: Card3D, seat: int, which: String, count: int) -> void:
 func _glow_of(card: Dictionary, fights := _combat(), targets := game.fight.targets()) -> String:
 	if game.mulligan.is_on():
 		return "picked" if card.id in game.mulligan.chosen else "usable" if game.mulligan.can(card.id) else "none"
+	if payment_marks.ids.has(card.id):
+		return "pays"
 	if aims(card.id) and TableGame.choice_of(_by_object[card.id][0]) == "band":
 		return "usable"
 	if card.id in game.fight.picked:
@@ -583,6 +588,16 @@ func glow_again(id: int) -> void:
 	var card: Card3D = cards.get(id)
 	if card and card.data:
 		card.shine(_glow_of(card.data))
+
+
+## What happens if the player plays the card that they hold, or nothing. With several ways it is the usual one.
+func option_in_hand() -> Dictionary:
+	var card := _input.held_card()
+	var ways: Array = _by_object.get(card.id, []).filter(TableGame.may_cost) if card else []
+	for o: Dictionary in ways:
+		if TableGame.choice_of(o) == "cast":
+			return o
+	return ways[0] if ways else {}
 
 
 func gives_mana(id: int) -> bool:
