@@ -18,6 +18,8 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 	var view: Dictionary = game.state.view
 	var kind := TableGame.kind_of(game.state.decision)
 	var details := TableGame.details_of(game.state.decision)
+	if kind == "instead_of_graveyard":
+		return title(instead_of(game.with_names(option.text)))
 	match choice[0]:
 		"cast", "cast_as":
 			var way := way_to_cast(game, option)
@@ -73,6 +75,14 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 		"sticker":
 			return sticker_offer(choice[1])
 	return title(game.with_names(option.text))
+
+
+## The engine's words for what would happen to a card that does not go to a graveyard, without what the question says already:
+## "Rest in Peace: exile it".
+static func instead_of(words: String) -> String:
+	for part: Array in [["^Apply (.+?) first\\b", "$1"], [": If .*? would [^,]*, ", ": "], [" instead\\b", ""], ["\\.$", ""]]:
+		words = RegEx.create_from_string(part[0]).sub(words, part[1])
+	return words
 
 
 ## What the engine says about the way to cast something that this option stands for: {price, name, by, ...}, or nothing.

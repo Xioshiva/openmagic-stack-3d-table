@@ -169,10 +169,12 @@ func _be_a_guest() -> void:
 	await _answered()
 	_check(_said() == "", "nothing is left to say: " + _said())
 	await _other.ask({"type": "options", "options": {"format": "commander"}})
-	await _until(func() -> bool: return "Ben chose" in _said(), "what the host changed")
+	await _until(func() -> bool: return "Ben chose" in _said() and not mine.call().ready, "what the host changed")
 	_check(not mine.call().ready and "Say again that you are ready" in _said() and start.wish.format == "commander", "and what it means: " + _said())
 	await _other.ask({"type": "options", "options": {"clock": {"free_s": 20, "reserve_s": 60}}})
 	await _until(func() -> bool: return _said() == "Ben changed the rules.", "a time limit")
+	# The old buttons go at the end of the picture.
+	await process_frame
 	_press("Leave the room")
 	await _until(func() -> bool: return not _main.online.is_open(), "Ann left")
 	_check(start.get_node("%YourName").editable and _said() == "", "and can take another name: " + _said())

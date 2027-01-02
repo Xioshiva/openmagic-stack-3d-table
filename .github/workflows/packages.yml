@@ -1,4 +1,5 @@
-# Builds the three files of a release, and tries them out on Linux and on Windows.
+# Builds the three files of a release, and tries them out on Linux and on Windows. Pull requests with a newer engine do it
+# too, because the server and the web page need the same one.
 #
 # This publishes nothing. "Release" does, after it has run all of this again. In a pull request this only shows that it still
 # works; the files are then under "Actions" for a day, for everybody who is signed in to GitHub.
@@ -6,7 +7,7 @@ name: Files of a release
 on:
   workflow_call:
   pull_request:
-    paths: [.github/workflows/packages.yml, "tools/*.py", tools/friends/start-on-linux.sh]
+    paths: [.github/workflows/packages.yml, engine/Cargo.toml, "tools/*.py", tools/friends/start-on-linux.sh]
 permissions:
   contents: read
 jobs:

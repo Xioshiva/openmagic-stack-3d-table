@@ -471,8 +471,9 @@ This repository holds no card art and no official symbols. Please keep it that w
 ## A newer engine
 
 The engine changes often, so `engine/Cargo.toml` names the commit that the table works with, five times. To move on,
-write the new commit there, build, and run the tests. A saved game is the list of all choices, and these only fit the rules
-and cards that they were made with. So games that were saved before cannot go on with a newer engine, and the table says so.
+write the new commit there, build, and run the tests. The server and the web page need the same one, so they move first. A saved
+game is the list of all choices. Most of them go on with a newer engine. If a rule or a card changed so that the choices lead
+somewhere else, the table says that the game cannot go on.
 
 To try the table with a copy of the engine that you are changing, tell cargo where it is, in a file `.cargo/config.toml` in
 this folder. It stays out of git. Cargo then also changes `engine/Cargo.lock`; leave that out of your commits.

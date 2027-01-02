@@ -19,9 +19,12 @@ Whoever hosts and everybody who plays need the same version, so take all files f
 ## In this version
 
 - All 32,620 cards that are or were allowed in Vintage, and the formats Commander, Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Brawl, Standard Brawl and Oathbreaker, each with ready-made decks.
-- Three views of the table. "From my seat" now has larger cards.
+- Three views of the table. "From my seat" has larger cards.
 - The table reacts to play: characters show what they think, large spells run over the cloth, commanders have an entrance, and the island grows with the lands.
-- Bots block better and use lands that search for others. A bot can also be a program of your own.
+- The mana symbols of real cards, at the table too.
+- Online, a room plays the deck that you see, says what the host changed, and lets you out again after a game. Closing the server's window no longer loses the last moments of a game.
+- If several effects want the same card, for example to exile it or to put it into a library, you choose which one gets it.
+- A bot can also be a program of your own.
 
 Good to know: before this page was made, the table and the server played games by themselves, those for Windows on a Windows computer. That was without a screen, a microphone or Discord. If something does not start, please open an issue and say what you see. Best of three works in the web page that the host's server hands out, but not at the 3D table yet.
 
@@ -36,7 +39,7 @@ Free software under the GNU General Public License, version 3 or later. The lice
 | Web page | https://github.com/Xioshiva/openmagic-stack-web/tree/{PAGE} |
 | Rules engine | https://github.com/Xioshiva/openmagic-stack/tree/{ENGINE} |
 
-"Magic: The Gathering", its card names, card text, art, symbols and logos belong to Wizards of the Coast LLC. The files contain none of the art, logos or official text. Pictures of real cards are loaded from Scryfall while you play.
+"Magic: The Gathering", its card names, card text, art, symbols and logos belong to Wizards of the Coast LLC. The files contain none of the art, logos or official text. Pictures of real cards and the mana symbols are loaded from Scryfall while you play.
 
 SHA-256:
 
