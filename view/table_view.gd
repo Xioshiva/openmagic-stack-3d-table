@@ -122,6 +122,7 @@ func _ready() -> void:
 	add_child(_story)
 	add_child(hand)
 	add_child(TargetSigns.new(self, _input))
+	add_child(TurnRope.new(self))
 	attention = Attention.new(people, rig, self)
 	add_child(attention)
 	_choose_effects()
@@ -876,6 +877,13 @@ func _hand_place(seat: int) -> Transform3D:
 	return _layout.laid_down(seat) if people[seat].beaten else people[seat].held_cards()
 
 
+## The line before the cards of a player, from left to right for them: X is as long as it is.
+func rope_line(seat: int) -> Transform3D:
+	var field := _layout.area(seat)
+	var line := _layout.seat_space(seat) * Transform3D(Basis.IDENTITY, Vector3(field.position.x, TableLayout.TOP, field.position.y - TurnRope.BEFORE))
+	return line.scaled_local(Vector3(field.size.x, 1, 1))
+
+
 ## Where the head of somebody is on the screen, or their life total from above, where nobody sits.
 func head_of(seat: int) -> Rect2:
 	var camera := rig.camera
@@ -886,7 +894,8 @@ func head_of(seat: int) -> Rect2:
 	if camera.is_position_behind(top):
 		return Rect2(camera.get_viewport().get_visible_rect().size / 2, Vector2.ZERO)
 	var middle := camera.unproject_position(people[seat].face())
-	return Rect2(middle, Vector2.ZERO).grow(middle.y - camera.unproject_position(top).y)
+	# The top is where a name goes, which is above the hair.
+	return Rect2(middle, Vector2.ZERO).grow(0.7 * (middle.y - camera.unproject_position(top).y))
 
 
 ## Where the picture of somebody weeps on the screen whose character cannot be seen: in the middle of their part of the

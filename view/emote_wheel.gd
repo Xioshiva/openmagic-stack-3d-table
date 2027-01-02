@@ -15,7 +15,7 @@ var game: TableGame
 
 var _faces: Array[Button] = []
 var _middle := Style.label("", 17, Style.GOLD, true)
-var _others := HFlowContainer.new()
+var _others := GridContainer.new()
 var _disc := Control.new()
 
 
@@ -33,10 +33,9 @@ func _init(for_game: TableGame, colors: Array[Color]) -> void:
 	_middle.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_middle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_disc.add_child(_middle)
-	_others.alignment = FlowContainer.ALIGNMENT_CENTER
+	_others.columns = mini(colors.size() - 1, 2)
 	_others.add_theme_constant_override("h_separation", 6)
 	_others.add_theme_constant_override("v_separation", 6)
-	_others.size.x = WIDE
 	add_child(_others)
 	for seat in colors.size():
 		if seat != game.seat:
@@ -65,6 +64,8 @@ func _add_other(seat: int, color: Color) -> void:
 	var b := Style.button("", func() -> void: game.mute(seat, not game.is_muted(seat)))
 	b.theme_type_variation = &"StepButton"
 	b.add_theme_font_size_override("font_size", 15)
+	b.custom_minimum_size.x = WIDE / 2 - 3
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.add_theme_color_override("font_color", color.lightened(0.45))
 	var write := func() -> void:
 		var muted := game.is_muted(seat)
@@ -77,10 +78,11 @@ func _add_other(seat: int, color: Color) -> void:
 
 ## Opens around this point, or as near as there is room.
 func open(at: Vector2) -> void:
-	var all := Vector2(WIDE, WIDE + 10 + _others.get_combined_minimum_size().y)
+	var below := _others.get_combined_minimum_size()
+	var all := Vector2(WIDE, WIDE + 10 + below.y)
 	var room := get_parent_area_size() - all - Vector2(EDGE, EDGE)
 	_disc.position = (at - _disc.size / 2).clamp(Vector2(EDGE, EDGE), room.max(Vector2(EDGE, EDGE)))
-	_others.position = _disc.position + Vector2(0, WIDE + 10)
+	_others.position = _disc.position + Vector2((WIDE - below.x) / 2, WIDE + 10)
 	_disc.pivot_offset = _disc.size / 2
 	_disc.scale = Vector2.ONE * 0.6
 	modulate.a = 0

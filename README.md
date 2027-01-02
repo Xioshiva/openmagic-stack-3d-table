@@ -207,6 +207,10 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - When a game is over, you see who won, who dealt the most damage and with what, the biggest creature and the longest turn.
   **Draw a card** turns up the next card that you would have drawn, as often as you like, and **Reveal my hand** shows your hand and these
   cards to everybody. Bots show theirs when you ask. It changes nothing about the game, and the cards lie on the table as well.
+- The little face at the top right, or **G**, opens a wheel with eight feelings, such as "Nice!", "Oops" or "Good game". Click one,
+  and your character acts it out with the words above their head. The others do the same for theirs, and a bot may answer.
+  Three come at once, and then one every four seconds. Below the wheel you can mute each of the others: then you see nothing
+  more of what they feel or write, and they do not hear of it.
 - **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
   tapped, cast, countered, attacked with and lost. Point at the name of a card to see it. You can search, leave out kinds
   of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
@@ -234,6 +238,10 @@ they are ready, and the host begins.
   the rules and everybody's cards, and tells you only what you may see.
 - At the top right you write to the others, turn on your microphone, and see the time that is left if there is a limit. If
   somebody loses the connection, the host can let a bot play for them until they are back.
+- The host can set a **time limit** in the room, beside the format. There is none at first. It has a time for each decision and some
+  to spare for the whole game. When somebody takes too long, a fuse burns before their cards, and after it a red one for their
+  spare time, with the seconds at its flame. At its end the game passes for them, or attacks and blocks with nothing more.
+  Where the rules want something else, such as a target, a bot decides it. Nobody loses by that alone.
 - **The microphone** makes your character's mouth move when you speak. Nobody hears you: only how loud you are leaves the
   computer, as a number. It is off at the beginning of every game until you turn it on, unless you choose otherwise in the
   options, under Audio.
@@ -314,6 +322,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/saved_decks.gd` | The player's own decks on the disk | |
 | `game/journal.gd`, `view/journal_page.gd` | Puts the engine's events into words with their time, and the page that shows them | Change the words in `_tell`; the first one works without the page |
 | `game/highlights.gd`, `view/summary.gd` | What stood out in a game, and the screen at its end | Count something else in the first one, and show it with `_moment` in the second |
+| `game/emotes.gd`, `view/emote_wheel.gd`, `view/speech_bubble.gd` | The feelings that players can show, the wheel to choose one, and what stands above a head | Add a word to `WORDS`, its face `emote_….svg` to `view/ui`, and what characters do to `EMOTES` in `looks/table_character.gd` |
+| `game/fuse.gd`, `view/turn_rope.gd` | Whose time runs short, and the fuse that burns before them | Change when it begins in the first one. The limits to choose from are `CLOCKS` in `online_panel.gd` |
 | `view/last_cards.gd` | After a game: the cards that would have come next, and the hands that players show | Leave it out in `summary.gd` |
 | `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
 | `game/gained.gd` | What a card has now beyond what is printed on it, in words | Change the words, or leave it out in `table_view.gd`, `board_page.gd` and `Wording.all_about` |

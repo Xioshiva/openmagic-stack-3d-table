@@ -604,6 +604,17 @@ func _after(what: String, at: int) -> void:
 	ask({"type": what if at == seat else "look"})
 
 
+## How much time there is to think: {seat: whose time runs, or -1, free: seconds for this decision, reserve: seconds for the
+## whole game by seat}. Nothing without a time limit, as in every game at one computer.
+func clock() -> Dictionary:
+	return {}
+
+
+## The time that everybody has at first, in seconds: {free, reserve}, or nothing.
+func time_limit() -> Dictionary:
+	return {}
+
+
 ## Whether players can show each other feelings here at all.
 func has_emotes() -> bool:
 	return true
