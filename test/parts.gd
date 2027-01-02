@@ -2976,6 +2976,10 @@ func _test_late_rules() -> void:
 	_check(TableGame.piles_of(piles.state.decision) == [[1, 2, 3], [4]] and TableGame.piles_of(pair.state.decision) == [], "does not find the piles")
 	_check(Wording.button(piles, piles.state.decision.options[0]) == "First pile (3 cards)" and Wording.button(piles, piles.state.decision.options[1]) == "Second pile (1 card)", "wrong buttons for piles")
 
+	for words: Array in [["Apply Some Card first: If a card would be put into a graveyard from anywhere, exile it instead.", "Some Card: exile it"],
+		["Apply Some Card, Old first: If it would die, put it on top instead", "Some Card, Old: put it on top"], ["shuffle it into the library", "shuffle it into the library"]]:
+		_check(Wording.instead_of(words[0]) == words[1], "what happens instead: " + Wording.instead_of(words[0]))
+
 	var stuck := {"kind": "name", "text": "Big Old", "sheet": "Some Sheet", "number": 0}
 	_check(CardFaces.plain_name("Big Old Test Bear", [stuck]) == "Test Bear", "a word on a card changes its picture")
 	_check(CardFaces.plain_name("Fight the Big Old Fight", [stuck]) == CardFaces.plain_name("Fight the _____ Fight", []), "a word on the line of a card changes its picture")

@@ -49,8 +49,8 @@ What it needs
     64-bit processor by Intel or AMD.
   - A graphics card with Vulkan, or Direct3D 12 on Windows. On a weak one, choose
     simpler graphics under Options.
-  - The internet for the pictures of real cards, which come from Scryfall while
-    you play. The starter set does not need it.
+  - The internet for the pictures of real cards and the mana symbols, which come
+    from Scryfall while you play. The starter set does not need it.
   - To give the table another room and other characters, put a look into a folder
     called "looks" in this folder. looks/README.md in the source explains how.
 

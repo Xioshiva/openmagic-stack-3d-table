@@ -51,6 +51,7 @@ func _run() -> void:
 			await _test_triggers(engine)
 			await _test_shown_cards(engine)
 			await _test_abilities(engine)
+			await _test_instead(engine)
 			await _test_order(engine)
 			await _test_own_bots(engine)
 	_check(_attacks > 5, "too few attacks")
@@ -384,6 +385,39 @@ func _test_shown_cards(engine: RefCounted) -> void:
 			await _pass(game)
 		_check(game.problem == "", game.problem)
 	_check(cast > 3 and seen == cast, "%d spells show a hand, and the player sees it %d times" % [cast, seen])
+
+
+## Two effects put a card somewhere other than its graveyard. The player says which one does, and the buttons are short.
+func _test_instead(engine: RefCounted) -> void:
+	var mine: Dictionary = engine.parse_deck("24 Plains\n10 Forest\n8 Rest in Peace\n8 Wheel of Sun and Moon\n10 Savannah Lions")
+	var said := {}
+	for seed in range(1, 9):
+		var setup := {"format": "open", "seed": seed, "seats": [{"name": "Ann", "deck": mine}, {"name": "Bo", "deck": engine.parse_deck("30 Forest\n30 Grizzly Bears"), "bot": "rules"}]}
+		if not engine.start(setup):
+			return _check(false, engine.problem)
+		var game := TableGame.new(engine, setup)
+		game.settings = {"stops": "useful", "auto_pay": true, "delay": 0.0}
+		await game.run()
+		for step in 300:
+			if said or game.is_over() or not game.my_turn_to_choose() or _failed:
+				break
+			_asked += 1
+			var options: Array = game.state.decision.options
+			if TableGame.kind_of(game.state.decision) == "instead_of_graveyard":
+				for option: Dictionary in options:
+					said[Wording.button(game, option)] = Wording.question(game)
+			# She casts all she can, and otherwise a bit of everything happens, so that her creatures die too.
+			var next: Dictionary = options[step % options.size()]
+			for wanted: String in ["play_land", "cast", "pass", "keep"]:
+				var those := options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == wanted)
+				if those:
+					next = those[0]
+					break
+			await game.choose(next)
+			_check(game.problem == "", game.problem)
+	var words := said.keys()
+	words.sort()
+	_check(words == ["Rest in Peace: exile it", "Wheel of Sun and Moon: put it on the bottom of its owner's library"], "the buttons say %s" % [said])
 
 
 ## While the player chooses for an ability and while it is on the stack, its words are known, with the chosen mode only.
