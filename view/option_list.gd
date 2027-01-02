@@ -19,7 +19,7 @@ const KEYS: Array = [
 	[],
 	[["table_back"], "Close, or open the options"],
 	[["Arrows", "table_use"], "Choose a card or a button, and use it"],
-	[["view_home", "view_above"], "Your seat, and the view from above"],
+	[["view_home", "view_above", "view_essential"], "Your seat, from above, essential"],
 	[["view_seat_1", "view_seat_2", "view_seat_3", "view_seat_4", "view_seat_5"], "The seats of the others"],
 	[["W", "A", "S", "D"], "Move the view"],
 	[["Q", "E"], "Turn the view while you hold them"],
@@ -80,9 +80,9 @@ func _gameplay(answers: Answers) -> void:
 	var kinds := ["useful", "possible", "always"]
 	stops = _choice(row, "Ask me", 90, ["at useful moments", "whenever I can do something", "at every step"], func(i: int) -> void: _set_to("stops", kinds[i]))
 	stops.selected = kinds.find(values.stops)
-	var views := [CameraRig.ABOVE, CameraRig.HOME]
-	opens_with = _choice(row, "Begin with", 110, ["the view from above", "the view from my seat"], func(i: int) -> void: _set_to("view", views[i]))
-	opens_with.selected = maxi(views.find(values.get("view")), 0)
+	var views := [CameraRig.ESSENTIAL, CameraRig.ABOVE, CameraRig.HOME]
+	opens_with = _choice(row, "Begin with", 110, ["the essential view", "the view from above", "the view from my seat"], func(i: int) -> void: _set_to("view", views[i]))
+	opens_with.selected = views.find(values.get("view", CameraRig.ABOVE))
 	# Slow to quick. Even the quickest leaves a moment for each thing that happens.
 	_slider(row, "Pace", 60, 1.45, 1.5 - values.delay, func(v: float) -> void: _set_to("delay", 1.5 - v))
 	var large := HBoxContainer.new()

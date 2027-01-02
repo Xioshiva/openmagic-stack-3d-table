@@ -129,19 +129,25 @@ static var _paint: ShaderMaterial
 static var _plain_paint: ShaderMaterial
 
 var _fields: Array[MeshInstance3D] = []
+var _marks: Array[MeshInstance3D] = []
 var _drawn := []
+var _marked := []
 var _plain := false
 
 
 ## Draws them for this layout. `piles` are the names of the piles that this game has. `plain` is for the view from above.
 func show_for(layout: TableLayout, colors: Array[Color], piles: Array[String], active: int, plain := false) -> void:
-	var now := [layout.players, layout.facing, colors, piles, plain]
+	var now := [layout.shape, colors, plain]
 	var around := range(layout.players).map(func(place: int) -> Color: return colors[(layout.me + place) % layout.players])
 	get_tree().call_group("board", "show_players", around, layout.place_of(active) if active >= 0 else -1)
 	if now != _drawn:
 		_drawn = now
 		_plain = plain
-		_lay(layout, colors, piles)
+		_lay_fields(layout, colors)
+	now = [layout.shape.piles.hash(), layout.size, layout.facing, colors, piles, plain]
+	if now != _marked:
+		_marked = now
+		_mark(layout, colors, piles)
 	for seat in _fields.size():
 		var goal := 1.0 if seat == active else 0.0
 		if _fields[seat].get_meta("lit") != goal:
@@ -150,21 +156,31 @@ func show_for(layout: TableLayout, colors: Array[Color], piles: Array[String], a
 			field.create_tween().tween_method(func(t: float) -> void: field.set_instance_shader_parameter("lit", t), 1 - goal, goal, 0.5)
 
 
-func _lay(layout: TableLayout, colors: Array[Color], piles: Array[String]) -> void:
-	for old in get_children():
+func _lay_fields(layout: TableLayout, colors: Array[Color]) -> void:
+	for old in _fields:
 		old.queue_free()
 	_fields.clear()
 	for seat in layout.players:
-		var area := layout.area(seat)
+		var area := layout.ground(seat)
 		var middle := layout.seat_space(seat) * Transform3D(Basis.IDENTITY, Vector3(area.get_center().x, Look.TABLE_HEIGHT, area.get_center().y))
 		var field := _sheet(middle, area.size, colors[seat], 0.0)
 		field.set_meta("lit", 0.0)
 		_fields.append(field)
+
+
+## Marks where the piles belong.
+func _mark(layout: TableLayout, colors: Array[Color], piles: Array[String]) -> void:
+	for old in _marks:
+		old.queue_free()
+	_marks.clear()
+	for seat in layout.players:
 		for name in piles:
 			var place := layout.pile(seat, name)
 			var size := Vector2(Card3D.WIDTH, Card3D.HEIGHT) * place.basis.x.length() + Vector2.ONE * 0.014
 			place.basis = place.basis.orthonormalized()
-			_sheet(place, size, colors[seat], SIGNS[name])
+			_marks.append(_sheet(place, size, colors[seat], SIGNS[name]))
+			# Above the part that it lies on, and not in the order of how far away they are
+			_marks[-1].sorting_offset = 10
 
 
 func _sheet(place: Transform3D, size: Vector2, color: Color, sign_of: float) -> MeshInstance3D:

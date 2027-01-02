@@ -36,6 +36,8 @@ var worlds: Array[Vector2] = []
 var order: Array[int] = []
 ## Where nobody has cards, for the dice.
 var free: Array[Vector2] = []
+## How far the next card of a pile of equal ones sticks out, for a card of size 1.
+var step := Vector2(0.01, 0.011)
 ## How far away the camera is at home, how wide it sees from above, in degrees, and how far from the middle towards us
 ## it looks.
 var distance := 2.55
@@ -344,6 +346,11 @@ func beside(at: Vector2) -> float:
 ## Where a player sits and looks at the table.
 func chair(place: int) -> Transform3D:
 	return seats[place] * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, CHAIR))
+
+
+## What belongs to a player and is painted in their color, in their own space.
+func ground(place: int) -> Rect2:
+	return fields[place]
 
 
 ## How far the cloth reaches before this seat, in its own space.

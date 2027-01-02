@@ -148,11 +148,18 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   **Confirm** or Space. Other cards that go back in any order work the same way.
 - When a spell shows you cards, such as somebody's hand, the game waits until you press **Done**.
 - Hold Q or E to turn the view, or the right mouse button, which also tilts it. The middle one or W A S D move it, and the
-  wheel goes closer. A game begins with the view from above, and **Options** can change that to your seat. The small
-  menu at the top right folds open to all views, and marks the one you have. Keys do the same: 1 is your seat, 2 the view
-  from above, 3 to 7 the other seats.
-- The view from above is for reading. It shows only the board, without the island, the characters and the room, all cards
-  are upright for you, and the names with the sizes of the hands and libraries always show. It does not turn or tilt. The
+  wheel goes closer. A game begins with the view from above, and **Options** can change that to your seat or the essential
+  view. The small menu at the top right folds open to all views, and marks the one you have. Keys do the same: 1 is your
+  seat, 2 the view from above, 3 the essential view, 4 to 8 the other seats. Changing the view changes nothing else: what
+  you have begun, such as an attack, goes on.
+- The essential view has nothing but what a game needs. Everybody has an equal part of the screen, like four who each take a
+  quarter of a square table: you at the bottom left, and the others as the clock goes, as many as there are. In each part
+  the lands lie at the outer edge and the creatures towards the middle, and the name, the hand and the life are at the left,
+  next to the piles. All cards of everybody are equally large, also those on a library or a graveyard, and as large as they
+  fit. Attackers stay where they are, and arrows show whom they attack. The part of whoever's turn it is shines, and that of
+  a player who is out turns grey.
+- The view from above shows the table without the island, the characters and the room. In both of these views all cards are
+  upright for you, and the names with the sizes of the hands and libraries always show. They do not turn or tilt. The
   wheel goes closer to what is under the mouse, and the mouse buttons and W A S D then move the board.
   The words on the cards turn to where you look from.
 - Every number of players has a table of its own shape: an hourglass for two, a clover for three, a compass for four, a
@@ -293,7 +300,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/payment_marks.gd` | Which cards are marked because they will be tapped for what the player is about to cast | Take it out of `table_view.gd`, or ask `payment` of `TableGame` for something else |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
-| `view/plain.gd` | The colors and the light of the view from above | Change the numbers at the top |
+| `view/quarters.gd` | The board of the essential view: everybody's part of the screen, and what lies where in it | Change the sizes at the top, which are in pixels |
+| `view/plain.gd` | The colors and the light of the two views straight down | Change the numbers at the top |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
 | `view/game_menu.gd`, `view/option_list.gd` | The options: the first page, and what is on the others | Add a line to a page, and its setting to `_settings` in `main.gd` |
 | `view/mana_pool.gd`, `view/floating_mana.gd` | The marbles of floating mana, and tapping for it with T | Change the colors and the size at the top |

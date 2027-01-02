@@ -61,7 +61,7 @@ var _chosen := -1
 func _ready() -> void:
 	Style.theme()  # with the signs for mana
 	rig.view_changed.connect(func(_view: String) -> void: _show_scenery())
-	rig.not_turned.connect(func() -> void: hud.say("The view from above does not turn. Key %s goes to your seat, and there it does." % OptionList.name_of("view_home")))
+	rig.not_turned.connect(func() -> void: hud.say("This view does not turn. Key %s goes to your seat, and there it does." % OptionList.name_of("view_home")))
 	add_child(Polish.new())
 	add_child(_curtain)
 	_curtain.close("Setting the table…")
@@ -160,10 +160,10 @@ func build_room(with_look: Look) -> void:
 	_world.add_child(_dice)
 
 
-## From above there is only a plain board: no room, no island and nobody around it. They also do not move then, and the
+## Straight from above there is only a plain board: no room, no island and nobody around it. They also do not move then, and the
 ## mouse does not find them.
 func _show_scenery() -> void:
-	var plain := rig.view == CameraRig.ABOVE
+	var plain := CameraRig.looks_down(rig.view)
 	if Quality.plain == plain or not _world:
 		return
 	_world.visible = not plain
@@ -653,7 +653,7 @@ func _exit_tree() -> void:
 
 
 func _set_quality() -> void:
-	Quality.plain = rig.view == CameraRig.ABOVE
+	Quality.plain = CameraRig.looks_down(rig.view)
 	Quality.use(_steps(), Plain.light() if Quality.plain else look.environment(), _light, get_viewport())
 
 

@@ -10,6 +10,19 @@ signal picked
 var wanted := false
 ## Whether this player is speaking now. Then the name is there as well.
 var speaking := false
+## Only so wide, with more lines instead, or 0 for as wide as its words are.
+var width := 0.0:
+	set(now):
+		if width == now:
+			return
+		width = now
+		custom_minimum_size.x = now
+		for words: Label in [%Who, %Cards, %Facts]:
+			words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if now else TextServer.OVERRUN_NO_TRIMMING
+		(%Facts as Label).autowrap_mode = TextServer.AUTOWRAP_WORD if now else TextServer.AUTOWRAP_OFF
+		_write_cards()
+		_show_face()
+var _cards: PackedStringArray = []
 ## Whether we look from above, where no characters sit. Then the face of whoever is out is here.
 var from_above := false:
 	set(now):
@@ -55,13 +68,13 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 		_lost = p.lost
 		_mourn(_lost)
 	(%Life as Label).text = "out" if p.lost else str(int(p.life))
-	var cards := "hand %d   library %d" % [p.hand_size, p.library_size]
+	_cards = ["hand %d" % p.hand_size, "library %d" % p.library_size]
 	if p.get("attractions_left"):
-		cards += "   Attractions %d" % p.attractions_left
+		_cards.append("Attractions %d" % p.attractions_left)
 	var stickers: Array = p.get("stickers", [])
 	if stickers:
-		cards += "   stickers %d" % stickers.size()
-	(%Cards as Label).text = cards
+		_cards.append("stickers %d" % stickers.size())
+	_write_cards()
 	tooltip_text = "Stickers that are left:\n" + "\n".join(PackedStringArray(stickers.map(Wording.sticker_offer))) if stickers else ""
 	var facts := PackedStringArray()
 	if p.poison:
@@ -72,6 +85,10 @@ func show_player(p: Dictionary, commander_damage: int, marked: bool, active: boo
 	if commander_damage:
 		facts.append("commander damage %d" % commander_damage)
 	_show_facts("   ".join(facts))
+
+
+func _write_cards() -> void:
+	(%Cards as Label).text = ("\n" if width else "   ").join(_cards)
 
 
 ## Whoever is out of the game hangs their head here as well.
@@ -85,7 +102,8 @@ func _mourn(now: bool) -> void:
 
 
 func _show_face() -> void:
-	%Portrait.visible = %Portrait.texture and (_own or from_above and _lost)
+	# One that is only so wide needs its room for the name.
+	%Portrait.visible = %Portrait.texture and (_own or from_above and _lost and not width)
 	reset_size()
 
 
