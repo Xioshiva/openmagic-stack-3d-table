@@ -1,6 +1,6 @@
 """Packs the table for Windows and Linux into one zip that can be given to friends.
 
-    python tools/for_friends.py GODOT OUT.zip [NOTE]
+    python tools/for_friends.py GODOT OUT.zip [NOTE] [--server FOR_HOSTS.zip FOR_HOSTS.tar.gz]
 
 Runs on both systems, and needs there:
 - GODOT, the program of the editor, with its export templates for Windows and Linux
@@ -11,13 +11,18 @@ Only files that git knows get into it, so looks with their models and pictures s
 committed yet goes into the zip as CHANGES.diff, because whoever gets the program has to be able to get its source. NOTE is a
 sentence about this version for START-HERE.txt.
 
+With --server, everybody can host games: it takes the game server for both systems and its web page out of the two packages
+for hosts that package/package.py of openmagic-stack-online makes. They need the same version of the rules engine.
+
 Both programs share TappedOutIsle.pck, which has everything but the programs and the rules engine.
 """
+import argparse
 import os
 import pathlib
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import textwrap
 import urllib.request
@@ -32,7 +37,7 @@ WINDOWS = "x86_64-pc-windows-msvc" if ON_WINDOWS else "x86_64-pc-windows-gnu"
 # Takes longer to build than usual, and makes the library smaller.
 SMALL = {"CARGO_PROFILE_RELEASE_LTO": "fat", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "1", "CARGO_PROFILE_RELEASE_STRIP": "symbols"}
 # What may be started on Linux.
-STARTS = ("start-on-linux.sh", "TappedOutIsle.x86_64")
+STARTS = ("start-on-linux.sh", "TappedOutIsle.x86_64", "online-server")
 
 
 def run(*command, **more):
@@ -69,6 +74,34 @@ def export(godot, source, folder):
         sys.exit("The two programs need different TappedOutIsle.pck files, so they cannot share one.")
 
 
+def add_server(folder, for_windows, for_linux):
+    """What HomeServer looks for beside the program, and the licences. Nothing else of the packages is needed: no start
+    files, and no Discord bot."""
+    server = folder / "server"
+    for package, system, program in ((for_windows, "windows", "online-server.exe"), (for_linux, "linux", "online-server")):
+        with tempfile.TemporaryDirectory() as place:
+            if package.endswith(".zip"):
+                with zipfile.ZipFile(package) as packed:
+                    packed.extractall(place)
+            else:
+                with tarfile.open(package) as packed:
+                    packed.extractall(place, filter="data")
+            source = pathlib.Path(place, "OpenMagic-online")
+            page, into = (source / "web" / "index.html").read_bytes(), server / "web" / "index.html"
+            if into.exists() and into.read_bytes() != page:
+                sys.exit("The two packages have different web pages, so they are not of one version.")
+            into.parent.mkdir(parents=True, exist_ok=True)
+            into.write_bytes(page)
+            shutil.copy(source / program, server)
+            licences = server / "licences" / system
+            licences.mkdir(parents=True)
+            for licence in source.glob("LICEN*"):
+                shutil.copy(licence, licences)
+            # From there on, it says which commits of the server and of the page these are.
+            about = (source / "README.txt").read_text(encoding="ascii")
+            (licences / "SOURCE.txt").write_text(about[about.index("Source and license"):], encoding="ascii")
+
+
 def add_texts(godot, folder, note):
     licences = folder / "licences"
     licences.mkdir()
@@ -98,10 +131,11 @@ def add_texts(godot, folder, note):
 
 
 def check(folder):
-    """Lets the program for this system play a game by itself."""
+    """Lets the program for this system play a game by itself, and host one if it has the server."""
     program = folder / ("TappedOutIsle.exe" if ON_WINDOWS else "TappedOutIsle.x86_64")
     said = run(program, "--headless", "--", "--check", stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
-    if "check: ok" not in said or "SCRIPT ERROR" in said:
+    hosts = "and a server that starts" in said
+    if "check: ok" not in said or "SCRIPT ERROR" in said or hosts != (folder / "server").exists():
         sys.exit(said)
 
 
@@ -120,9 +154,13 @@ def pack(folder, out):
 
 
 def main():
-    if len(sys.argv) not in (3, 4):
-        sys.exit(__doc__)
-    godot, out = sys.argv[1:3]
+    wants = argparse.ArgumentParser(usage=__doc__)
+    wants.add_argument("godot")
+    wants.add_argument("out")
+    wants.add_argument("note", nargs="?", default="")
+    wants.add_argument("--server", nargs=2)
+    wants = wants.parse_args()
+    godot, out = wants.godot, wants.out
     with tempfile.TemporaryDirectory() as place:
         source, folder = pathlib.Path(place, "source"), pathlib.Path(place, "TappedOutIsle")
         for name in git("ls-files", "-z").split("\0"):
@@ -132,7 +170,9 @@ def main():
         folder.mkdir()
         build_engine(source / "engine" / "target" / "release")
         export(godot, source, folder)
-        add_texts(godot, folder, " ".join(sys.argv[3:]))
+        add_texts(godot, folder, wants.note)
+        if wants.server:
+            add_server(folder, *wants.server)
         check(folder)
         pack(folder, out)
 

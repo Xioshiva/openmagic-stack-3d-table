@@ -24,6 +24,9 @@ var _bots := VBoxContainer.new()
 
 func _init(for_game: OnlineGame, microphone: Microphone) -> void:
 	game = for_game
+	# No wider than it needs to be, as somebody's cards are below it.
+	size_flags_horizontal = Control.SIZE_SHRINK_END
+	custom_minimum_size.x = 300
 	_note.theme_type_variation = &"NotePanel"
 	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_note)
@@ -40,7 +43,7 @@ func _init(for_game: OnlineGame, microphone: Microphone) -> void:
 	lines.add_child(_chat)
 	add_child(ChatLine.new(game.client))
 	add_child(MicrophoneButton.new(microphone))
-	add_child(VoiceKeyButton.new(game.client))
+	add_child(DiscordButton.new(game.client))
 	add_child(_bots)
 
 

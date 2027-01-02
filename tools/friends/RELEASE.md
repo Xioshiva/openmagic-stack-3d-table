@@ -12,7 +12,9 @@ Windows may warn that it does not know the program, because it is not signed: "M
 
 ## Play with friends
 
-One of you hosts the game with **OpenMagic-online-windows.zip** or **OpenMagic-online-linux.tar.gz**. `README.txt` in it says how, and `DISCORD.txt` how the mouths at the table move while you talk on Discord. The host then clicks "With friends" and "Host a game" at the table, and sends everybody the invitation. They paste it at "Join a friend", or open it in a browser.
+One of you clicks **With friends**, **Host a game** and **Copy the invitation**, and sends that line to the others in the same home network. They paste it at **Join a friend**, or open it in a browser.
+
+**OpenMagic-online-windows.zip** and **OpenMagic-online-linux.tar.gz** are for hosts who want more: a game over the internet, without the 3D table, or with the Discord bot that moves the mouths at the table while you talk. `README.txt` and `DISCORD.txt` in them say how.
 
 Whoever hosts and everybody who plays need the same version, so take all files from this page.
 
@@ -22,8 +24,7 @@ Whoever hosts and everybody who plays need the same version, so take all files f
 - Three views of the table. "From my seat" has larger cards, and "From above" is now the same table seen from the top, where everything stays in its place.
 - The table reacts to play: characters show what they think, large spells run over the cloth, commanders have an entrance, and the island grows with the lands.
 - The mana symbols of real cards, at the table too.
-- Playing with friends has new screens: one invitation to send, and a room that shows who is there and what it still waits for.
-- Online, a room plays the deck that you see, says what the host changed, and lets you out again after a game. Closing the server's window no longer loses the last moments of a game.
+- The table hosts games by itself, and one line invites your friends. The room shows who is there and what it still waits for, plays the deck that you see, and says what the host changed. After closing the program there is a way back to the game. Closing the server's window no longer loses the last moments of a game.
 - If several effects want the same card, for example to exile it or to put it into a library, you choose which one gets it.
 - A bot can also be a program of your own.
 

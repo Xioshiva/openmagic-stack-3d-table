@@ -28,7 +28,7 @@ var _says := Label.new()
 var _main := Style.button("", _go_on, true)
 var _not_yet := Style.button("Not yet", func() -> void: _ask({"type": "ready", "ready": false}))
 var _chat := Style.label("", 14)
-var _voice: VoiceKeyButton
+var _discord: DiscordButton
 
 var _intro := Label.new()
 var _invite := VBoxContainer.new()
@@ -121,8 +121,8 @@ func _init(for_start: StartScreen, with_client: OnlineClient) -> void:
 	write.placeholder_text = "Write to everybody"
 	write.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(write)
-	_voice = VoiceKeyButton.new(client)
-	row.add_child(_voice)
+	_discord = DiscordButton.new(client)
+	row.add_child(_discord)
 	add_child(row)
 
 
@@ -252,11 +252,13 @@ func _say_how() -> void:
 		_how.text = "Looking how your friends can reach this computer…"
 	elif _ways.is_empty():
 		_how.theme_type_variation = &"Warning"
-		_how.text = "Only this computer can reach the game. For your friends, close the server and open \"Start server for my home network\"."
+		_how.text = "This computer is in no network, so your friends cannot reach the game." if start.home.has(client) else \
+			"Only this computer can reach the server that runs here. Leave the room, close that server, and host again."
 		_copy.text = "Copy a link for this computer"
 	else:
 		var near := Invitation.is_here(client.seat_to_keep().address)
-		_how.text = "Your friends paste it at \"Join a friend\", or open it in a browser." + (" They have to be in your home network." if near else "")
+		_how.text = "Your friends paste it at \"Join a friend\", or open it in a browser." + (" They have to be in your home network." if near else "") + \
+			(" If Windows asks, let the game server into private networks." if near and OS.get_name() == "Windows" and start.home.has(client) else "")
 		_copy.tooltip_text = "On the phone, say: %s, room %s" % [Invitation.plain(_way()), client.room.room]
 
 

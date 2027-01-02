@@ -22,6 +22,10 @@ godot --path .
 
 Or open this folder in the Godot editor and press F5.
 
+To host games for friends, the table needs a game server: put `online-server` (`online-server.exe` on Windows) and the folder `web` from a
+[package for hosts](https://github.com/Xioshiva/openmagic-stack-3d-table/releases/latest) with the same version of the rules engine into a folder `server`
+here, which git leaves alone. A finished program looks for `server` beside itself.
+
 ## As a program of its own
 
 ```sh
@@ -31,7 +35,7 @@ godot --headless --path . --export-release "Windows" ../TappedOutIsle.exe   # or
 This needs Godot's export templates (in the editor: Editor, Manage Export Templates) and the engine built for that
 system. The result starts without Godot or Rust. It has the library among the stars, because the folders in `looks/` stay out of
 it; a player can put looks into a folder `looks` beside the program. `TappedOutIsle -- --check` lets bots play one quick
-game and says whether everything is there.
+game, tries the game server if there is one, and says whether everything is there.
 
 `config/name` in `project.godot` is still the first name, "Card Table 3D": Godot calls the folder with the saved games, decks
 and settings after it, and they would all seem lost with another.
@@ -51,6 +55,8 @@ python tools/for_friends.py GODOT TappedOutIsle-for-friends.zip
 GODOT is the program of the editor, with its export templates for both systems. It builds the engine for both, packs both programs with the
 one `TappedOutIsle.pck` that they share, and lets the one for your own system play a game first. Only files that git knows get into it, so your own
 looks stay out. `tools/friends/` has the text for your friends. It was tried on Linux; on Windows it has not run yet.
+With `--server OpenMagic-online-windows.zip OpenMagic-online-linux.tar.gz`, the packages for hosts below, your friends can host games too. The
+zip for a release is made that way.
 
 Each release has three files, which always have the same names: this zip, and for whoever hosts a game `OpenMagic-online-windows.zip` and
 `OpenMagic-online-linux.tar.gz`, which `package/package.py` in
@@ -289,10 +295,13 @@ The link to the newest version always stays the same. A pull request that change
 ## Playing with others
 
 **With friends** on the start screen leads to a table for two to six people and bots. The game itself runs on a server from the repository
-openmagic-stack-online, which the host starts on their computer before.
+[openmagic-stack-online](https://github.com/Xioshiva/openmagic-stack-online), on the computer of whoever hosts.
 
-- **Host a game** opens a table on the server of this computer, and **On another server** one on a server that somebody else runs. There
-  you have three things to do. **Copy the invitation** and send it to your friends: one line such as
+- **Host a game** starts that server and opens a table on it. From then on, everybody in your home network can reach it, but behind a usual router
+  nobody from the internet. Windows may ask once whether it may: yes for private networks. It ends when you close the table, which asks you first if
+  others are there, and also when you leave the room and nobody else is in it. **On another server** opens a table on one that somebody
+  else runs, or that you started yourself, such as one for the internet.
+- At your table you have three things to do. **Copy the invitation** and send it to your friends: one line such as
   `http://192.168.1.20:7777/#room=KXP7QD`. Choose your deck, and under **Rules** the format and the time limit. Then look who
   is at the table: **Add a bot** fills a seat, and its deck can be changed. Once everybody is ready, the large button begins the game.
 - **Join a friend**: paste the invitation and press **Join**. Nothing else is needed, and other words around it do no harm. In a browser, the
@@ -317,11 +326,14 @@ During a game:
 - **The microphone** makes your character's mouth move when you speak. Nobody hears you: only how loud you are leaves the
   computer, as a number. It is off at the beginning of every game until you turn it on, unless you choose otherwise in the
   options, under Audio.
-- **Copy the key for Discord** is there for the host, in the room and in the corner during a game. Whoever runs the Discord bot of
-  openmagic-stack-online types `/listen` in Discord and pastes it there. Then the mouths follow the voices in that voice channel, and
-  nobody needs the microphone of the table. Each press makes a new key, so the bot needs `/listen` again after it.
+- **Show who talks on Discord** is there for the host, in the room and in the corner during a game. After that, type `/listen` to the Discord
+  bot of openmagic-stack-online, and the mouths follow the voices in your voice channel. Nobody needs the microphone of the table then. The
+  bot finds the room through a file that only you can read, `openmagic-stack/room-for-discord.txt` in the folder where your system keeps
+  the data of programs. It is gone when you leave the room or close the server, and after that the bot needs the button and `/listen`
+  again. If the bot runs on another computer, press the button a second time: it copies a key to paste after `/listen`.
 - The server keeps the game. If your connection breaks, the table gets it back by itself. You can also leave, or close the
-  program, and go on later: **Back to your game** is at the top of the start screen then. What is needed for that is in `online_seat.json` in the program's folder for
+  program, and go on later: **Back to your game** is at the top of the start screen then. If you were the host, that starts the server
+  again, and the others come back by themselves. It keeps its rooms in `online-rooms` for 30 days. What is needed for that is in `online_seat.json` in the program's folder for
   user files: whoever has this file can play in your place, so give it to nobody. It is there only while a game goes on.
 - What the others call themselves and write is shown as plain text.
 
@@ -417,7 +429,9 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `online/` | The connection to a game server, a `TableGame` that the server plays, and mouths that follow a voice | Change it in `clients/godot/online` of openmagic-stack-online, and copy it here |
 | `view/ways_in.gd`, `view/online_room.gd`, `view/seat_row.gd`, `view/name_tags.gd` | On the start screen: the ways to friends, the room in which they meet, and the names over their heads | Change them, or take the buttons `How` out of `start_screen.tscn` |
 | `view/invitation.gd` | The line that leads friends to a room, and the addresses at which they find this computer | Reuse it, it only needs `OnlineClient.PORT` |
-| `view/online_bar.gd`, `view/voice_key_button.gd` | What stands in the corner during a game with others | |
+| `view/online_bar.gd`, `view/discord_button.gd` | What stands in the corner during a game with others | |
+| `online/home_server.gd` | Starts and ends the game server of whoever hosts | Change its ports and folders at the top |
+| `online/discord_note.gd` | Shows the host's Discord bot which room to listen for | |
 | `game/table_game.gd` | Runs a game: messages, bots, when to ask the player | Reuse it; it knows nothing about the screen |
 | `engine/` | The engine as the Godot class `RulesEngine`. A card that did not change is the same dictionary in the next answer, so `is_same` tells what to draw anew | Reuse it in any Godot project |
 | `main.gd` | Connects the parts | |
@@ -472,7 +486,7 @@ godot --path . --script res://test/watch.gd -- /some/folder 3 0 100     # plays 
 ```
 
 The first two run on GitHub for every pull request, on Linux. The third one needs the program `online-server` from
-openmagic-stack-online, and takes half a minute. Everything with a picture was only tried on
+openmagic-stack-online under this name, and takes a minute. Everything with a picture was only tried on
 Windows so far. On a Linux computer without a screen, `watch.gd` should work with a virtual one and Mesa's
 software drawing, `xvfb-run -s "-screen 0 1600x900x24" godot --rendering-method gl_compatibility …`; nobody has tried
 that yet.

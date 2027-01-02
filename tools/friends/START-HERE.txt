@@ -17,16 +17,22 @@ Nothing has to be installed.
 
 Playing together
 ----------------
-  1. Write your name at the left, and choose a character and a deck.
-  2. Click "With friends". The host has sent you an invitation, one line such as
-       http://192.168.1.20:7777/#room=KXP7QD
-     Paste it at "Join a friend".
-  3. Click "I am ready". The host begins the game.
+  One of you hosts, and the others join. First write your name at the left, choose
+  a character, and click "With friends".
 
-  To be the host yourself, get the package OpenMagic-online for Windows or Linux
-  from the page below. README.txt in it says how to start the game server. Then
-  click "With friends", "Host a game" and "Copy the invitation", and send that
-  to your friends.
+  To host, for friends in your home network:
+  1. Click "Host a game". Windows may ask once whether the game server may be
+     reached: yes for private networks.
+  2. Click "Copy the invitation", and send that line to your friends.
+  3. Choose your deck. When everybody is ready, click "Begin the game".
+  The game runs on your computer, and the server ends when you close the table.
+  A usual router lets nobody in from the internet. For a game over the internet,
+  get the package for hosts from the page below. Its README.txt says how.
+
+  To join:
+  1. Paste the invitation at "Join a friend", and click "Join".
+  2. Choose your deck, and click "I am ready". The host begins the game.
+  With a browser you can join without this program: open the invitation there.
 
   Everybody in a room needs the same version, and so does the host. The newest
   one is always at
@@ -34,15 +40,18 @@ Playing together
 
   Windows and Linux can play in the same room. If you lose the connection, the
   table gets it back by itself. You can also close the program and go on later
-  with "Back to your game".
+  with "Back to your game". If the host does that, the others come back by
+  themselves.
 
 
 Talking on Discord
 ------------------
-  If the host uses the Discord bot, join the host's voice channel. The bot sits
-  there and hears everybody. It only measures how loud you speak, so that the
-  mouths at the table move. It records nothing and keeps nothing. If you don't
-  want that, type /seat number:0 there, and it leaves you out.
+  A bot for Discord is in the package for hosts. Its DISCORD.txt says how the
+  host sets it up, once. Then all of you join the same voice channel. The host
+  clicks "Show who talks on Discord" at the table, and types /listen in Discord.
+  The bot sits there and hears everybody. It only measures how loud you speak,
+  so that the mouths at the table move. It records nothing and keeps nothing. If
+  you don't want that, type /seat number:0 there, and it leaves you out.
   Use the same name here as on Discord, and the bot finds your seat by itself.
   Otherwise type /seat and the number that /who shows.
   The microphone of the table can stay off.
@@ -69,4 +78,5 @@ The source is at https://github.com/Xioshiva/openmagic-stack-3d-table, commit
 COMMIT, and that of the rules engine inside at
 https://github.com/Xioshiva/openmagic-stack. In the folder "licences" are that
 license and those of everything else inside. NOTICE.md there is about Magic: The
-Gathering, which belongs to Wizards of the Coast.
+Gathering, which belongs to Wizards of the Coast. The folder "server" has the game
+server for whoever hosts, with its licences and where its source is.

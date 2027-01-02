@@ -51,6 +51,9 @@ func _run() -> void:
 	if _check(_server > 0, "the path to the server is missing"):
 		DirAccess.make_dir_recursive_absolute(_folder)
 		OnlineSeat.file = _folder.path_join("seat.json")
+		DiscordNote.file = _folder.path_join("for-the-bot").path_join("room.txt")
+		HomeServer.folders = [args[0].get_base_dir()]
+		HomeServer.rooms = _folder.path_join("rooms")
 		Saves.folder = _folder.path_join("records")
 		JournalPage.folder = _folder.path_join("journals")
 		await _test()
@@ -110,6 +113,7 @@ func _test() -> void:
 	_look_around()
 	await _find_the_seat_taken_away()
 	await _play_alone()
+	await _host_at_home()
 
 
 ## Presses the first button with these words, of which there should be this many.
@@ -147,7 +151,7 @@ func _be_a_guest() -> void:
 	_check(start.sitting_now() == [1], "and nobody while Ann waits for friends")
 	_press("Host a game")
 	await _answered()
-	_check("No game server is running on this computer" in _said(), "nobody is at this address: " + _said())
+	_check("No game server is running there on this computer" in _said(), "nobody is at this address: " + _said())
 	_check("Nobody answers at 192.168.1.20:7777." in WaysIn.in_words({"type": "error", "code": "lost"}, "192.168.1.20").message, "and another computer has another reason")
 	await _other.open(address)
 	await _other.create("Ben", {"format": "open"})
@@ -484,12 +488,18 @@ func _feel() -> void:
 	_check(game.time_limit() == {"free": 600.0, "reserve": 77.0} and absf(game.clock().reserve[0] - 77) < 0.1, "the time limit of the room: %s" % [game.clock()])
 
 
-## The host's bot in a voice chat says who speaks. It comes in with the key that the host copies.
+## The host's bot in a voice chat says who speaks. It comes in with the key that the table leaves for it.
 func _hear_from_a_bot(person: TableCharacter) -> void:
-	_press("Copy the key for Discord")
-	await create_timer(0.3).timeout
-	_press("Copied")
-	var key: String = await _main.online.voice_key()
+	_check(not FileAccess.file_exists(DiscordNote.file), "nobody is shown the room before the host wants it")
+	_press("Show who talks on Discord")
+	await _until(func() -> bool: return DiscordNote.key_for(_main.online) != "", "the key for the bot")
+	var key := DiscordNote.key_for(_main.online)
+	_check(FileAccess.get_file_as_string(DiscordNote.file) == "Server: ws://127.0.0.1:%d/play\nRoom: %s\nKey: %s\n" % [_port, _main.online.room.room, key], "the bot can read which room it is")
+	if OS.get_name() != "Windows":
+		_check(FileAccess.get_unix_permissions(DiscordNote.file) == FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER, "and nobody else")
+	await process_frame
+	_press("Type /listen in Discord")
+	_check(_main.find_children("*", "DiscordButton", true, false)[0].text.begins_with("Copied") and DiscordNote.key_for(_main.online) == key, "a bot elsewhere gets the same key")
 	var bot := OnlineClient.new()
 	root.add_child(bot)
 	await bot.open("ws://127.0.0.1:%d" % _port)
@@ -518,6 +528,8 @@ func _go_and_come_back() -> void:
 	_check(_main.start != null and not _main.online.is_open(), "back at the start")
 	_check(OnlineSeat.kept().get("with") == ["Player 1"], "who was there: %s" % [OnlineSeat.kept().get("with")])
 	_press("Alone, with bots")
+	DiscordNote.tidy()
+	_check(FileAccess.file_exists(DiscordNote.file), "the bot still sees the room, as the seat is kept")
 	_press("Back to your game with Player 1")
 	if await _until(func() -> bool: return _main.game is OnlineGame and not _main.game.closed and _main.start == null, "the way back"):
 		_check(_main.game.log.slice(0, log.size()) == log, "the log is there again")
@@ -581,6 +593,7 @@ func _find_the_seat_taken_away() -> void:
 	await _until(func() -> bool: return not FileAccess.file_exists(OnlineSeat.file), "a token that fits nothing is thrown away")
 	await _answered()
 	_check(_said() != "" and not "nonsense" in _said(), "the player is told: " + _said())
+	_check(not FileAccess.file_exists(DiscordNote.file), "the bot sees the room no longer than that")
 	_press("Back to your game", 0)
 
 
@@ -594,3 +607,74 @@ func _play_alone() -> void:
 	_check(_main._faces.definition == _main._book.definition, "with the cards of the engine here")
 	await _play(func() -> bool: return _main.game.table_turn > 3)
 	_check(_main.game.table_turn > 3 or _main.game.is_over(), "it goes on")
+
+
+## The table starts a server by itself, and a game there goes on after the table was closed.
+func _host_at_home() -> void:
+	var home: HomeServer = _main.home
+	# Something else has the first port.
+	var other := TCPServer.new()
+	other.listen(0)
+	var free := TCPServer.new()
+	free.listen(0)
+	HomeServer.ports = [other.get_local_port(), free.get_local_port()]
+	free.stop()
+	_main.leave()
+	_main.start.wish.merge({"pack": 0, "deck": StartScreen.OWN, "list": DECK, "format": "open"}, true)
+	_main.start._fill()
+	_press("With friends")
+	_press("On this computer instead")
+	_check(not home.is_running(), "no server runs before the player hosts a game")
+	_press("Host a game")
+	if not await _until(func() -> bool: return _main.start.mode_now() == StartScreen.Mode.ROOM, "a room at home: " + _said(), 40):
+		return
+	other.stop()
+	var at := "ws://127.0.0.1:%d/play" % HomeServer.ports[1]
+	_check(home.is_running() and home.has(_main.online) and _main.online.seat_to_keep().address == at, "it took the free port")
+	await _until(func() -> bool: return not _main.start._room._looking, "the addresses of this computer")
+	_check(_main.start._room._ways.size() == Invitation.addresses().size(), "others can reach it: " + _main.start._room._how.text)
+	_check(auto_accept_quit, "the window closes while nobody else is there")
+	await _other.open(at)
+	await _other.join(_main.online.room.room, "Ben", "")
+	await _until(func() -> bool: return home.guests == ["Ben"], "a guest")
+	_check(not auto_accept_quit, "and not without a question when somebody is")
+	_main._quit()
+	await process_frame
+	_check(_main._question.find_children("*", "Label", true, false)[1].text.begins_with("Ben is in your room."), "the host is asked")
+	_press("Stay")
+	await process_frame
+	_check(not is_instance_valid(_main._question), "and stays")
+	await _other.ask({"type": "deck", "list": DECK})
+	await _other.ask({"type": "ready", "ready": true})
+	await _until(func() -> bool: return _main.online.room.seats[1].ready, "Ben is ready")
+	await _answered()
+	_press("Begin the game")
+	if not await _until(func() -> bool: return _main.game is OnlineGame and _main.start == null, "the game at home"):
+		return
+	_check(OnlineSeat.kept().get("home") == true, "the way back says where the server is")
+	await process_frame
+	_press("Show who talks on Discord")
+	await _until(func() -> bool: return DiscordNote.key_for(_main.online) != "", "the key for the bot")
+	_main._quit()
+	await process_frame
+	_check("It is kept" in _main._question.find_children("*", "Label", true, false)[1].text, "the host is asked again")
+	_main._question._answer(false)
+	# What happens when the table closes, or crashes.
+	_main.leave()
+	home.stop()
+	_check(await home.ended(), "the server ends with the table")
+	_check(not FileAccess.file_exists(DiscordNote.file), "and its key for the bot fits nothing any more")
+	_check(auto_accept_quit and home.guests.is_empty(), "nobody plays here any more")
+	_press("Back to your game with Ben")
+	if not await _until(func() -> bool: return _main.game is OnlineGame and _main.start == null, "the game from the disk", 40):
+		return
+	_check(home.is_running() and home.has(_main.online), "the server runs again")
+	await _until(func() -> bool: return _other.status == OnlineClient.Status.SEATED and home.guests == ["Ben"], "Ben comes back alone", 40)
+	await _main.game.concede()
+	await _until(func() -> bool: return _main.online.room.phase == "over", "the end of the game at home")
+	await _other.leave()
+	await _until(func() -> bool: return home.guests.is_empty(), "Ben has left")
+	_main.leave()
+	_press("Leave")
+	await _until(func() -> bool: return not home.is_running(), "the server is told to end")
+	_check(await home.ended(), "without anybody in the room, no server runs")

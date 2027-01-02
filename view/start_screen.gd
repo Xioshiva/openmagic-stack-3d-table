@@ -45,6 +45,8 @@ static var own_bots := "user://bots"
 var engine: RefCounted
 ## For playing with others over a server.
 var online: OnlineClient
+## The server that runs here when the player hosts a game.
+var home: HomeServer
 var looks: Array[Look] = []
 var look: Look
 ## Round pictures of the look's characters, or nothing, see Portraits.
@@ -191,6 +193,7 @@ func _ready() -> void:
 	(%Back as Button).pressed.connect(_go_back)
 	Style.ask_again(%GiveUp, "Sure?", func() -> void:
 		OnlineSeat.give_up()
+		DiscordNote.forget()
 		show_mode())
 	(%ChangeRules as Button).pressed.connect(func() -> void:
 		_rules_open = not _rules_open
