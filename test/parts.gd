@@ -2651,6 +2651,18 @@ func _test_gained() -> void:
 	card.write(now.call("Adanto Vanguard")[0], true, "1/1")
 	_check(card._notes.text == "", "until it is over")
 	card.free()
+	# What a copy has of the card that it copies is no news, and neither is a name from stickers or from nowhere.
+	var faces := CardFaces.new()
+	faces.definition = book.definition
+	faces.called = book.called
+	var clone: Dictionary = now.call("Clone", {"name": "Serra Angel", "keywords": ["flying", "vigilance", "haste"], "power": 4, "toughness": 4})[0]
+	_check(Array(Gained.words(clone, faces.printed(clone))) == ["Haste"], "a copy gained %s" % Gained.words(clone, faces.printed(clone)))
+	_check(Wording.printed_strength(faces.printed(clone)) == "4/4", "a copy is as strong as its card")
+	var renamed: Dictionary = now.call("Serra Angel", {"name": "Nobody Knows This Name", "keywords": []})[0]
+	_check(faces.printed(renamed).name == "Serra Angel" and Array(Gained.lost(renamed, faces.printed(renamed))) == ["Flying", "Vigilance"], "only its name changed")
+	faces.called = Callable()
+	_check(faces.printed(clone).name == "Clone", "without the names there is only the card itself")
+	faces.free()
 	var plain := _permanent(1, 0, "creature")
 	plain.now.merge({"keywords": [], "restrictions": []})
 	for change: Dictionary in [{"keywords": ["indestructible"]}, {"restrictions": ["cant_block"]}, {"given": [[0, {"Object": 7}]]}]:

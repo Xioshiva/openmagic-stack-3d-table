@@ -58,6 +58,22 @@ static func key_of(card: Dictionary) -> String:
 	return "%s%s|%s|%s%s" % ["token " if card.get("token") else "", now.name, "".join(PackedStringArray(now.colors)), card.card if card.get("token") else "", "|%s|%s" % [card.kind, card.says] if card.has("says") else ""]
 
 
+## The definition of what a card is now: a copy of another card has that card's name, picture and abilities. If no card has its
+## name, it is still the one that it was.
+func printed(card: Dictionary) -> Dictionary:
+	var own: Dictionary = definition.call(card.card)
+	if _is_called(own, card) or not card.now.name or not called.is_valid():
+		return own
+	var other: Dictionary = called.call(card.now.name)
+	return other if other else own
+
+
+## Whether a card has the name of this definition. A word that is stuck on changes only the name.
+static func _is_called(known: Dictionary, card: Dictionary) -> bool:
+	var name: String = known.get("name", "")
+	return name == card.now.name or plain_name(name, []) == plain_name(card.now.name, card.get("stickers", []))
+
+
 ## Its name without the words of stickers, and without the lines that such words can go on.
 static func plain_name(name: String, stickers: Array) -> String:
 	var out := " %s " % name
@@ -93,15 +109,9 @@ func front(card: Dictionary) -> StandardMaterial3D:
 		var draft := {"key": key, "card": card, "strength": strength}
 		var is_here := false
 		if pictures and card.now.name:
-			var printed: Dictionary = definition.call(card.card)
-			# A copy of another card has that card's name and picture. A word that is stuck on changes only the name.
-			var stuck: Array = card.get("stickers", [])
-			var same := plain_name(printed.get("name", ""), []) == plain_name(card.now.name, stuck)
-			var known := printed
-			if not same:
-				known = called.call(card.now.name) if called.is_valid() else {}
-				if not known:
-					known = {"name": card.now.name, "colors": card.now.colors}
+			var known := printed(card)
+			if not _is_called(known, card):
+				known = {"name": card.now.name, "colors": card.now.colors}
 			is_here = pictures.want(key, known, card.get("token", false))
 		if is_here:
 			_drafts[key] = draft
