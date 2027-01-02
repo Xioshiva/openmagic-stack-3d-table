@@ -938,10 +938,12 @@ func _hand_place(seat: int) -> Transform3D:
 	return _layout.laid_down(seat) if people[seat].beaten else people[seat].held_cards()
 
 
-## The line before the cards of a player, from left to right for them: X is as long as it is.
+## The line before the cards of a player, from left to right for them: X is as long as it is. In the essential view it is
+## still in their part, so that it is clear whose it is.
 func rope_line(seat: int) -> Transform3D:
 	var field := _layout.area(seat)
-	var line := _layout.seat_space(seat) * Transform3D(Basis.IDENTITY, Vector3(field.position.x, TableLayout.TOP, field.position.y - TurnRope.BEFORE))
+	var before := 0.0 if _layout.is_flat() else TurnRope.BEFORE
+	var line := _layout.seat_space(seat) * Transform3D(Basis.IDENTITY, Vector3(field.position.x, TableLayout.TOP, field.position.y - before))
 	return line.scaled_local(Vector3(field.size.x, 1, 1))
 
 

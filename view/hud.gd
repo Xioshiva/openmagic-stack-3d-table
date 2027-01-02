@@ -1072,7 +1072,7 @@ func show_emote(seat: int, what: String, where: Callable) -> void:
 	if is_instance_valid(_bubbles.get(seat)):
 		_bubbles[seat].queue_free()
 	if seat == _me:
-		where = func() -> Rect2: return Rect2(16, _root.size.y - 80, 240, 64)
+		where = _plates[seat].get_global_rect
 	# In the essential view the cards of a player are beside their name.
 	_bubbles[seat] = SpeechBubble.new(what, colors[seat], where, SpeechBubble.Where.BESIDE if seat == _me else SpeechBubble.Where.ABOVE, SpeechBubble.Where.BELOW if _essential else SpeechBubble.Where.BESIDE)
 	_root.add_child(_bubbles[seat])
