@@ -18,9 +18,15 @@ Nothing has to be installed.
 Playing together
 ----------------
   1. Write your name at the left, and choose a character and a deck.
-  2. Click "With others". Put in the address and the code of the room that the
-     host gave you, and click "Sit down there".
+  2. Click "With friends". The host has sent you an invitation, one line such as
+       http://192.168.1.20:7777/#room=KXP7QD
+     Paste it at "Join a friend".
   3. Click "I am ready". The host begins the game.
+
+  To be the host yourself, get the package OpenMagic-online for Windows or Linux
+  from the page below. README.txt in it says how to start the game server. Then
+  click "With friends", "Host a game" and "Copy the invitation", and send that
+  to your friends.
 
   Everybody in a room needs the same version, and so does the host. The newest
   one is always at
@@ -28,7 +34,7 @@ Playing together
 
   Windows and Linux can play in the same room. If you lose the connection, the
   table gets it back by itself. You can also close the program and go on later
-  with "Back to room".
+  with "Back to your game".
 
 
 Talking on Discord
