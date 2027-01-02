@@ -344,7 +344,7 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 		plate.picked.connect(func() -> void: player_picked.emit(seat))
 		_root.add_child(plate)
 		_root.move_child(plate, 0)
-		plate.belongs_to(game.state.names[seat], colors[seat], portraits[seat] if seat == game.seat and seat < portraits.size() else null)
+		plate.belongs_to(game.state.names[seat], colors[seat], portraits[seat] if seat < portraits.size() else null, seat == game.seat)
 		_plates.append(plate)
 	for p: Dictionary in view.players:
 		var hardest := 0
@@ -386,6 +386,7 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 	var taken: Array[Rect2] = [corner, Rect2(0, 0, _last_lines.position.x + _last_lines.size.x + 8, _last_lines.position.y + _last_lines.size.y + 6)]
 	for seat in _plates.size():
 		var plate := _plates[seat]
+		plate.from_above = camera.global_basis.z.y > 0.9
 		if not plate.visible:
 			continue
 		if seat == own:
@@ -527,7 +528,7 @@ func _refresh_preview() -> void:
 	if _shown_card.is_empty():
 		return
 	_show_picture(_preview, _shown_card, PREVIEW)
-	_preview_text.text = Wording.all_about(_fight, _shown_card, _me)
+	_preview_text.text = Wording.all_about(_fight, _shown_card, _me, faces.definition.call(_shown_card.card))
 	_explain()
 
 
@@ -826,6 +827,15 @@ func announce(text: String) -> void:
 	move.chain().tween_callback(func() -> void:
 		_announced.erase(words)
 		words.queue_free())
+
+
+## The face of somebody who is out, large and in tears, for a moment. `where` is as in Sorrow.
+func mourn(seat: int, where: Callable) -> void:
+	if seat < portraits.size() and portraits[seat]:
+		var face := Sorrow.new(portraits[seat], clampf(_root.size.y * 0.24, 120, 260), where)
+		_root.add_child(face)
+		# Below the names, the question and the menus.
+		_root.move_child(face, 0)
 
 
 ## A short message in the middle of the screen.

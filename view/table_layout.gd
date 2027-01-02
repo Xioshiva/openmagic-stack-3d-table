@@ -225,7 +225,8 @@ static func _alike(a: Dictionary, b: Dictionary) -> bool:
 	return a.now.name == b.now.name and a.now.name != "" and a.tapped == b.tapped and a.sick == b.sick and a.damage == b.damage \
 		and a.counters == b.counters and a.now.power == b.now.power and a.now.toughness == b.now.toughness and a.token == b.token \
 		and a.has("phased_out") == b.has("phased_out") and a.get("paired_with") == null and b.get("paired_with") == null \
-		and a.get("lights", []) == b.get("lights", []) and a.get("stickers", []) == b.get("stickers", [])
+		and a.now.get("keywords") == b.now.get("keywords") and a.now.get("restrictions") == b.now.get("restrictions") \
+		and a.now.get("given", []).size() == b.now.get("given", []).size() and a.get("lights", []) == b.get("lights", []) and a.get("stickers", []) == b.get("stickers", [])
 
 
 ## Lays piles side by side along a player's edge of the table, near the middle or near the player. `zone` has
@@ -353,6 +354,16 @@ static func held(fan: Transform3D, index: int, count: int, lifted := 0.0) -> Tra
 func laid_down(seat: int) -> Transform3D:
 	var at := Vector2(0.47, 0.9) if players == 2 else Vector2(0, 0.73)
 	return Transform3D(seat_space(seat).basis * Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), _point(seat, at, 0.006))
+
+
+## From above nobody is there to hold cards, so those that we may see lie open in a row over that player's part of the table.
+func open_hand(seat: int, index: int, count: int) -> Transform3D:
+	const SIZE := 1.5
+	var field := area(seat)
+	var middle := seat_space(seat) * Vector3(field.get_center().x, TOP + 0.1, field.get_center().y)
+	var wide := field.size.x if absf(seat_space(seat).basis.x.x) > 0.5 else field.size.y
+	var step := minf(Card3D.WIDTH * SIZE + GAP, (wide - Card3D.WIDTH * SIZE) / maxi(count - 1, 1))
+	return Transform3D(Basis.from_scale(Vector3.ONE * SIZE), middle + Vector3((index - (count - 1) / 2.0) * step, index * 0.002, 0))
 
 
 ## What is on the stack floats over the middle of the table, as large as in a hand: the first thing at the left, and what

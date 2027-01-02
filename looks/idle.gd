@@ -233,7 +233,7 @@ func step(delta: float, temper: Dictionary, holds: bool, busy: bool, calm: bool,
 	smile = lerpf(smile, goal.smile, weight)
 
 
-## Begins with something now. See HABITS.
+## Begins with something now, or "" stops with everything. See HABITS.
 func begin(what: String) -> void:
 	habit = what
 	_habit_time = 0.0

@@ -205,11 +205,18 @@ func _show_out(seat: int, wait: float) -> void:
 		return
 	_out[seat] = true
 	var eyes := view.attention
-	_later(wait, view.people[seat].give_up.bind(false, view.effects.strong))
+	_later(wait, func() -> void:
+		# From above nobody is seen, and nobody moves. Their picture weeps instead, and when we look from a seat again, all
+		# this is long over.
+		view.people[seat].give_up(view.plain, view.effects.strong)
+		if view.plain and view.effects.strong:
+			view.hud.mourn(seat, view.middle_from_above.bind(seat)))
 	eyes.notice(eyes.face(seat), 0.09, 2.6, [seat], 1.0, wait + 0.4)
 	eyes.turn_to(seat, eyes.before(seat), 0.2, 4.0, wait + 0.6)
 	# The flames need a moment to go out.
-	_later(wait + 0.9, func() -> void: view.effects.smoke(view.life_point(seat) - Vector3(0, 0.03, 0)))
+	_later(wait + 0.9, func() -> void:
+		if not view.plain:
+			view.effects.smoke(view.life_point(seat) - Vector3(0, 0.03, 0)))
 	if view.game.state.view.result == null:
 		_later(wait + 0.3, func() -> void: view.sounds.play("loss", view.life_point(seat), 0.0, 0.8))
 

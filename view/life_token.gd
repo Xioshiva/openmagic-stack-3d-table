@@ -24,6 +24,18 @@ void fragment() {
 	ALPHA = clamp(shape * (1.1 - far * 0.75) + glow * 0.35, 0.0, 1.0) * lit * breath * step(far, 1.0);
 }"
 
+## A dark disc with a rim in the colour of the player.
+const PLATE := "
+shader_type spatial;
+render_mode unshaded, shadows_disabled, depth_draw_never;
+uniform vec4 color : source_color;
+void fragment() {
+	float far = length((UV - 0.5) * 2.0);
+	float soft = fwidth(far);
+	ALBEDO = mix(color.rgb * 0.08, color.rgb, smoothstep(0.84 - soft, 0.84 + soft, far));
+	ALPHA = smoothstep(1.0, 1.0 - soft * 2.0, far);
+}"
+
 ## Where the flames stand in the bowl, their size, and how much life there must be, compared to the most so
 ## far, for each to burn.
 const FLAMES: Array = [[Vector2(0, 0), 1.0, 0.0], [Vector2(0.017, 0.006), 0.74, 0.25], [Vector2(-0.017, 0.004), 0.7, 0.4], [Vector2(0.004, 0.018), 0.58, 0.55], [Vector2(-0.006, -0.016), 0.8, 0.7]]
@@ -34,6 +46,14 @@ const SIZE := 1.3
 var color := Color.WHITE
 ## Whether it is this player's turn.
 var active := false
+## Only a round plate with the number, for the view from above.
+var plain := false:
+	set(now):
+		plain = now
+		for part: Node in _bowl:
+			part.set("visible", not now)
+		if _plate:
+			_plate.visible = now
 ## Not lit yet, before a game begins.
 var asleep := false:
 	set(now):
@@ -47,6 +67,9 @@ var asleep := false:
 		if now:
 			_level = 0
 
+## What belongs to the fire and its bowl, and what is there instead of them.
+var _bowl: Array[Node] = []
+var _plate: MeshInstance3D
 var _paint: ShaderMaterial
 var _coals: ShaderMaterial
 var _rays: ShaderMaterial
@@ -99,6 +122,14 @@ func _ready() -> void:
 		flame.set_instance_shader_parameter("own", i * 0.37 + _time)
 		_flames.append(flame)
 
+	_bowl.assign(get_children().filter(func(part: Node) -> bool: return part is MeshInstance3D))
+	_plate = MeshInstance3D.new()
+	_plate.mesh = PlaneMesh.new()
+	(_plate.mesh as PlaneMesh).size = Vector2.ONE * 0.11
+	_plate.position.y = 0.002
+	_plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_plate.material_override = Look._shader(PLATE, {"color": color})
+	add_child(_plate)
 	_rays = Look._shader(RAYS, {"color": color.lightened(0.15)})
 	var ground := PlaneMesh.new()
 	ground.size = Vector2.ONE * 0.2
@@ -112,6 +143,7 @@ func _ready() -> void:
 	Quality.only(_light, "light")
 	add_child(_light)
 	add_child(_sparks)
+	plain = plain
 	add_child(_touchable())
 	_words.font = Card3D.number_font()
 
@@ -159,12 +191,12 @@ func _process(delta: float) -> void:
 		var flame := _flames[i]
 		var burns := smoothstep(FLAMES[i][2] - 0.12, FLAMES[i][2] + 0.12, _level) if i else 1.0
 		var size: float = FLAMES[i][1] * burns * (0.45 + 0.55 * _level)
-		flame.visible = size > 0.05 and not out
+		flame.visible = size > 0.05 and not out and not plain
 		flame.scale = Vector3.ONE * maxf(size, 0.01)
 		flame.set_instance_shader_parameter("high", 1.0 + 0.1 * sin(_time * (3.1 + i) + i * 2) + 0.18 * _lit + _flare * 0.6)
 	var strength := 0.0 if out else 0.25 + 0.75 * _level
 	_coals.set_shader_parameter("hot", strength + _flare)
-	_light.light_energy = strength * (0.2 + 0.16 * _lit) * (1 + 0.16 * sin(_time * 9.1) + 0.12 * sin(_time * 14.7 + 1)) + _flare * 0.5
+	_light.light_energy = 0.0 if plain else strength * (0.2 + 0.16 * _lit) * (1 + 0.16 * sin(_time * 9.1) + 0.12 * sin(_time * 14.7 + 1)) + _flare * 0.5
 	_rays.set_shader_parameter("lit", _lit)
 	# The number stays in front of the bowl, from wherever one looks, and is larger if it is far away.
 	var camera := get_viewport().get_camera_3d()

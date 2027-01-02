@@ -129,6 +129,7 @@ func _run() -> void:
 	_test_journal()
 	_test_board_page()
 	_test_keywords()
+	_test_gained()
 	_test_guide()
 	_test_cut_off()
 	_test_volumes()
@@ -288,7 +289,59 @@ func _test_views() -> void:
 	await create_timer(ViewMenu.FOLDS * 2).timeout
 	_check(not menu.is_open and is_equal_approx(menu.get_combined_minimum_size().y, folded), "it does not fold shut")
 	menu.free()
+
+	# Q and E turn the view for as long as they are held, and nobody turns while they write.
+	_check(not InputMap.get_actions().any(func(action: String) -> bool: return not action.begins_with("ui_") and InputMap.action_get_events(action).any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode in [KEY_Q, KEY_E])), "Q and E do something else too")
+	rig.go_home(true)
+	var turned := func(key: Key) -> float:
+		var before: float = rig._to.turn
+		_hold(key, true)
+		for i in 10:
+			rig._process(0.05)
+		_hold(key, false)
+		rig._process(0.05)
+		return rig._to.turn - before
+	_check(is_equal_approx(turned.call(KEY_E), 0.5 * CameraRig.TURNS) and rig.view == "", "E does not turn the view to the right")
+	_check(is_equal_approx(turned.call(KEY_Q), -0.5 * CameraRig.TURNS), "Q does not turn it to the left")
+	var line := LineEdit.new()
+	root.add_child(line)
+	line.grab_focus()
+	_check(turned.call(KEY_E) == 0.0, "the view turns while somebody writes")
+	line.free()
+
+	# From above, the camera stays over the board: it does not turn or tilt, only goes closer to the mouse and back.
+	rig.go_above(true)
+	var told := [0]
+	rig.not_turned.connect(func() -> void: told[0] += 1)
+	_check(turned.call(KEY_E) == 0.0 and rig.view == CameraRig.ABOVE, "the view from above turns")
+	_check(told == [1], "whoever wants to turn it is told %d times that it stays" % told[0])
+	_check(rig.camera.global_basis.is_equal_approx(Basis(Vector3.RIGHT, -PI / 2)), "from above, the camera does not look straight down")
+	var screen := rig.get_viewport().get_visible_rect().size
+	var mouse := screen * Vector2(0.75, 0.3)
+	var ground := Plane(Vector3.UP, Look.TABLE_HEIGHT)
+	var below := func() -> Vector3: return ground.intersects_ray(rig.camera.project_ray_origin(mouse), rig.camera.project_ray_normal(mouse))
+	var settle := func() -> void:
+		for i in 60:
+			rig._process(0.1)
+	var point: Vector3 = below.call()
+	var was: Transform3D = rig.camera.transform
+	rig._go_closer(0.7, mouse)
+	settle.call()
+	_check(rig.camera.position.y < was.origin.y - 0.3 and point.distance_to(below.call()) < 0.01 and rig.view == CameraRig.ABOVE, "the wheel does not go closer to what is under the mouse: %s, %s" % [point, below.call()])
+	for i in 9:
+		rig._go_closer(1.2, Vector2.ZERO)
+	rig._move(Vector2(3, 3))
+	settle.call()
+	_check(rig.camera.transform.is_equal_approx(was), "the whole board does not come back: %s, %s" % [rig.camera.transform, was])
 	rig.free()
+
+
+static func _hold(key: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 static func _new_rig() -> CameraRig:
@@ -796,6 +849,7 @@ func _test_out() -> void:
 	main.start.wish.merge({"opponents": 3, "format": "open", "deck": ""}, true)
 	main.start._fill()
 	main._settings.delay = 0.0
+	main._settings.view = CameraRig.HOME
 	main.start._begin()
 	for i in 1200:
 		if main.view and main.game.my_turn_to_choose() and not main.view._undealt and main._sounds._ours.size() == Sounds.files().size():
@@ -822,7 +876,7 @@ func _test_out() -> void:
 	await create_timer(1.4).timeout
 	_check(view.people.map(func(one: TableCharacter) -> bool: return one.beaten) == [false, true, true, false], "only those who are out give up")
 	_check(heard.count("loss") in [1, 2], "that is heard: %s" % [heard])
-	_check(view.effects.find_children("*", "GPUParticles3D", true, false).size() > 0, "smoke rises from their fire")
+	_check(view.effects._kept.has("smoke"), "smoke rises from their fire")
 	_check(game.is_over() or game.my_turn_to_choose() or game.running, "the game does not wait for them")
 	for seat: int in [1, 2]:
 		_check(view._hands[seat].size() == held[seat - 1] and view.people[seat].holding == 0, "they let go of their cards, which still lie there")
@@ -842,12 +896,27 @@ func _test_out() -> void:
 	_check(view.people[1].beaten and view.people[1].idle.habit == "", "what happened before we came is not told")
 	view.people[1]._process(0.02)
 	_check(view.people[1].slump > 0.7, "but seen")
-	# Whoever falls in a fight gives up when the blow arrives, not before.
+	# Whoever falls in a fight gives up when the blow arrives, not before. From above nobody is there to see it, and after
+	# that it is over.
+	main.rig.go_above(true)
+	for i in 30:
+		if view.plain:
+			break
+		await process_frame
+	view.effects._kept.erase("smoke")
 	game.state.view.players[3].lost = true
 	view._story.tell([{"type": "damage", "source": view.cards.keys()[0], "to": {"player": 3}, "amount": 40, "combat": true}, {"type": "player_lost", "player": 3, "reason": "life"}].map(func(e: Dictionary) -> Dictionary: return {"event": e, "text": ""}))
 	_check(not view.people[3].beaten, "the blow is still on its way")
 	await create_timer(1.0).timeout
-	_check(view.people[3].beaten, "and then it has hit")
+	_check(view.plain and view.people[3].beaten, "and then it has hit")
+	var faces: Array = view.hud._root.get_children().filter(func(one: Node) -> bool: return one is Sorrow)
+	_check(faces.size() == 1 and view.hud._root.get_global_rect().encloses(faces[0].get_global_rect()), "their picture weeps over their part of the table: %s" % [faces])
+	_check([0, 1, 2].all(func(seat: int) -> bool: return view.hud._plates[seat].get_node("%Portrait").visible), "and it stays at the names of all who are out")
+	_check(not view.effects._kept.has("smoke"), "a plain board has no fire, so there is no smoke")
+	main.rig.go_home(true)
+	await create_timer(0.3).timeout
+	_check(not view.hud._root.get_children().any(func(one: Node) -> bool: return one is Sorrow) and not view.hud._plates[1].get_node("%Portrait").visible, "from a seat there are the characters themselves")
+	_check(not view.plain and view.people[3].slump > 0.7 and view.people[3].fright == 0 and view.people[3].idle.habit == "", "whoever fell while we looked from above sits there sadly")
 	# The end: one wins, and who was out stays as they are.
 	game.engine.handle(3, {"type": "concede", "seen": 0})
 	game.ask({"type": "look"})
@@ -2246,6 +2315,59 @@ func _test_keywords() -> void:
 			_check(list[name].length() > 12 and list[name].length() < 420, "%s is not explained, or too long: %s" % [name, list[name]])
 
 
+## What a card has now beyond what is printed on it is written on it.
+func _test_gained() -> void:
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var book := CardBook.new(engine)
+	var now := func(name: String, change := {}) -> Array:
+		var number := book.find(name)
+		var card := CardBook.as_card(book.definition(number), number).duplicate(true)
+		card.now.merge(change, true)
+		return [card, book.definition(number)]
+	var words := func(name: String, change := {}) -> Array: return Array(Gained.words.callv(now.call(name, change)))
+	# It gets this until the turn ends, and its text has the same word all the time.
+	_check(words.call("Adanto Vanguard") == [], "gained nothing yet: %s" % [words.call("Adanto Vanguard")])
+	_check(words.call("Adanto Vanguard", {"keywords": ["indestructible"]}) == ["Indestructible"], "an ability that it has for a while")
+	_check(words.call("Serra Angel", {"keywords": ["flying", "vigilance", "vigilance", "haste"]}) == ["Vigilance", "Haste"], "what is printed on it is not told")
+	_check(words.call("Serra Angel", {"keywords": ["flying", "flying", "haste", "haste"]}) == ["Flying", "Haste"], "and nothing twice")
+	_check(Array(Gained.lost.callv(now.call("Serra Angel", {"keywords": ["vigilance"]}))) == ["Flying"], "what it lost")
+	_check(words.call("Invisible Stalker", {"restrictions": ["cant_be_blocked"]}) == [], "its own rule is no news")
+	_check(words.call("Serra Angel", {"restrictions": ["cant_be_blocked", "cant_phase_out"]}) == ["Can't be blocked", "Can't phase out"], "rules for a while")
+	var told := {"Ward {2}": {"ward": "{2}"}, "Ward": {"ward": [{"pay_life": 2}]}, "Toxic 1": {"toxic": 1}, "Forestwalk": {"landwalk": {"subtype": "Forest"}},
+		"Protection from red": {"protection": {"color": "R"}}, "Protection from white and black": {"protection": {"any_of": [{"color": "W"}, {"color": "B"}]}},
+		"Protection from artifacts": {"protection": {"type": "artifact"}}, "Protection from sorceries": {"protection": {"type": "sorcery"}},
+		"Protection from green": {"protection": {"all": [{"color": "G"}, {"keeps": "this"}]}}, "Hexproof from blue": {"hexproof_from": {"color": "U"}},
+		"Protection from everything": {"protection": "any"}, "Protection from some things": {"protection": {"all": [{"type": "creature"}, {"controller": "opponent"}]}}}
+	for name: String in told:
+		_check(words.call("Grizzly Bears", {"keywords": [told[name]]}) == [name], "%s is told as %s" % [name, words.call("Grizzly Bears", {"keywords": [told[name]]})])
+	_check(words.call("Grizzly Bears", {"given": [[0, {"Object": 7}]]}) == ["1 more ability"], "an ability without a name")
+	_check(Gained.words(_permanent(1, 0, "creature").merged({"now": {"keywords": ["haste"]}}, true), {"name": "", "types": [], "text": ""}).is_empty(), "nothing is known without a definition")
+	_check(Gained.few(["A", "B {2}", "C"]) == PackedStringArray(["A", "B 2", "C"]) and Gained.few(["A", "B", "C", "D"]) == PackedStringArray(["A", "B", "+2 more"]), "too many words for a card")
+	# On the card, and beside its large picture.
+	var knight: Array = now.call("Adanto Vanguard", {"keywords": ["indestructible"]})
+	_check("\nNow: Indestructible" in Wording.all_about(null, knight[0], 0, knight[1]), "the large card tells it: " + Wording.all_about(null, knight[0], 0, knight[1]))
+	_check("Now:" not in Wording.all_about.callv([null, now.call("Adanto Vanguard")[0], 0, knight[1]]), "and only then")
+	var card := Card3D.new()
+	root.add_child(card)
+	knight[0].now.keywords.append({"protection": {"color": "W"}})
+	card.write(knight[0], true, "1/1", 1, Gained.few(Gained.words(knight[0], knight[1])))
+	_check(card._notes.text == "Indestructible\nProtection from white", "the card on the table tells it: " + card._notes.text)
+	_check((card._notes_plate.mesh as PlaneMesh).size.x <= Card3D.WIDTH, "without reaching over its edge")
+	card.write_again()
+	_check(card._notes.text == "Indestructible\nProtection from white", "also after an option changed")
+	card.write(now.call("Adanto Vanguard")[0], true, "1/1")
+	_check(card._notes.text == "", "until it is over")
+	card.free()
+	var plain := _permanent(1, 0, "creature")
+	plain.now.merge({"keywords": [], "restrictions": []})
+	for change: Dictionary in [{"keywords": ["indestructible"]}, {"restrictions": ["cant_block"]}, {"given": [[0, {"Object": 7}]]}]:
+		var other := plain.duplicate(true)
+		_check(TableLayout._alike(plain, other), "equal cards share a pile")
+		other.now.merge(change, true)
+		_check(not TableLayout._alike(plain, other), "one that gained something hides in a pile: %s" % change)
+
+
 ## The hints in somebody's first game.
 func _test_guide() -> void:
 	var at := func(step: String, active: int, kind: Variant, choices: Array, mine := [], stack := []) -> TableGame:
@@ -2698,7 +2820,7 @@ func _test_saves() -> void:
 # ---- The screens ----
 
 func _test_keys() -> void:
-	for one: Array in [["table_next", KEY_RIGHT], ["table_previous", KEY_LEFT], ["table_use", KEY_ENTER], ["table_main", KEY_SPACE], ["table_back", KEY_ESCAPE], ["view_home", KEY_1], ["view_above", KEY_2], ["full_control", KEY_F], ["full_screen", KEY_F11], ["pass_on", KEY_ENTER], ["undo", KEY_Z], ["show_phases", KEY_L]]:
+	for one: Array in [["table_next", KEY_RIGHT], ["table_previous", KEY_LEFT], ["table_use", KEY_ENTER], ["table_main", KEY_SPACE], ["table_back", KEY_ESCAPE], ["view_home", KEY_1], ["view_above", KEY_2], ["full_control", KEY_F], ["full_screen", KEY_F11], ["pass_on", KEY_ENTER], ["undo", KEY_Z], ["show_phases", KEY_L], ["quick_tap", KEY_T]]:
 		var e := InputEventKey.new()
 		e.physical_keycode = one[1]
 		e.pressed = true
@@ -3206,6 +3328,7 @@ func _test_sorrow() -> void:
 	one.free()
 	one = TableCharacter.pawn(Color.RED)
 	root.add_child(one)
+	one.idle.begin("stretch")
 	one.give_up(true)
 	one._process(0.02)
 	_check(one.slump > 0.7 and one.fright == 0 and one.weeps == 0 and one.idle.habit == "", "who was out long ago does not do it all again")
@@ -3433,6 +3556,7 @@ func _test_picking() -> void:
 	var input: TableInput = view._input
 	var signs: TargetSigns = view.get_children().filter(func(n: Node) -> bool: return n is TargetSigns)[0]
 	var on_screen := func(at: Vector3) -> Vector2: return main.rig.camera.unproject_position(at)
+	await _test_plain(main)
 	for i in 4:
 		await physics_frame
 	for seat in 4:
@@ -3509,6 +3633,35 @@ func _test_picking() -> void:
 	for i in 3:
 		await process_frame
 	main.free()
+
+
+## From above there is a plain board with everybody's numbers, and nothing else. Afterwards we are back at our seat.
+func _test_plain(main: Node) -> void:
+	var view: TableView = main.view
+	var rig: CameraRig = main.rig
+	var world: Node3D = main._world
+	var layers := world.find_children("*", "CanvasLayer", true, false)
+	_check(rig.view == CameraRig.ABOVE and view.plain and not world.visible and not world.can_process(), "from above, the room or the island can be seen, or moves")
+	_check(layers.all(func(layer: CanvasLayer) -> bool: return not layer.visible), "from above, the edge of the picture is dark")
+	_check(main._light.environment.background_color == Plain.GROUND, "from above, the light is that of the room")
+	for i in 3:
+		await physics_frame
+	view._process(0.01)
+	view._input._process(0.01)
+	for seat in 4:
+		_check(view._input.seat_at(rig.camera.unproject_position(view.life_point(seat))) == seat, "from above, the life total of seat %d cannot be clicked" % seat)
+		_check(main.hud._plates[seat].wanted and main.hud._plates[seat].get_node("%Cards").visible, "from above, the cards of seat %d are not counted" % seat)
+		for card: Card3D in view._hands[seat]:
+			_check(not card.visible or card.is_flying(), "from above, somebody holds cards")
+		for name: String in ["library", "graveyard"]:
+			_check(view._layout.pile(seat, name).basis.orthonormalized().z.z > 0.99 or name == "library", "a %s of seat %d is not upright" % [name, seat])
+	_check(view._layout.facing and view._lives.all(func(life: LifeToken) -> bool: return life.plain and not life._bowl.any(func(part: Node) -> bool: return part.visible)), "from above, fires burn")
+	rig.go_home(true)
+	view._process(0.01)
+	_check(not view.plain and world.visible and world.can_process() and layers.all(func(layer: CanvasLayer) -> bool: return layer.visible), "the room does not come back")
+	_check(main._light.environment.background_color != Plain.GROUND and not Quality.plain, "the light of the room does not come back")
+	_check(not view._layout.facing and view._lives.all(func(life: LifeToken) -> bool: return not life.plain and life._bowl.all(func(part: Node) -> bool: return part.visible)), "the fires do not come back")
+	_check(view._hands.slice(1).all(func(hand: Array) -> bool: return hand.size() == 7 and hand.all(func(card: Card3D) -> bool: return card.visible)), "the others do not hold their cards again")
 
 
 func _opening_of(main: Node) -> Opening:

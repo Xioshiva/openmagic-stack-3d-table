@@ -101,8 +101,7 @@ func give_up(long_ago := false, openly := true) -> void:
 	_sunk = 1.0 if long_ago else 0.0
 	_lift_until = 0.0
 	idle.grieves = true
-	if openly and not long_ago:
-		idle.begin("weep")
+	idle.begin("weep" if openly and not long_ago else "")
 
 
 ## Sits up again.
