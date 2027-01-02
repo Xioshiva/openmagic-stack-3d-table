@@ -1,7 +1,9 @@
 class_name SpeechBubble
 extends PanelContainer
-## What somebody shows with one of Emotes: a little face with its words, over their head, or beside it if there is no room
-## above. It goes away by itself.
+## What somebody shows with one of Emotes: a little face with its words, over their head, or beside or below it if there is
+## no room above. It goes away by itself.
+
+enum Where {ABOVE, BESIDE, BELOW}
 
 ## How long it is there, in seconds.
 const STAYS := 3.2
@@ -15,16 +17,19 @@ const TOP := 56.0
 
 ## func() -> Rect2: the head on the screen that it belongs to.
 var _where: Callable
-var _beside: bool
+var _side: Where
+## Where it goes if there is no room above.
+var _otherwise: Where
 var _edge: Color
 ## Where the end of its tip is.
 var _tip := Vector2.ZERO
 
 
-## With `beside` it is never above.
-func _init(what: String, color: Color, where: Callable, beside := false) -> void:
+## With `side` it goes there, or for ABOVE to `otherwise` if there is no room.
+func _init(what: String, color: Color, where: Callable, side := Where.ABOVE, otherwise := Where.BESIDE) -> void:
 	_where = where
-	_beside = beside
+	_side = side
+	_otherwise = otherwise
 	_edge = color.darkened(0.25)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	theme_type_variation = &"NotePanel"
@@ -65,11 +70,14 @@ func _process(_delta: float) -> void:
 	var screen := get_parent_area_size()
 	var middle := head.get_center()
 	var at := Vector2(middle.x - size.x / 2, head.position.y - size.y - TIP)
-	if _beside or at.y < TOP:
+	var side := _otherwise if _side == Where.ABOVE and at.y < TOP else _side
+	if side == Where.BELOW:
+		at.y = head.end.y + TIP
+	elif side == Where.BESIDE:
 		# Towards the middle of the screen, where there is always room.
 		at = Vector2(head.end.x + TIP if middle.x < screen.x * 0.6 else head.position.x - TIP - size.x, middle.y - size.y / 2)
 	position = at.clamp(Vector2(EDGE, TOP), (screen - size - Vector2(EDGE, EDGE)).max(Vector2(EDGE, TOP)))
-	var tip := Vector2(clampf(middle.x - position.x, WIDE, size.x - WIDE), size.y + TIP)
+	var tip := Vector2(clampf(middle.x - position.x, WIDE, size.x - WIDE), -TIP if side == Where.BELOW else size.y + TIP)
 	if position.x > middle.x:
 		tip = Vector2(-TIP, clampf(middle.y - position.y, WIDE, size.y - WIDE))
 	elif position.x + size.x < middle.x:

@@ -4367,17 +4367,17 @@ func _test_feelings(main: Node) -> void:
 		main.game._hear(1, "nice")
 		_check(is_instance_valid(hud._bubbles.get(1)) != muted, "a muted player shows something, or another one does not")
 	_check(view.people[1].idle.habit == "cheer" and view.people[1].feeling == "happy", "the character does nothing")
-	for above: bool in [true, false]:
-		if above:
-			view.rig.go_above(true)
-		else:
-			view.rig.go_home(true)
+	for which: String in [CameraRig.ABOVE, CameraRig.ESSENTIAL, CameraRig.HOME]:
+		{CameraRig.ABOVE: view.rig.go_above, CameraRig.ESSENTIAL: view.rig.go_essential, CameraRig.HOME: view.rig.go_home}[which].call(true)
+		await process_frame
 		for seat in view.people.size():
 			hud.show_emote(seat, "good_game", view.head_of.bind(seat))
 			await process_frame
 			var bubble: SpeechBubble = hud._bubbles[seat]
 			var place := Rect2(bubble.position, bubble.size)
-			_check(screen.encloses(place), "what seat %d shows is not on the screen: %s" % [seat, place])
+			_check(screen.encloses(place), "%s: what seat %d shows is not on the screen: %s" % [which, seat, place])
+			if seat and which == CameraRig.ESSENTIAL:
+				_check(not place.intersects(view._quarters.names[view._layout.place_of(seat)]), "what seat %d shows covers their name" % seat)
 			if seat:
 				var head := view.head_of(seat)
 				_check(not place.grow(-2).has_point(head.get_center()), "what seat %d shows covers their face" % seat)

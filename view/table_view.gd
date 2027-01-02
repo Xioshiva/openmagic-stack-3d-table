@@ -884,11 +884,13 @@ func rope_line(seat: int) -> Transform3D:
 	return line.scaled_local(Vector3(field.size.x, 1, 1))
 
 
-## Where the head of somebody is on the screen, or their life total from above, where nobody sits.
+## Where the head of somebody is on the screen, or from above, where nobody sits, their life total, together with the name
+## beside it.
 func head_of(seat: int) -> Rect2:
 	var camera := rig.camera
 	if plain:
-		return Rect2(camera.unproject_position(life_point(seat)), Vector2.ZERO).grow(32)
+		var life := Rect2(camera.unproject_position(life_point(seat)), Vector2.ZERO).grow(32)
+		return life.merge(_quarters.names[_layout.place_of(seat)]) if _layout.is_flat() else life
 	var top := people[seat].top()
 	# What is behind us would appear upside down.
 	if camera.is_position_behind(top):
