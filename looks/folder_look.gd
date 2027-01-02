@@ -146,6 +146,10 @@ func room() -> Node3D:
 	return out
 
 
+func deep() -> float:
+	return Opening.DEEP if _about.has("room") else super()
+
+
 ## The space that a model fills.
 static func _space(model: Node3D) -> AABB:
 	var out := AABB()
@@ -193,6 +197,8 @@ func sounds() -> Dictionary:
 
 func environment() -> Environment:
 	var out := super()
+	if _about.has("room"):
+		out.remove_meta(Quality.CRISP)
 	var about: Dictionary = _about.get("environment", {})
 	out.background_color = Color(about.get("background", out.background_color.to_html()))
 	out.ambient_light_color = Color(about.get("ambient", out.ambient_light_color.to_html()))

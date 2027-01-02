@@ -1,7 +1,8 @@
 # Looks
 
 A look is everything about the table that is taste: the room, the cloth, who sits there and
-the backs of the cards. Without any, the table shows simple pawns in a plain room.
+the backs of the cards. Without any, the table shows simple pawns in a library among the stars.
+A look without a `room` gets that library, too.
 
 To add one, make a folder with a `look.json` here, in a folder `looks` beside the finished program, or
 in `looks` in Godot's user folder. It is read when the program starts, without the editor. Put an empty file

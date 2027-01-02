@@ -11,7 +11,7 @@ const FRAME := 0.075
 ## position in `characters` once for the first color of `again`, twice for the second, and so on.
 const AGAIN := 100
 
-var name := "Simple"
+var name := "Library among the stars"
 var credit := ""
 
 
@@ -45,7 +45,14 @@ func about(index: int) -> Dictionary:
 
 ## Makes one of them, by its position in `characters`.
 func character(index: int) -> TableCharacter:
-	return TableCharacter.pawn(about(index).color)
+	var out := TableCharacter.pawn(about(index).color)
+	out.add_child(Library.seat(about(index).color))
+	return out
+
+
+## How far below its place the table begins when a game opens. Where there is no floor, it comes out of the deep.
+func deep() -> float:
+	return 3.4
 
 
 ## A round picture of one of them, by its position in `characters`.
@@ -56,40 +63,15 @@ func portrait(index: int) -> Texture2D:
 ## The world around the table, with its lights.
 func room() -> Node3D:
 	var out := Node3D.new()
-	const WIDE := 3.7
-	_shape(out, Shapes.turned([Vector2(WIDE, 0), Vector2(0, 0)], 64), _planks(Color("6a4429"), true))
-	# A round rug under the table.
-	_shape(out, Shapes.turned([Vector2(1.95, 0), Vector2(1.95, 0.008), Vector2(1.94, 0.012), Vector2(1.94, 0.012), Vector2(0, 0.012)], 64), _rug(1.95))
-	# The wall, seen from inside: panels below, plaster above.
-	_shape(out, Shapes.turned([Vector2(WIDE, 1.0), Vector2(WIDE, 0.12)], 64), _planks(Color("4d3122"), false))
-	var trim := _wood(Color("5f3b25"), 4)
-	for low: Array in [[1.0, 0.09, 0.05], [0.0, 0.13, 0.03]]:
-		_shape(out, Shapes.turned([Vector2(WIDE, low[0] + low[1]), Vector2(WIDE - low[2], low[0] + low[1]), Vector2(WIDE - low[2], low[0] + low[1]),
-			Vector2(WIDE - low[2], low[0] + 0.02), Vector2(WIDE - low[2] + 0.02, low[0]), Vector2(WIDE, low[0])], 64), trim)
-	var plaster := StandardMaterial3D.new()
-	plaster.albedo_color = Color("3d4a5c")
-	plaster.roughness = 1.0
-	_shape(out, Shapes.turned([Vector2(0, 3.5), Vector2(WIDE - 0.7, 3.4), Vector2(WIDE - 0.2, 3.1), Vector2(WIDE, 2.7), Vector2(WIDE, 1.0)], 64), plaster)
-	# Lamps on the wall between the seats.
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color("ffe2b0")
-	glass.emission_enabled = true
-	glass.emission = Color("ffb765")
-	glass.emission_energy_multiplier = 2.2
-	for i in 4:
-		var way := Vector3.BACK.rotated(Vector3.UP, PI / 4 + i * PI / 2)
-		var at := way * (WIDE - 0.16) + Vector3(0, 1.72, 0)
-		_shape(out, Shapes.turned([Vector2(0, -0.11), Vector2(0.05, -0.1), Vector2(0.085, -0.04), Vector2(0.085, 0.03), Vector2(0.06, 0.1), Vector2(0.035, 0.13)], 24), glass, at).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_shape(out, Shapes.turned([Vector2(0, -0.17), Vector2(0.03, -0.15), Vector2(0.012, -0.13), Vector2(0.06, -0.11), Vector2(0.06, -0.1), Vector2(0, -0.09)], 24), _brass(), at)
-		var lamp := _lamp(way * (WIDE - 0.55) + Vector3(0, 1.75, 0), Color("ffb878"), 2.6, 3.6)
-		Quality.only(lamp, "light")
-		out.add_child(lamp)
+	out.add_child(Library.new())
 	out.add_child(_lamp(Vector3(0, 2.6, 0.1), Color("ffecd4"), 6.0, 4.6, true, 40))
 	out.add_child(_lamp(Vector3(0, 2.6, 0.6), Color("ffd9b0"), 1.0, 5.5))
-	var air := Effects.dust(Color("ffd9a8"))
-	Quality.only(air, "scenery")
-	out.add_child(air)
-	out.add_child(_reflections(AABB(Vector3(-WIDE, 0, -WIDE), Vector3(WIDE * 2, 3.5, WIDE * 2))))
+	# The light of the stars falls on whoever sits at the table from behind.
+	for i in 2:
+		var lamp := _lamp(Vector3(-2.6 if i else 2.6, 1.9, -2.2 if i else 2.2), Color("7f8cff") if i else Color("ffb878"), 2.6, 4.2)
+		Quality.only(lamp, "light")
+		out.add_child(lamp)
+	out.add_child(_reflections(AABB(Vector3(-4, -2, -4), Vector3(8, 6, 8))))
 	out.add_child(_soft_edges())
 	return out
 
@@ -109,6 +91,7 @@ func environment() -> Environment:
 	var out := Environment.new()
 	out.background_mode = Environment.BG_COLOR
 	out.background_color = Color("14121c")
+	out.set_meta(Quality.CRISP, true)
 	out.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	out.ambient_light_color = Color("9aa3c0")
 	out.ambient_light_energy = 0.4
@@ -165,7 +148,8 @@ static func _shape(parent: Node3D, mesh: Mesh, material: Material, at := Vector3
 	out.mesh = mesh
 	out.material_override = material
 	out.position = at
-	parent.add_child(out)
+	if parent:
+		parent.add_child(out)
 	return out
 
 
@@ -274,101 +258,4 @@ static func bronze() -> StandardMaterial3D:
 	out.roughness = 0.8
 	out.uv1_triplanar = true
 	out.uv1_scale = Vector3.ONE * 5
-	return out
-
-
-## Boards with gaps between them: on the floor, or upright on a wall.
-static func _planks(color: Color, flat: bool) -> ShaderMaterial:
-	const CODE := "
-shader_type spatial;
-uniform vec3 paint : source_color;
-uniform bool lies;
-uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
-varying vec2 place;
-float number(vec2 p) {
-	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
-}
-void vertex() {
-	place = lies ? VERTEX.xz : UV.yx + vec2(3.0, 0.0);
-}
-void fragment() {
-	vec2 size = lies ? vec2(1.25, 0.145) : vec2(4.0, 0.21);
-	float row = floor(place.y / size.y);
-	vec2 at = vec2(place.x / size.x + number(vec2(row, 1.0)), place.y / size.y);
-	vec2 board = floor(at);
-	vec2 inside = (0.5 - abs(fract(at) - 0.5)) * size;
-	float own = number(board);
-	float wood = texture(grain, vec2(place.x * 0.35 + own * 7.0, place.y * 3.0 + own * 3.0)).r;
-	float near = min(inside.x, inside.y);
-	float soft = fwidth(near) + 0.0015;
-	float gap = 1.0 - smoothstep(0.0012, 0.0012 + soft, near);
-	vec3 color = paint * mix(0.72, 1.22, own) * mix(0.55, 1.3, wood);
-	ALBEDO = mix(color, paint * 0.12, gap);
-	ROUGHNESS = mix(0.42, 0.62, wood);
-	SPECULAR = 0.4 * (1.0 - gap);
-}"
-	return _shader(CODE, {"paint": color, "lies": flat, "grain": _grain()})
-
-
-static func _rug(reach: float) -> ShaderMaterial:
-	const CODE := "
-shader_type spatial;
-uniform float reach;
-varying vec2 place;
-const vec3 WINE = vec3(0.17, 0.035, 0.05);
-const vec3 NIGHT = vec3(0.03, 0.055, 0.10);
-const vec3 SAND = vec3(0.55, 0.36, 0.17);
-void vertex() {
-	place = VERTEX.xz;
-}
-float ring(float far, float at, float wide) {
-	return 1.0 - smoothstep(wide - fwidth(far), wide + fwidth(far), abs(far - at));
-}
-void fragment() {
-	float far = length(place) / reach;
-	float turn = atan(place.y, place.x) / 6.2831853;
-	vec3 color = mix(WINE, NIGHT, smoothstep(0.74, 0.745, far) * (1.0 - smoothstep(0.92, 0.925, far)));
-	color = mix(color, SAND, max(ring(far, 0.735, 0.006), ring(far, 0.93, 0.006)));
-	// Diamonds in the dark band
-	vec2 cell = vec2(abs(fract(turn * 48.0) - 0.5) * 2.0, abs(far - 0.833) / 0.062);
-	float diamond = cell.x + cell.y;
-	color = mix(color, SAND * 0.8, 1.0 - smoothstep(0.72, 0.72 + fwidth(cell.y) * 2.0, diamond));
-	color = mix(color, WINE * 1.4, 1.0 - smoothstep(0.36, 0.36 + fwidth(cell.y) * 2.0, diamond));
-	float thread = 0.9 + 0.1 * sin(far * 900.0) * (1.0 - smoothstep(0.0, 0.006, fwidth(far)));
-	ALBEDO = color * thread;
-	ROUGHNESS = 1.0;
-	SPECULAR = 0.05;
-	RIM = 0.25;
-	RIM_TINT = 0.8;
-}"
-	return _shader(CODE, {"reach": reach})
-
-
-static func _grain() -> NoiseTexture2D:
-	var noise := FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.012
-	noise.fractal_octaves = 4
-	var out := NoiseTexture2D.new()
-	out.width = 512
-	out.height = 512
-	out.seamless = true
-	out.generate_mipmaps = true
-	out.noise = noise
-	return out
-
-
-## Something like wood, without a picture.
-static func _wood(color: Color, detail: float) -> StandardMaterial3D:
-	var grain := _grain()
-	var colors := Gradient.new()
-	colors.set_color(0, color.darkened(0.45))
-	colors.set_color(1, color.lightened(0.12))
-	grain.color_ramp = colors
-	var out := StandardMaterial3D.new()
-	out.albedo_texture = grain
-	out.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	out.uv1_triplanar = true
-	out.uv1_scale = Vector3(0.25, 2.0, 2.0) * detail / 6
-	out.roughness = 0.5
 	return out

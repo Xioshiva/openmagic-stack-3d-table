@@ -106,6 +106,7 @@ func _run() -> void:
 	_test_layout()
 	_test_shapes()
 	_test_island()
+	_test_library()
 	_test_tapped()
 	_test_attackers()
 	_test_names()
@@ -988,6 +989,39 @@ func _test_island() -> void:
 				var chair := shape.chair(place).origin
 				_check(Vector2(at.x, at.z).distance_to(Vector2(chair.x, chair.z)) > 0.35, "the whale swims through player %d %s: %s" % [place, about, at])
 		around.free()
+
+
+## Around the island, nothing comes between the camera and the table, and weak computers get little of it.
+func _test_library() -> void:
+	# As far as the camera goes, see CameraRig: to the side, behind somebody's chair, and back from there.
+	var out := Vector2(1.4, 1.4).length()
+	for players in range(2, TableShape.MOST + 1):
+		for place in players:
+			var chair := TableShape.of(players).chair(place)
+			out = maxf(out, Vector2(chair.origin.x, chair.origin.z).length() + 0.525)
+	_check(out + 4.6 < Library.FAR, "the camera gets further out than %s: %s" % [Library.FAR, out + 4.6])
+	var usual := Quality.now
+	Quality.now = Quality.PRESETS.low
+	var library := Library.new()
+	root.add_child(library)
+	for box in library.boxes:
+		var closest := Vector2(clampf(0, box.position.x, box.end.x), clampf(0, box.position.z, box.end.z)).length()
+		_check(box.end.y < Library.DEEP or closest > Library.FAR, "something is in the way: %s, %s from the middle" % [box, closest])
+		_check(box.get_center().length() < 20, "something is lost among the stars: %s" % box)
+	var all := library.find_children("*", "GeometryInstance3D", true, false)
+	var few := all.filter(func(one: GeometryInstance3D) -> bool: return one.visible)
+	_check(all.size() <= 14 and few.size() <= 6, "%d steps to draw it, and %d for weak computers" % [all.size(), few.size()])
+	_check(library.find_children("*", "Light3D", true, false).is_empty() and all.all(func(one: GeometryInstance3D) -> bool: return one.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), "its light is painted on")
+	library.free()
+	Quality.now = usual
+	var room := Look.new().room()
+	_check(room.find_children("*", "Light3D", true, false).size() <= 4, "few real lamps")
+	room.free()
+	# A look from a folder has it only without a room of its own.
+	var own := FolderLook.new("user://", {"room": "room.glb"})
+	var none := FolderLook.new("user://", {"velvet": "#102030"})
+	_check(own.deep() == Opening.DEEP and not own.environment().has_meta(Quality.CRISP), "a room of one's own has a floor and far walls")
+	_check(none.deep() > Opening.DEEP and none.environment().has_meta(Quality.CRISP), "and without one, the island comes out of the deep")
 
 
 ## A battle lies in front of whoever protects it, turned so that we can read it.

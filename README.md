@@ -26,7 +26,7 @@ godot --headless --path . --export-release "Windows" ../CardTable.exe   # or "Li
 ```
 
 This needs Godot's export templates (in the editor: Editor, Manage Export Templates) and the engine built for that
-system. The result starts without Godot or Rust. It has the plain look, because the folders in `looks/` stay out of
+system. The result starts without Godot or Rust. It has the library among the stars, because the folders in `looks/` stay out of
 it; a player can put looks into a folder `looks` beside the program. `CardTable -- --check` lets bots play one quick
 game and says whether everything is there.
 
@@ -147,7 +147,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   also make everything bloom. A dragon goes from world to world, to the left of whoever's turn it is. None of this means
   anything to the game.
 - If more play than the look has characters, some are there twice, the second time in other colours.
-- A game begins with the island rising from the floor, a look at every player and the dealing of cards. A click or any
+- Around it, unless a look of your own has a room, is a library among the stars: broken bookshelves, open books that shine
+  and candles drift in the dark. Nothing of it comes between you and the cards, wherever you turn the view.
+- A game begins with the island rising from below, a look at every player and the dealing of cards. A click or any
   key skips it. A game from the disk and another game with the same players have a shorter one.
 - A star whale with its calf, an airship and a ring of stardust fly around the table. The ring takes the colour of what
   is cast. Until a game begins, cards fly in it too.
@@ -239,6 +241,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | Part | What it does | To change it |
 |---|---|---|
 | `looks/` | The room, table, characters and card backs | Add a folder with a `look.json`, see [its README](looks/README.md), or extend `Look` |
+| `looks/library.gd` | The library among the stars, which is the room of a look without one: the sky, and how many shelves, books and candles there are | Change the numbers at the top, the shapes in `Shelf` and `Maker`, or the colors in `SKY` |
 | `looks/table_shape.gd` | The shape of the table for each number of players: its outline, who sits where, and where cards, piles and worlds are | Change the corners and places of a shape, or add one; `test/parts.gd` tells what does not fit |
 | `looks/board.gd` | The cloth with its band of runes, and the island around it | Change which worlds there are, or return another scene from `table` in your `Look` |
 | `realms/island.gd` | The shape of the land and what it is made of | Change `reach` and `height`, or the shader |
