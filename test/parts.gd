@@ -3481,7 +3481,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "face_me": false, "view": "above", "calm": true, "full": false, "microphone": false}
+const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "toward_me": true, "view": "above", "calm": true, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.
@@ -4543,7 +4543,16 @@ func _test_plain(main: Node) -> void:
 	view._process(0.01)
 	_check(not view.plain and world.visible and world.can_process() and layers.all(func(layer: CanvasLayer) -> bool: return layer.visible), "the room does not come back")
 	_check(main._light.environment.background_color != Plain.GROUND and not Quality.plain, "the light of the room does not come back")
-	_check(not view._layout.facing and view._lives.all(func(life: LifeToken) -> bool: return not life.plain and life._bowl.all(func(part: Node) -> bool: return part.visible)), "the fires do not come back")
+	_check(view._layout.facing, "from one's own seat, the cards of the others are upside down")
+	main._settings.toward_me = false
+	view.look_from(CameraRig.ABOVE)
+	rig.go_home(true)
+	_check(not view._layout.facing, "the option to see them as they lie does nothing")
+	main._settings.toward_me = true
+	view.look_from(CameraRig.ABOVE)
+	rig.go_home(true)
+	view._process(0.01)
+	_check(view._layout.facing and view._lives.all(func(life: LifeToken) -> bool: return not life.plain and life._bowl.all(func(part: Node) -> bool: return part.visible)), "the fires do not come back")
 	_check(view._hands.slice(1).all(func(hand: Array) -> bool: return hand.size() == 7 and hand.all(func(card: Card3D) -> bool: return card.visible)), "the others do not hold their cards again")
 
 

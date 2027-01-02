@@ -155,7 +155,7 @@ func _ready() -> void:
 
 
 func _faces_me() -> bool:
-	return plain or game.settings.get("face_me", false)
+	return plain or game.settings.get("toward_me", true)
 
 
 ## The table that people sit at, or for the essential view the board that is made for this screen.

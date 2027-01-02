@@ -119,7 +119,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * up, 0.0)).xyz);
 	ALBEDO = mix(velvet, mix(gold, color.rgb, 0.16) * mix(1.0, 0.8, mark), gilded);
 	// The whole velvet glows, and more where its pattern is, so that one look over the table is enough.
-	float glow = (1.0 - gilded) * lit * mix(0.2, 0.34, pattern);
+	float glow = (1.0 - gilded) * lit * mix(0.28, 0.44, pattern);
 	EMISSION = color.rgb * (metal * lit * 0.9 * breath + aura * 0.32 + glow);
 	METALLIC = gilded * 0.9;
 	ROUGHNESS = mix(mix(1.0, 0.72, pattern), 0.3, gilded);
