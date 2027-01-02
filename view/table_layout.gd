@@ -483,6 +483,14 @@ func laid_down(seat: int) -> Transform3D:
 	return Transform3D(seat_space(seat).basis * Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), _point(seat, at, 0.006))
 
 
+## The same with the fronts up, for a hand that somebody shows after the game. Whoever is still in has permanents lying
+## there, so it lies beside their life, and smaller.
+func laid_open(seat: int, is_out: bool) -> Transform3D:
+	var has_room := is_out and players > 2
+	var fan := Transform3D(laid_down(seat).basis, _point(seat, Vector2(0, 0.73) if has_room else Vector2(0.47, 0.9), 0.02))
+	return fan.rotated_local(Vector3.UP, PI).scaled_local(Vector3.ONE * (1.5 if has_room else 1.0))
+
+
 ## From above nobody is there to hold cards, so those that we may see lie open in a row over that player's part of the table.
 func open_hand(seat: int, index: int, count: int) -> Transform3D:
 	const SIZE := 1.5

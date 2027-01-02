@@ -507,6 +507,11 @@ static func pile_title(number: int) -> String:
 	return ["First pile", "Second pile"][number]
 
 
+## "1:05 min" or "52 seconds"
+static func time(seconds: int) -> String:
+	return "%d:%02d min" % [seconds / 60, seconds % 60] if seconds >= 60 else "1 second" if seconds == 1 else "%d seconds" % seconds
+
+
 static func counted(cards: int) -> String:
 	return "1 card" if cards == 1 else "%d cards" % cards
 

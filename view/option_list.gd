@@ -16,6 +16,7 @@ const KEYS: Array = [
 	[["Shift + Ctrl", "full_control"], "Full control until you switch it off"],
 	[["quick_tap", "quick_tap"], "Tap everything for mana"],
 	[["Hold", "quick_tap"], "Tap one card for mana with a click"],
+	[["emotes"], "Show the others what you feel"],
 	[],
 	[["table_back"], "Close, or open the options"],
 	[["Arrows", "table_use"], "Choose a card or a button, and use it"],

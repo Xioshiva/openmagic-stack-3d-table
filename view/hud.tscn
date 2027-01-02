@@ -338,6 +338,13 @@ size_flags_vertical = 0
 focus_mode = 0
 text = "Journal"
 
+[node name="EmoteButton" type="Button" parent="Root/Corner/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Show the others what you feel"
+
 [node name="OptionsButton" type="Button" parent="Root/Corner/Row"]
 unique_name_in_owner = true
 layout_mode = 2

@@ -5,6 +5,8 @@ extends VBoxContainer
 
 ## For how long the last words of the others stay, in seconds.
 const TO_READ := 30.0
+## Makes the gold of the time red while a fuse burns, see Fuse.
+const HURRY := Color(1.0, 0.62, 0.6)
 
 var game: OnlineGame
 
@@ -63,6 +65,9 @@ func _process(delta: float) -> void:
 	_clock.visible = clock.get("seat", -1) >= 0
 	if _clock.visible:
 		_whose.text = game.state.names[clock.seat]
+		var short := not Fuse.of(clock, game.time_limit()).is_empty()
+		for words: Label in [_whose, _time]:
+			words.modulate = HURRY if short else Color.WHITE
 		_time.text = "%s + %s" % [_in_words(clock.free), _in_words(clock.reserve[clock.seat] if clock.seat < clock.reserve.size() else 0.0)]
 	_note.visible = _clock.visible or _chat.visible
 

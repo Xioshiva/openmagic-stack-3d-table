@@ -5,6 +5,7 @@ extends SceneTree
 var _asked := 0
 var _attacks := 0
 var _blocks := 0
+var _ended := 0
 var _failed := false
 
 
@@ -52,6 +53,7 @@ func _run() -> void:
 			await _test_order(engine)
 	_check(_attacks > 5, "too few attacks")
 	_check(_blocks > 5, "too few blocks: %d" % _blocks)
+	_check(_ended > 3, "too few games were played to their end: %d" % _ended)
 	_end()
 
 
@@ -400,6 +402,26 @@ func _play(engine: RefCounted, setup: Dictionary, settings: Dictionary) -> void:
 		_asked += 1
 	var log := "\n".join(PackedStringArray(game.log))
 	_check("Ann" in log and "Player 1" not in log, "names are missing in the log")
+	if game.is_over():
+		_look_back(game)
+	else:
+		_check(game.unplayed().is_empty(), "cards that were not played are told before the end")
+
+
+## After the game: the next cards and the hands, and what stood out.
+func _look_back(game: TableGame) -> void:
+	_ended += 1
+	var record: String = game.engine.record()
+	var all := game.unplayed()
+	_check(all.size() == game.tally.size() and all[0].next.is_empty() and not all[0].shown and not all[1].has("hand"), "hands are shown that nobody asked for: %s" % [all])
+	if all[0].left:
+		game.turn_up()
+		_check(game.unplayed()[0].next.size() == 1 and game.unplayed()[0].left == all[0].left - 1, "no card comes from the library")
+	game.show_hand(1)
+	_check(game.unplayed()[1].shown and game.unplayed()[1].has("hand") and not game.unplayed()[0].shown, "a bot does not show its hand")
+	_check(game.engine.record() == record and game.problem == "", "looking back changes the game. " + game.problem)
+	var lost: int = game.state.view.players.filter(func(p: Dictionary) -> bool: return p.lost and game.tally[p.id].out == "life").size()
+	_check(lost == 0 or game.highlights.hardest_hitter().get("amount", 0) > 0, "nobody dealt damage, but somebody has no life left")
 
 
 ## Plans a fight as a player does, each creature against somebody else, and begins it.

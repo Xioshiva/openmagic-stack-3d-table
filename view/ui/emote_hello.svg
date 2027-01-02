@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<defs><radialGradient id="a" cx="0.38" cy="0.28" r="0.85"><stop offset="0" stop-color="#fff0c4"/><stop offset="0.55" stop-color="#f2c879"/><stop offset="1" stop-color="#d4875a"/></radialGradient></defs>
+<circle cx="32" cy="32" r="27" fill="url(#a)" stroke="#7d4a22" stroke-width="2.4"/>
+<g fill="#e0705a" opacity="0.45">
+<ellipse cx="14.5" cy="37" rx="4.4" ry="3"/>
+<ellipse cx="49.5" cy="37" rx="4.4" ry="3"/>
+</g>
+<circle cx="22" cy="26" r="3.6" fill="#3a2030"/>
+<circle cx="23.2" cy="24.7" r="1.2" fill="#ffffff"/>
+<circle cx="41" cy="26" r="3.6" fill="#3a2030"/>
+<circle cx="42.2" cy="24.7" r="1.2" fill="#ffffff"/>
+<g fill="none" stroke="#3a2030" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M20 37C23 44 34 46 39 40"/>
+</g>
+<g transform="translate(50 47) rotate(18)">
+<g fill="#fff0c4" stroke="#7d4a22" stroke-width="2" stroke-linejoin="round">
+<path d="M-6 9C-9 5 -11 1 -12 -2C-12.5 -4.5 -9.5 -5 -8.2 -3L-6 0.5V-10C-6 -12.8 -2.2 -12.8 -2 -10V-3V-12C-2 -14.8 1.9 -14.8 2 -12V-3V-10.5C2 -13.2 5.8 -13.2 6 -10.5V-2V-7C6.2 -9.5 9.7 -9.5 10 -7V2C10 9 6 12 1 12C-2 12 -4.5 11 -6 9Z"/>
+</g>
+</g>
+<g fill="none" stroke="#f2c879" stroke-width="2.4" stroke-linecap="round">
+<path d="M60.5 27.5C62 30 62.5 32.5 62.2 35"/>
+<path d="M54 25.5C55.5 26.4 56.6 27.3 57.6 28.5"/>
+</g>
+</svg>

@@ -93,6 +93,7 @@ func _test() -> void:
 	await _play(func() -> bool: return _main.game.table_turn > 1)
 	await _answer_triggers()
 	await _speak()
+	await _feel()
 	_look_around()
 	await _go_and_come_back()
 	await _end()
@@ -165,6 +166,7 @@ func _sit_down() -> bool:
 		await _until(func() -> bool: return _main.online.room.options.format == id, "the format " + id)
 		await process_frame
 		_check(_main.start.wish.format == id and not rules.disabled and _main.start._side.visible, "the host's start screen shows the format " + id)
+	await _choose_the_clock()
 	# The news of the room may come a little after the answer.
 	for id: String in ["commander", "open"]:
 		await _main.online.ask({"type": "options", "options": {"format": id}})
@@ -172,6 +174,22 @@ func _sit_down() -> bool:
 		_check(_main.start.own_deck() == DECK, "and the deck stays")
 	_check(not FileAccess.file_exists(OnlineSeat.file), "before a game, nothing is kept of the seat")
 	return true
+
+
+## The host chooses how long everybody may think, and sees what another program chose.
+func _choose_the_clock() -> void:
+	var clocks := func() -> OptionButton: return _main.start.find_children("*", "OptionButton", true, false).filter(func(one: OptionButton) -> bool: return one.get_item_text(0) == "No time limit" and not one.is_queued_for_deletion())[0]
+	_check(clocks.call().selected == 0, "there is no time limit at first")
+	for which: int in [3, 0]:
+		await _answered()
+		var button: OptionButton = clocks.call()
+		button.select(which)
+		button.item_selected.emit(which)
+		await _until(func() -> bool: return OnlineGame.limit_of(_main.online.room) == OnlinePanel.CLOCKS.values()[which], "the time limit %d" % which)
+		await _answered()
+		_check(clocks.call().selected == which, "the button shows the time limit %d" % which)
+	await _main.online.ask({"type": "options", "options": {"clock": {"free_s": 600, "reserve_s": 77}}})
+	await _until(func() -> bool: return clocks.call().selected == 4, "a time limit of another program")
 
 
 func _free_seats() -> int:
@@ -331,6 +349,26 @@ func _speak() -> void:
 	_check(bar._note.is_visible_in_tree() and bar._note.get_global_rect().encloses(bar._chat.get_global_rect()), "and that there is a dark box behind it")
 
 
+## What the other one feels is there to be seen, unless they are muted.
+func _feel() -> void:
+	var game: OnlineGame = _main.game
+	var bubbles: Dictionary = _main.hud._bubbles
+	_check(game.has_emotes() and _others.has_emotes(), "the server knows emotes")
+	_others.emote("wow")
+	await _until(func() -> bool: return bubbles.has(1), "the other one's surprise")
+	_check(_main.view.people[1].feeling == "surprised", "and the character shows it: " + _main.view.people[1].feeling)
+	_main.hud.emote_wanted.emit("thanks")
+	await _until(func() -> bool: return bubbles.has(0), "one's own thanks")
+	game.mute(1, true)
+	bubbles.erase(1)
+	_others.emote("hello")
+	_other.tell({"type": "say", "text": "Do you hear me?"})
+	await create_timer(0.5).timeout
+	_check(not bubbles.has(1) and not _main.online.chat[-1].text == "Do you hear me?", "nothing comes of somebody who is muted")
+	game.mute(1, false)
+	_check(game.time_limit() == {"free": 600.0, "reserve": 77.0} and absf(game.clock().reserve[0] - 77) < 0.1, "the time limit of the room: %s" % [game.clock()])
+
+
 ## The host's bot in a voice chat says who speaks. It comes in with the key that the host copies.
 func _hear_from_a_bot(person: TableCharacter) -> void:
 	_press("Copy the key for Discord")
@@ -384,12 +422,33 @@ func _end() -> void:
 	_check(_main.game.state.view.players[0].lost, "Ann gave up")
 	await _others.concede()
 	await _until(func() -> bool: return _main.game.is_over() and _main.online.room.phase == "over", "the end", 60)
+	await _show_the_last_cards()
 	_check(not FileAccess.file_exists(OnlineSeat.file), "the seat is not kept any longer than the game")
 	_check(not _main.online.seat_to_keep().is_empty(), "but the client still knows it")
 	_others.close()
 	_main.play_again()
 	await create_timer(0.3).timeout
 	_check(_main.start != null and not _main._microphone.is_on, "back in the room")
+
+
+## After the game everybody can turn up their next cards and show their hand, and the bots show theirs when asked.
+func _show_the_last_cards() -> void:
+	var game: OnlineGame = _main.game
+	var after := func(seat: int) -> Dictionary: return game.unplayed()[seat] if game.unplayed() else {}
+	await _until(func() -> bool: return not game.unplayed().is_empty(), "the cards that were never played")
+	var left: int = after.call(0).left
+	for i in 2:
+		_main.hud.last_cards_wanted.emit("next_card", 0)
+		await _until(func() -> bool: return after.call(0).get("next", []).size() == i + 1, "the next card")
+	_check(after.call(0).left == left - 2 and not after.call(0).shown, "two cards were turned up: %s" % [after.call(0)])
+	_check(not _others.unplayed()[0].has("next") or _others.unplayed()[0].next.is_empty(), "nobody else sees them before they are shown")
+	_check(not after.call(1).has("hand"), "the other one has not shown a hand")
+	_main.hud.last_cards_wanted.emit("show_hand", 0)
+	await _until(func() -> bool: return _others.unplayed()[0].get("next", []).size() == 2, "the others see what is shown")
+	_main.hud.last_cards_wanted.emit("show_hand", 2)
+	await _until(func() -> bool: return after.call(2).shown, "a bot shows its hand")
+	_others.show_hand()
+	await _until(func() -> bool: return after.call(1).shown, "the other one shows a hand")
 
 
 ## The server does not know this token.

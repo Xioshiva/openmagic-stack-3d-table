@@ -1,7 +1,7 @@
 class_name Shortcuts
 extends Node
 ## Keys for the whole game, as other card games on a computer have them: pass until something happens, pass the turn, take
-## back, show the steps, and open the journal or the cards of a player. TableInput has the keys for cards and for the view, and StopMarks those for full control.
+## back, show the steps, and open the journal, the emotes or the cards of a player. TableInput has the keys for cards and for the view, and StopMarks those for full control.
 ## It has to come after the TableView in the tree, to hear of a key first.
 
 signal changed
@@ -37,6 +37,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			view.plan_anew(game.fight.undo)
 	elif event.is_action_pressed("journal", false, true):
 		view.hud.open_journal()
+	elif event.is_action_pressed("emotes", false, true):
+		view.hud.open_emotes()
 	elif event.is_action_pressed("cards_large", false, true):
 		view.hud.open_board(view.seat_pointed_at())
 	elif event.is_action_pressed("show_phases", false, true):

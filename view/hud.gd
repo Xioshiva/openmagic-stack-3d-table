@@ -34,6 +34,10 @@ signal leave_wanted
 ## Another view of the table, see TableView.look_from.
 signal view_wanted(view: String)
 signal again_wanted
+## After the game: the next card of a library, or a whole hand, see LastCards.
+signal last_cards_wanted(what: String, seat: int)
+## To show one of Emotes.
+signal emote_wanted(what: String)
 
 const NAME_PLATE := preload("res://view/name_plate.tscn")
 const SUMMARY := preload("res://view/summary.tscn")
@@ -117,6 +121,9 @@ var _order: OrderView
 var _looked_at := -1
 var _order_of := -1
 var _plates: Array[NamePlate] = []
+var _wheel: EmoteWheel
+## What somebody shows now: {seat: SpeechBubble}.
+var _bubbles := {}
 var _shown_card := {}
 var _fight: TableGame  # the game, for who attacks together with whom
 var _me := 0
@@ -150,6 +157,7 @@ func _ready() -> void:
 	Style.sign(%CardsButton, "look")
 	Style.sign(%LogButton, "log")
 	Style.sign(%OptionsButton, "options")
+	(%EmoteButton as Button).icon = Style.drawing("emote_nice", {}, 22)
 	(_phases.get_child(-1) as Button).pressed.connect(func() -> void: skip_to.emit(""))
 	(%CardsButton as Button).pressed.connect(open_board)
 	(%NoHints as Button).pressed.connect(func() -> void:
@@ -158,6 +166,7 @@ func _ready() -> void:
 	(%LogButton as Button).pressed.connect(open_journal)
 	views.wanted.connect(view_wanted.emit)
 	(%OptionsButton as Button).pressed.connect(_open_options)
+	(%EmoteButton as Button).pressed.connect(open_emotes)
 	if faces:
 		faces.changed.connect(func(_key: String) -> void:
 			_refresh_preview()
@@ -184,6 +193,7 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	var view: Dictionary = game.state.view
 	_fight = game
 	_me = game.seat
+	%EmoteButton.visible = game.has_emotes()
 	var step: String = Stops.SHARES.get(view.step, view.step)
 	var mine: bool = game.my_turn_to_choose()
 	for i in PHASES.size():
@@ -204,6 +214,8 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	elif _menu is BoardPage:
 		(_menu as BoardPage).follow(_usable_now())
 	_write_last_lines()
+	if is_instance_valid(_summary):
+		_summary.follow(game)
 	if view.result != null and not _over:
 		_over = true
 		# After everyone saw the last blow, and how who lost took it.
@@ -251,6 +263,9 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 	var view: Dictionary = game.state.view
 	if view.result != null:
 		_question.text = Wording.result(game)
+		for way: Array in LastCards.ways(game):
+			if way[3] == game.seat:
+				Style.sign(_add_button(way[0], func() -> void: last_cards_wanted.emit(way[2], way[3])), way[1])
 		_add_button("How it went", func() -> void: show_summary(game))
 		Style.sign(_add_button("Back to the start", func() -> void: leave_wanted.emit()), "leave")
 		Style.sign(_add_button("Play again", func() -> void: again_wanted.emit(), true), "again")
@@ -397,11 +412,14 @@ func show_summary(game: TableGame) -> void:
 	_summary.leave_wanted.connect(leave_wanted.emit)
 	_summary.again_wanted.connect(again_wanted.emit)
 	_summary.journal_wanted.connect(open_journal)
+	_summary.cards_wanted.connect(last_cards_wanted.emit)
+	# At the left, the picture would cover the names.
+	_summary.pointed_at.connect(func(card: Dictionary) -> void: preview(card, true))
 	_root.add_child(_summary)
 	# It has the same buttons.
 	_prompt.hide()
 	_summary.tree_exited.connect(func() -> void: _prompt.visible = not is_instance_valid(_summary) or _summary.is_queued_for_deletion())
-	_summary.show_game(game, colors, portraits)
+	_summary.show_game(game, colors, portraits, faces)
 	if reads:
 		_root.move_child(_menu, -1)
 		return
@@ -431,6 +449,8 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 			_plates[p.id].add_fact("controlled by %s" % game.state.names[p.controlled_by])
 		if note_about and note_about.call(p.id):
 			_plates[p.id].add_fact(note_about.call(p.id))
+		if game.is_muted(p.id):
+			_plates[p.id].add_fact("muted")
 
 
 ## The name of whoever is speaking stands at their character.
@@ -712,7 +732,7 @@ func _refresh_preview() -> void:
 	if _shown_card.is_empty():
 		return
 	_show_picture(_preview, _shown_card, PREVIEW)
-	_preview_text.text = Wording.all_about(_fight, _shown_card, _me, faces.definition.call(_shown_card.card))
+	_preview_text.text = Wording.all_about(_fight, _shown_card, _me, faces.printed(_shown_card))
 	_explain()
 
 
@@ -1058,6 +1078,32 @@ func mourn(seat: int, where: Callable) -> void:
 		_root.add_child(face)
 		# Below the names, the question and the menus.
 		_root.move_child(face, 0)
+
+
+## Opens the circle of Emotes around the mouse, or shuts it.
+func open_emotes() -> void:
+	if is_instance_valid(_wheel):
+		_wheel.queue_free()
+	elif _fight and _fight.has_emotes():
+		_wheel = EmoteWheel.new(_fight, colors)
+		_wheel.wanted.connect(func(what: String) -> void:
+			_wheel.queue_free()
+			emote_wanted.emit(what))
+		_root.add_child(_wheel)
+		_wheel.open(_root.get_local_mouse_position())
+		_enter(_wheel)
+
+
+## Somebody shows one of Emotes. `where` is where their head is on the screen, see SpeechBubble, but one's own comes from
+## one's own name.
+func show_emote(seat: int, what: String, where: Callable) -> void:
+	if is_instance_valid(_bubbles.get(seat)):
+		_bubbles[seat].queue_free()
+	if seat == _me:
+		where = func() -> Rect2: return Rect2(16, _root.size.y - 80, 240, 64)
+	# In the essential view the cards of a player are beside their name.
+	_bubbles[seat] = SpeechBubble.new(what, colors[seat], where, SpeechBubble.Where.BESIDE if seat == _me else SpeechBubble.Where.ABOVE, SpeechBubble.Where.BELOW if _essential else SpeechBubble.Where.BESIDE)
+	_root.add_child(_bubbles[seat])
 
 
 ## A short message in the middle of the screen.
