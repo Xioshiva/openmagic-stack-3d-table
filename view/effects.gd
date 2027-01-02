@@ -172,6 +172,26 @@ func puff(at: Vector3, wide := 0.08, weight := 0.2) -> void:
 	_once("puff", at, how, _paint(Color(0.78, 0.83, 0.78, 0.12 + 0.2 * weight), 1.0, false), roundi(12 + 20 * weight), 0.65 + 0.3 * weight, 0.045 + 0.03 * weight)
 
 
+## Golden specks that rise all around somebody who has come, and go out above them.
+func glory(at: Vector3, wide: float, color: Color) -> void:
+	if not strong or _bursts >= MOST:
+		return
+	var how := ParticleProcessMaterial.new()
+	how.direction = Vector3.UP
+	how.spread = 12
+	how.initial_velocity_min = 0.08
+	how.initial_velocity_max = 0.3
+	how.gravity = Vector3(0, 0.05, 0)
+	how.scale_min = 0.35
+	how.alpha_curve = _swell()
+	how.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	how.emission_ring_axis = Vector3.UP
+	how.emission_ring_radius = wide
+	how.emission_ring_inner_radius = wide * 0.75
+	how.emission_ring_height = 0.01
+	_once("glory", at, how, _paint(color, 2.2, true), 34, 1.3, 0.0085).explosiveness = 0.7
+
+
 ## Feathers that burst from something that takes off, and then sail down.
 func feathers(at: Vector3, picture: Texture2D, count := 9) -> void:
 	if not strong or _bursts >= MOST:

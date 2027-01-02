@@ -26,8 +26,12 @@ var shape: TableShape
 var land: Island
 var realms: Array[Realm] = []
 var garden: Garden
+## What the lands in play let grow.
+var growth: Growth
 var dragon: Dragon
 var around: Around
+## What large spells do to the cloth.
+var surge: Surge
 ## A stone before every player, from us on, as the clock goes.
 var _stones: Array[MeshInstance3D] = []
 var _runes: ShaderMaterial
@@ -49,6 +53,8 @@ func _init(cloth: Material, around_shape: TableShape) -> void:
 	_runes = Look._shader(RUNES, {"noise": Realm.smoke(), "cracks": Island.cracks(), "colors": _colors, "lit": _lit})
 	Look._shape(self, shape.band([Vector2(0.0072, 0.006), Vector2(0.0085, 0.0125), Vector2(0.011, 0.0145), Vector2(0.0115, 0.0145), Vector2(0.0465, 0.0155), Vector2(0.0465, 0.0155), Vector2(0.0505, 0.012), Vector2(0.0515, 0.0)]), _runes, top)
 	_set_stones(top)
+	surge = Surge.new(shape)
+	add_child(surge)
 	if not shape.bare:
 		_surround(top)
 
@@ -62,6 +68,9 @@ func _surround(top: Vector3) -> void:
 	Look._shape(self, land.mesh(), Island.paint(), top).name = "Land"
 	garden.position = top
 	add_child(garden)
+	growth = Growth.new(land)
+	growth.position = top
+	add_child(growth)
 	for world in GROWN:
 		if world >= shape.worlds.size():
 			continue
@@ -169,6 +178,12 @@ func grow(which: int, how_far: float) -> void:
 	if which == 1:
 		garden.scale.y = maxf(how_far, 0.01)
 	dragon.visible = realms.all(func(r: Realm) -> bool: return r.visible)
+
+
+## Shows which lands everybody has, from us on, see Growth.lands_of.
+func show_lands(lands: Array) -> void:
+	if growth:
+		growth.show_lands(lands, not is_visible_in_tree())
 
 
 ## Somebody played a spell of these colours. `power` goes from 0 to 1.

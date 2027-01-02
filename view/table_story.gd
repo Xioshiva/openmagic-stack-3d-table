@@ -10,6 +10,7 @@ const TONES := {"hello": 1.5, "nice": 1.68, "wow": 2.0, "thanks": 1.26, "good_ga
 
 var view: TableView
 
+var _reactions := Reactions.new()
 var _over := false
 ## What trample did in these events: {who tramples: whom it ran over on its way to a player}.
 var _run_over := {}
@@ -47,6 +48,9 @@ func tell(events: Array) -> void:
 	_gives.clear()
 	_lasted.clear()
 	_run_over = _trampled(events)
+	view.spectacle.tell(events)
+	_poisoned.merge(view.spectacle.swept)
+	_react(events)
 	for e: Dictionary in events:
 		var about: Dictionary = e.event
 		match about.type:
@@ -73,7 +77,7 @@ func tell(events: Array) -> void:
 					else:
 						view.sounds.play("ability", _place_of(about.source, about.player))
 					if card and view.effects.strong:
-						get_tree().call_group("board", "stir", card.now.colors, 1.0 if about.type == "spell_cast" else 0.4)
+						get_tree().call_group("board", "stir", card.now.colors, 0.75 if about.type == "spell_cast" else 0.4)
 			"ability_triggered":
 				view.sounds.play("trigger", _place_of(about.source, about.player))
 				_warn(about)
@@ -246,6 +250,16 @@ func _watch_play(about: Dictionary) -> void:
 	else:
 		eyes.notice(eyes.face(from), 0.09, 1.0, [from], 0.8)
 	eyes.turn_to(from, eyes.card(about.land) if about.type == "land_played" else eyes.point(Vector3(0, Look.TABLE_HEIGHT, 0)), 0.08, 0.8)
+
+
+## Everybody shows what they think of it.
+func _react(events: Array) -> void:
+	var card_of := func(id: Variant) -> Variant:
+		var card := view.card_of(id) if id != null else null
+		return card.data if card else null
+	var all := _reactions.to(events, view.game.state.view, card_of, Time.get_ticks_msec())
+	for seat: int in all:
+		_later(all[seat].wait, view.react.bind(seat, all[seat].what, all[seat].power))
 
 
 ## Does it a moment later, unless this view is gone by then.

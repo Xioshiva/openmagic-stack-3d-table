@@ -7,8 +7,8 @@ extends RefCounted
 
 ## How the hands rest, and how likely that is.
 const POSES := {"lap": 3.0, "folded": 3.0, "crossed": 1.5, "table": 1.5}
-## Big movements take their time. This is how quick the hands are in them, instead of 9.5.
-const SLOW := {"stretch": 4.2, "groom": 7.0, "scratch": 7.5, "wave": 7.5, "drum": 7.5}
+## Big movements take their time, and a fright does not. This is how quick the hands are in them, instead of 9.5.
+const SLOW := {"stretch": 4.2, "groom": 7.0, "scratch": 7.5, "wave": 7.5, "drum": 7.5, "flinch": 17.0, "pound": 15.0, "wipe": 7.5}
 ## What they do now and then: how likely it is, and how many seconds it takes.
 const HABITS := {
 	"stretch": [1.0, 3.2], "groom": [1.3, 2.9], "scratch": [1.3, 2.1], "chin": [1.5, 5.5], "drum": [1.2, 3.4], "doze": [0.8, 9.0],
@@ -17,6 +17,8 @@ const HABITS := {
 	"weep": [0.0, 5.6],
 	# Only if the player says so, see TableCharacter.emote.
 	"palm": [0.0, 3.0], "bow": [0.0, 2.8], "bump": [0.0, 2.6], "cheer": [0.0, 2.4], "gasp": [0.0, 2.6],
+	# What happens in the game does these, see TableCharacter.react.
+	"boast": [0.0, 2.6], "flinch": [0.0, 1.7], "pound": [0.0, 1.8], "scheme": [0.0, 3.0], "peer": [0.0, 2.6], "wipe": [0.0, 2.4], "shrug": [0.0, 2.0],
 }
 ## Only the free hand is needed for these, or none.
 const ONE_HANDED: Array[String] = ["scratch", "chin", "drum", "doze"]
@@ -516,6 +518,103 @@ func _do(hands: Array[Hand], goal: Dictionary, t: float, all: float) -> void:
 			right_hand.curl = 0.15
 			right_hand.chest = 0.0
 			right_hand.head = 1.0
+		"boast":
+			# The chin goes up, and the hand knocks on the chest twice.
+			var heart := lerpf(0.5, shoulder.y, 0.66)
+			var knock := pow(maxf(0, sin((t - 0.45) * 9)), 2) * there * smoothstep(1.3, 1.1, t)
+			goal.lean = -0.12
+			goal.nod = -0.17
+			goal.smile = 1.0
+			right_hand.at = Vector3(0.0, heart, front(0.03, heart) + 0.03)
+			right_hand.by = Vector3(0, 0, 0.05 * knock)
+			right_hand.along = Vector3(1, 0.35, 0.1)
+			right_hand.out = Vector3(0, 0, -1)
+			right_hand.elbow = Vector3(-1, -0.3, 0.1)
+			right_hand.curl = 0.8
+			right_hand.chest = 1.0
+			right_hand.head = 0.0
+		"flinch":
+			# Back at once, with the eyes shut and a hand before the face. Then one eye after the other looks whether it is over.
+			goal.lean = -0.24
+			goal.nod = 0.1
+			goal.tilt = 0.14
+			goal.lids = smoothstep(1.15, 0.8, t)
+			right_hand.at = chin + Vector3(-0.09, 0.0, 0.13)
+			right_hand.along = Vector3(0.25, 1, 0.1)
+			right_hand.out = Vector3(0.1, 0.1, 1)
+			right_hand.elbow = Vector3(-0.9, -0.8, 0.2)
+			right_hand.curl = 0.1
+			right_hand.chest = 0.0
+			right_hand.head = 0.7
+		"pound":
+			# A fist on the table, twice.
+			var up := absf(cos((t - 0.3) * 7.2)) * smoothstep(1.2, 1.0, t)
+			goal.lean = 0.2
+			goal.nod = 0.14 - 0.1 * up
+			right_hand.at = Vector3(-0.17, Look.TABLE_HEIGHT + 0.06, 0.29)
+			right_hand.by = Vector3(0, 0.13, -0.02) * up
+			right_hand.along = Vector3(0.2, -0.1, 1)
+			right_hand.out = Vector3(0.3, -1, 0)
+			right_hand.elbow = Vector3(-1, -0.6, -0.1)
+			right_hand.curl = 1.0
+			right_hand.chest = 0.0
+			right_hand.head = 0.0
+		"scheme":
+			# The fingers play at the chin, and the eyes get narrow.
+			goal.lean = 0.12
+			goal.nod = 0.13
+			goal.tilt = -0.1
+			goal.lids = 0.42
+			goal.smile = 1.0
+			right_hand.at = chin + Vector3(-0.04, -0.055, 0.03)
+			right_hand.by = Vector3(0.008 * sin(t * 9), 0.006 * cos(t * 9), 0) * there
+			right_hand.along = Vector3(0.45, 0.9, 0.1)
+			right_hand.out = Vector3(0.2, 0.2, -1)
+			right_hand.elbow = Vector3(-0.5, -1, 0.3)
+			right_hand.curl = 0.5
+			right_hand.drum = there
+			right_hand.chest = 0.0
+			right_hand.head = 0.8
+		"peer":
+			# Over the table, to see that from close by.
+			goal.lean = 0.36
+			goal.nod = -0.04
+			goal.tilt = 0.1 * sin(t * 2.2)
+			right_hand.at = Vector3(-0.19, Look.TABLE_HEIGHT + 0.055, 0.27)
+			right_hand.along = Vector3(0.3, -0.12, 1)
+			right_hand.out = Vector3(0, -1, -0.12)
+			right_hand.elbow = Vector3(-1, -0.4, -0.2)
+			right_hand.curl = 0.1
+			right_hand.chest = 0.0
+			right_hand.head = 0.0
+		"wipe":
+			# That was close: the back of the hand goes over the forehead.
+			var over := smoothstep(0.45, 1.5, t)
+			goal.lean = -0.07
+			goal.nod = -0.08
+			goal.lids = 0.85 * smoothstep(1.8, 1.5, t)
+			goal.mouth = 0.35 * there
+			goal.smile = smoothstep(1.3, 1.6, t)
+			right_hand.at = chin + Vector3(lerpf(0.04, -0.14, over), 0.13, lerpf(0.06, 0.0, over))
+			right_hand.along = Vector3(1, 0.35, 0.05)
+			right_hand.out = Vector3(0, 0.15, 1)
+			right_hand.elbow = Vector3(-1, -0.3, 0.3)
+			right_hand.curl = 0.25
+			right_hand.chest = 0.0
+			right_hand.head = 1.0
+		"shrug":
+			# An empty hand, and the head to one side.
+			goal.tilt = 0.2
+			goal.nod = 0.04
+			goal.lids = 0.3
+			right_hand.at = shoulder * Vector3(-1, 1, 1) + Vector3(-0.1, -0.04, 0.2)
+			right_hand.by = Vector3(0, 0.012 * sin(t * 7), 0) * there
+			right_hand.along = Vector3(-0.55, 0.2, 1)
+			right_hand.out = Vector3(0, 1, 0.1)
+			right_hand.elbow = Vector3(-0.5, -1, 0)
+			right_hand.curl = 0.15
+			right_hand.chest = 0.5
+			right_hand.head = 0.0
 		"ruffle":
 			goal.shake = 0.13 * sin(t * 36) * smoothstep(0.1, 0.35, t) * smoothstep(all, all - 0.5, t)
 			goal.lids = 0.9

@@ -130,6 +130,8 @@ var _plates: Array[NamePlate] = []
 var _wheel: EmoteWheel
 ## What somebody shows now: {seat: SpeechBubble}.
 var _bubbles := {}
+## The same for what they think of the game, see Mood.
+var _moods := {}
 var _shown_card := {}
 var _fight: TableGame  # the game, for who attacks together with whom
 var _me := 0
@@ -735,13 +737,8 @@ func _place_beside() -> void:
 		return
 	_preview_was = size
 	_preview_box.modulate.a = 1
-	var taken := _preview_keeps.duplicate()
-	taken.append_array([[_preview_of, 6.0], [_prompt.get_global_rect(), 6.0], [_last_lines.get_global_rect(), 6.0], [_phases.get_global_rect(), 1.0], [($Root/Corner as Control).get_global_rect(), 1.0]])
-	for plate in _plates:
-		if plate.visible:
-			taken.append([plate.get_global_rect(), 2.0])
-	if _showcase.visible:
-		taken.append([_showcase.get_rect(), 6.0 if _ability else 1.5])
+	var taken := _preview_keeps + _taken()
+	taken.append([_preview_of, 6.0])
 	var room := Rect2(Vector2.ONE * 8, _root.size - Vector2.ONE * 16)
 	var least := INF
 	for x: float in [_preview_of.end.x + 8, _preview_of.position.x - size.x - 8]:
@@ -751,6 +748,17 @@ func _place_beside() -> void:
 		if bad < least:
 			least = bad
 			_preview_box.position = at
+
+
+## The flat parts of the screen that are there now, and how bad it is to cover each, see FreeRoom.
+func _taken() -> Array[Array]:
+	var out: Array[Array] = [[_prompt.get_global_rect(), 6.0], [_last_lines.get_global_rect(), 6.0], [_phases.get_global_rect(), 1.0], [($Root/Corner as Control).get_global_rect(), 1.0]]
+	for plate in _plates:
+		if plate.visible:
+			out.append([plate.get_global_rect(), 2.0])
+	if _showcase.visible:
+		out.append([_showcase.get_rect(), 6.0 if _ability else 1.5])
+	return out
 
 
 func _put_preview(on_right: bool, over := 0.0) -> void:
@@ -1145,6 +1153,17 @@ func announce(text: String) -> void:
 		words.queue_free())
 
 
+## The name of a commander that comes to this point of the screen, see Herald. Each of `keeps` is a part of the screen and how
+## bad it is to cover it, see FreeRoom.
+func herald(title: String, line: String, color: Color, at: Vector2, keeps: Array[Array]) -> void:
+	var words := Herald.new(title, line, color)
+	_root.add_child(words)
+	# Below the names, the question and the menus.
+	_root.move_child(words, 0)
+	var size := words.size
+	words.position = FreeRoom.find(size, at - Vector2(size.x / 2, size.y + 90), Rect2(Vector2.ONE * 8, _root.size - Vector2.ONE * 16), keeps + _taken())
+
+
 ## The face of somebody who is out, large and in tears, for a moment. `where` is as in Sorrow.
 func mourn(seat: int, where: Callable) -> void:
 	if seat < portraits.size() and portraits[seat] and where.call() != null:
@@ -1178,6 +1197,14 @@ func show_emote(seat: int, what: String, where: Callable) -> void:
 	# In the essential view the cards of a player are beside their name.
 	_bubbles[seat] = SpeechBubble.new(what, colors[seat], where, SpeechBubble.Where.BESIDE if seat == _me else SpeechBubble.Where.ABOVE, SpeechBubble.Where.BELOW if _essential else SpeechBubble.Where.BESIDE)
 	_root.add_child(_bubbles[seat])
+
+
+## Somebody makes a face at what has just happened, see Mood.
+func show_mood(seat: int, what: String, where: Callable) -> void:
+	if is_instance_valid(_moods.get(seat)):
+		_moods[seat].queue_free()
+	_moods[seat] = Mood.new(what, colors[seat], where)
+	_root.add_child(_moods[seat])
 
 
 ## A short message in the middle of the screen.

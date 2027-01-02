@@ -186,9 +186,21 @@ func _graphics() -> void:
 			var steps := Quality.steps(values.quality, values.graphics).duplicate()
 			steps[part] = i
 			_own(steps))
-	add_child(_box("full", "Full screen (F11)"))
-	add_child(_box("effects", "Blows, sparks and a shaking view"))
-	add_child(_box("calm", "Calm surroundings while I decide or fight", "Everything around the table then moves slower and shines less, so that the cards stand out"))
+	var boxes := GridContainer.new()
+	boxes.columns = 2
+	boxes.add_theme_constant_override("h_separation", 34)
+	boxes.add_theme_constant_override("v_separation", 12)
+	add_child(boxes)
+	for box: CheckBox in [
+		_box("full", "Full screen (F11)"),
+		_box("calm", "Calm surroundings while I decide", "Everything around the table then moves slower and shines less while you decide or fight, so that the cards stand out"),
+		_box("effects", "Blows, sparks and a shaking view"),
+		_box("reactions", "Characters react to the game", "They cheer, start back or strike the table. In the views from above, a small face shows beside a name at the strongest moments."),
+		_box("large_spells", "Waves of large spells", "A circle opens under a large spell while it waits, and a wave runs over the table when it happens. Needs \"Blows, sparks and a shaking view\"."),
+		_box("entrances", "Entrance of commanders", "Needs \"Blows, sparks and a shaking view\"."),
+		_box("lands_grow", "The island grows with the lands", "Beside every player stands a tree, a volcano, wheat and so on for each of their lands"),
+	]:
+		boxes.add_child(box)
 	changed.connect(_show_graphics)
 	_show_graphics()
 

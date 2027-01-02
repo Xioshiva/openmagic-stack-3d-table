@@ -14,6 +14,11 @@ const EMOTES := {
 	"hello": ["", "wave"], "nice": ["happy", "cheer"], "wow": ["surprised", "gasp"], "thanks": ["", "bow"], "good_game": ["", "bump"],
 	"sorry": ["sad", "scratch"], "oops": ["", "palm"], "thinking": ["", "chin"],
 }
+## The same for what happens in the game, see Reactions.
+const REACTIONS := {
+	"proud": ["", "boast"], "cheers": ["happy", "cheer"], "amazed": ["surprised", "gasp"], "curious": ["", "peer"], "hurt": ["surprised", "flinch"],
+	"cross": ["angry", "pound"], "foiled": ["", "palm"], "gleeful": ["", "scheme"], "relieved": ["", "wipe"], "puzzled": ["", "shrug"],
+}
 
 ## The point that the character looks at, in the world, and how wide the thing is that it looks at.
 var looking_at := Vector3(0, Look.TABLE_HEIGHT, 0)
@@ -94,6 +99,16 @@ func emote(what: String) -> void:
 		feel(how[0])
 	if how[1]:
 		idle.begin(how[1], true)
+
+
+## Shows one of REACTIONS to what happened in the game. Whoever is out does not care any more.
+func react(what: String) -> void:
+	if beaten:
+		return
+	var how: Array = REACTIONS.get(what, ["", ""])
+	if how[0]:
+		feel(how[0], Idle.HABITS[how[1]][1] * 0.8)
+	idle.begin(how[1], true)
 
 
 ## How much of a laugh there is in being happy, from 0 to 1. A laugh shuts the eyes, so it comes in short bursts, and in
@@ -235,7 +250,7 @@ func animate(delta: float) -> void:
 		return
 	var time: float = _time * temper.pace
 	var sad := strength * (1 - fright) if feeling == "sad" else 0.0
-	_body.transform = Transform3D(Basis(Vector3.RIGHT, 0.3 * slump - 0.13 * fright + 0.02 * sob), Vector3(0, SEAT, 0)) * Transform3D(Basis.IDENTITY, Vector3(0, -SEAT, 0))
+	_body.transform = Transform3D(Basis(Vector3.RIGHT, 0.3 * slump - 0.13 * fright + 0.02 * sob + 0.7 * idle.lean * (1 - slump)), Vector3(0, SEAT, 0)) * Transform3D(Basis.IDENTITY, Vector3(0, -SEAT, 0))
 	var there := _body.to_local(looking_at) - _head.position
 	gaze.follow(Vector2(atan2(there.x, there.z), atan2(there.y, Vector2(there.x, there.z).length())), atan2(wide / 2, there.length()), temper, delta)
 	# It nods a little with every syllable. Between them, and while it is silent, its mouth is a line.
