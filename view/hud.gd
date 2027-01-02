@@ -594,11 +594,14 @@ func _panel() -> PanelContainer:
 
 
 ## Asks which of several ways the player means.
-func open_menu(game: TableGame, options: Array) -> void:
+## With a `question`, it stands above the options, and there is a button to do nothing. A single option is only `yes` then.
+func open_menu(game: TableGame, options: Array, question := "", yes := "") -> void:
 	close_menu()
 	_menu_of = game.state.revision
 	_menu = _panel()
 	var column := VBoxContainer.new()
+	if question:
+		column.add_child(Style.label(question, 18, Style.GOLD))
 	var list := VBoxContainer.new()
 	if options.size() > MANY:
 		var search := LineEdit.new()
@@ -611,6 +614,12 @@ func open_menu(game: TableGame, options: Array) -> void:
 		column.add_child(search)
 		search.grab_focus.call_deferred()
 	_list(game, list, options)
+	if question:
+		if options.size() == 1:
+			var button: Button = list.get_child(0)
+			button.text = yes
+			button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		list.add_child(Style.button("Cancel", close_menu))
 	if options.size() > MANY:
 		var scroll := ScrollContainer.new()
 		scroll.custom_minimum_size = Vector2(320, 420)

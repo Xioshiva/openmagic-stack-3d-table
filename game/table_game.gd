@@ -187,6 +187,16 @@ func name_of(target: Dictionary) -> String:
 	return card.now.name if card else ""
 
 
+## What is known of this card as the commander of whoever decides, if it waits in their command zone: {casts, ...}. Or nothing.
+func waiting_commander(id: int) -> Dictionary:
+	var me: Dictionary = state.view.players[whose()]
+	if me.command.any(func(c: Dictionary) -> bool: return c.id == id):
+		for c: Dictionary in me.get("commanders", []):
+			if c.get("object") == id:
+				return c
+	return {}
+
+
 ## A card on the battlefield, or nothing.
 func permanent(id: int) -> Dictionary:
 	for c: Dictionary in state.view.battlefield:
@@ -274,6 +284,12 @@ func fleeting_mana() -> Array:
 	return []
 
 
+## Whether this gives mana for nothing but a tap, which can be taken back.
+static func only_taps(option: Dictionary) -> bool:
+	# The engine's words begin with "Use" if there is something else to pay.
+	return choice_of(option) == "tap_for_mana" and option.text.begins_with("Tap ") and not " lose " in option.text
+
+
 ## The permanents that give mana for nothing but being tapped: {id: options}, with more than one option if the player can
 ## choose what mana. Without creatures, which may have to fight.
 func free_mana() -> Dictionary:
@@ -281,8 +297,7 @@ func free_mana() -> Dictionary:
 	if not my_turn_to_choose() or kind_of(state.decision) != "priority":
 		return out
 	for o: Dictionary in state.decision.options:
-		# The engine's words begin with "Use" if there is something else to pay.
-		if choice_of(o) == "tap_for_mana" and o.text.begins_with("Tap ") and not " lose " in o.text:
+		if only_taps(o):
 			var card := permanent(object_of(o))
 			if card and "creature" not in card.now.types:
 				out.get_or_add(card.id, []).append(o)

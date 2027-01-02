@@ -72,15 +72,17 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   to take it back, or go **Back** and take another mulligan. Nothing counts before you press **End mulligan**.
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
   more than one way to use it, a menu opens.
+- A click on your commander in the command zone asks first whether you want to cast it, with its price and how much of that is
+  for casting it again.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
   empty table ends the pause after what just happened.
 - A turn is over when everybody at the table had theirs: turn 3 is the third one of each player.
 - Enter passes until there is something to answer, or until the next turn. Shift + Enter passes the whole turn, also past
   what others cast and past your stops, and only asks you about blocks. Z takes back a spell that you are still paying
   for, or who fights whom. Who attacks or blocks is only settled by its button or Space, never by Enter.
-- Mana that nobody has used yet floats over the life of its owner, as glowing marbles. Click a land and then **Tap** to get
-  mana before you need it. With T held down one click is enough, and T pressed twice taps everything that gives mana for
-  nothing, except creatures; a land with more than one kind of mana asks which. Z takes back
+- Mana that nobody has used yet floats over the life of its owner, as glowing marbles. A click on a land taps it, to get
+  mana before you need it; one with more than one kind of mana, or another use, asks which. With T held down a click only taps
+  for mana, and T pressed twice taps everything that gives mana for nothing, except creatures. Z takes back
   the last land that you tapped, until you do anything else. Mana is lost when a step ends, so the game waits for you while
   you could still use some, and the button says what you would lose.
 - **B** or the button **Cards** shows everything that one player has on the table, flat, upright and as large as it fits: first the

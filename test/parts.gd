@@ -1193,7 +1193,7 @@ func _test_mana() -> void:
 	var tap := func(id: int, kind := 4) -> Dictionary: return {"tap_for_mana": {"object": id, "ability": 0, "mana": range(6).map(func(i: int) -> int: return int(i == kind))}}
 	var with := func(step: String, mana: Array, choices := ["pass", {"cast": 5}], stack := []) -> TableGame:
 		var game := _game(step, 0, "priority", choices, stack)
-		game.state.view.players = range(3).map(func(i: int) -> Dictionary: return {"id": i, "mana": [0, 0, 0, 0, 9, 0], "mana_leaves": mana if i == 0 else [9, 0, 0, 0, 0, 0]})
+		game.state.view.players = range(3).map(func(i: int) -> Dictionary: return {"id": i, "life": 20, "command": [], "mana": [0, 0, 0, 0, 9, 0], "mana_leaves": mana if i == 0 else [9, 0, 0, 0, 0, 0]})
 		return game
 	var none := [0, 0, 0, 0, 0, 0]
 	var green := [0, 0, 0, 0, 2, 0]
@@ -1213,6 +1213,8 @@ func _test_mana() -> void:
 	var free := all.free_mana()
 	_check(free.keys() == [1, 2] and free[1].size() == 1 and free[2].size() == 2, "only what gives mana for nothing, and no creatures")
 
+	await _test_clicks(all)
+
 	# What is heard of it: what floats and what is lost, but not what is spent, nor what was there when the table opened.
 	var pool := ManaPool.new()
 	root.add_child(pool)
@@ -1224,6 +1226,47 @@ func _test_mana() -> void:
 		pool.follow({"turn": 1, "step": one[0], "players": [{"mana": one[1]}]}, 0, [], nowhere, Vector3.ZERO)
 	_check(heard == [["floats", 2], ["lost", 1]], "what is heard of mana: %s" % [heard])
 	pool.free()
+
+
+## What a click does: a land with one way to be tapped is tapped at once, and a commander is only cast after a question.
+## `lands` has one (1), one with two kinds of mana (2), a creature (3), a Treasure (4) and a land that costs life (6).
+func _test_clicks(lands: TableGame) -> void:
+	Style.theme()
+	var hud: Hud = load("res://view/hud.tscn").instantiate()
+	hud.game_settings = OPTIONS.duplicate()
+	root.add_child(hud)
+	# What was chosen, and the words in the menu that is open.
+	var click := func(game: TableGame, id: int) -> Array:
+		var view := TableView.new(game, null, null, hud, null, null, [] as Array[TableCharacter])
+		view._sort_options()
+		var before: int = game.engine.asked
+		view.pick(id)
+		var words := []
+		if hud._menu:
+			for one: Control in hud._menu.find_children("*", "", true, false):
+				if one is Label or one is Button:
+					words.append(one.text)
+		hud.close_menu()
+		view.free()
+		return [game.engine.asked - before, words]
+	_check(click.call(lands, 1) == [1, []], "a click on a land does not tap it")
+	_check(click.call(lands, 3) == [1, []], "a click on a creature that gives mana does not tap it")
+	_check(click.call(lands, 2)[0] == 0 and click.call(lands, 2)[1].size() == 2, "a land with two kinds of mana does not ask")
+	for id: int in [4, 6]:
+		_check(click.call(lands, id)[0] == 0 and click.call(lands, id)[1].size() == 1, "does not say what the mana costs: %d" % id)
+
+	var chief := _game("precombat_main", 0, "priority", ["pass", {"cast": 8}, {"cast": 9}])
+	var in_command := _permanent(8, 0, "creature")
+	in_command.now.name = "Chief"
+	chief.state.view.merge({"hand": [], "looking_at": [], "exile": [], "casting": [{"object": 8, "way": 0, "price": "{4}{R}", "by": "", "name": "Chief"}]})
+	chief.state.view.players = range(3).map(func(i: int) -> Dictionary: return {"id": i, "life": 20, "graveyard": [], "command": [in_command] if i == 0 else [], "commanders": [{"object": 8, "casts": 1}] if i == 0 else []})
+	_check(click.call(chief, 9) == [1, []], "a spell from the hand asks first")
+	_check(click.call(chief, 8) == [0, [Signs.text("Cast Chief from the command zone for {4}{R}?\nIt costs {2} more because you cast it once before."), "Cast", "Cancel"]], "asks before casting a commander: %s" % [click.call(chief, 8)])
+	chief.state.view.players[0].commanders[0].casts = 0
+	_check(click.call(chief, 8)[1][0] == Signs.text("Cast Chief from the command zone for {4}{R}?"), "there is no tax the first time")
+	chief.state.decision.options.append({"index": 3, "text": "Cast Chief with overload", "choice": {"cast_as": {"object": 8, "way": 1, "name": "Chief", "by": "overload"}}})
+	_check(click.call(chief, 8)[1].size() == 4, "two ways to cast a commander, and one to leave it")
+	hud.free()
 
 
 ## Stops ask on an empty stack, in the turns that they are for, also on the way to somewhere else.
