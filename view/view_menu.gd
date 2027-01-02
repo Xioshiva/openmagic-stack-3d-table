@@ -53,6 +53,7 @@ func offer(names: Array, own: int) -> void:
 		old.free()
 	_rows.clear()
 	_words.clear()
+	_add(CameraRig.ESSENTIAL, "Essential", "view_essential")
 	_add(CameraRig.ABOVE, "From above", "view_above")
 	_add(CameraRig.HOME, "From my seat", "view_home")
 	for i in range(1, names.size()):

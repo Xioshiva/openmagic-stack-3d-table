@@ -247,6 +247,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		view.look_from(CameraRig.HOME)
 	elif event.is_action_pressed("view_above"):
 		view.look_from(CameraRig.ABOVE)
+	elif event.is_action_pressed("view_essential"):
+		view.look_from(CameraRig.ESSENTIAL)
 	else:
 		for i in range(1, view.people.size()):
 			if event.is_action_pressed("view_seat_%d" % i):
