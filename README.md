@@ -112,6 +112,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - A companion lies in the corner of the command zone. Click it to put it into your hand.
 - To aim at a player, click their character, their life total or their button.
 - What the others cast appears large at the top right, and stays while you can answer it.
+- While you choose a target or a mode for an ability, a card at the top right has nothing on it but what this ability does.
+  Abilities on the stack look the same, with only the mode that was chosen.
 - Spells and abilities that wait to resolve float over the middle of the table: the first one at the left, and the one that
   resolves next, "1st", at the right. Below each stands who it belongs to. If one counters another, an arrow goes from
   card to card, and below stands what will happen if nobody answers. What gets countered is dark and crossed out, and

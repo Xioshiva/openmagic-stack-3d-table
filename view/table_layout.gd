@@ -64,9 +64,9 @@ func _point(seat: int, at: Vector2, up := 0.0) -> Vector3:
 	return seat_space(seat) * Vector3(at.x, TOP + up, at.y)
 
 
-## A battle is printed sideways, so it also lies like that.
+## A battle is printed sideways, so it also lies like that. What it does is on an upright card, see CardBook.as_ability.
 static func is_wide(card: Dictionary) -> bool:
-	return card.has("now") and "battle" in card.now.types
+	return card.has("now") and "battle" in card.now.types and not card.has("says")
 
 
 ## The seat with whose cards this one lies: a battle is attacked in front of the player who protects it.

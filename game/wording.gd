@@ -426,7 +426,7 @@ static func all_about(game: TableGame, card: Dictionary, me: int, printed := {})
 	else:
 		lines.append(now.name if now.name else "A face-down card")
 		var strong := strength(card)
-		lines.append(type_line(now, card.token) + ("   " + strong if strong else ""))
+		lines.append(card.kind if card.has("says") else type_line(now, card.token) + ("   " + strong if strong else ""))
 		lines.append_array(about(card, game.state.names if game else [], me, mates(game, card.get("id", -1)) if game else [], partner(game, card) if game else "", lies))
 		if card.text:
 			lines.append(rules(card.text))
@@ -473,6 +473,46 @@ static func fighters(view: Dictionary, seat: int) -> int:
 ## The two sides or halves of a card have lines of their own.
 static func rules(text: String) -> String:
 	return text.replace(" // ", "\n")
+
+
+## What one ability does, without the rest of its card. `played` is on the stack or being announced, and `printed` is the
+## definition of its card. Of several modes there are only those that were chosen, or all with their numbers while the
+## player is `choosing`.
+static func ability(played: Dictionary, printed: Dictionary, choosing := false) -> String:
+	if not played.get("own_text"):
+		return rules(played.get("text", ""))
+	var words: String = played.own_text
+	var chosen := _modes_of(played, printed)
+	var found := RegEx.create_from_string("(?i)\\bchoose [^:.]*: ").search(words) if chosen or choosing else null
+	if not found:
+		return words
+	# The engine says "choose 1: this; or that."
+	var modes := words.substr(found.get_end()).trim_suffix(".").split("; or ")
+	if choosing:
+		return words.left(found.get_end() - 1) + "".join(PackedStringArray(range(modes.size()).map(func(i: int) -> String: return "\n%d. %s." % [i + 1, modes[i]])))
+	if chosen.max() >= modes.size():
+		return words
+	var start := words.left(found.get_start())
+	if chosen.size() == 1:
+		return start + modes[chosen[0]] + "."
+	return start.strip_edges() + "".join(PackedStringArray(chosen.map(func(i: int) -> String: return "\n• %s." % modes[i])))
+
+
+## Which of its modes were chosen, by their numbers, or nothing if it has none or that is not known.
+static func _modes_of(played: Dictionary, printed: Dictionary) -> Array:
+	if played.has("modes"):
+		return played.modes
+	# On the stack there is only what they do.
+	for one: Dictionary in printed.get("abilities", []):
+		var body: Dictionary = one.get("triggered", one.get("activated", {})).get("do", {})
+		var modes: Array = body.get("modes", []).map(func(mode: Dictionary) -> Array: return mode.effects)
+		var out: Array = played.get("parts", []).map(func(part: Dictionary) -> int: return modes.find(part.effects))
+		# What happens with every mode comes first.
+		if out and out[0] == -1:
+			out.pop_front()
+		if out and not -1 in out:
+			return out
+	return []
 
 
 static func type_line(now: Dictionary, token := false) -> String:
