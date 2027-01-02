@@ -142,7 +142,7 @@ func follow(usable: Dictionary) -> void:
 		var of: Dictionary = view.players[who]
 		tab.text = "%s   %s" % [game.state.names[who], "out" if of.lost else str(int(of.life))]
 		Style.mark(tab, colors[who] if who < colors.size() else Style.GOLD, who == seat)
-	(%Told as Label).text = told(game, seat) if seat != FIGHT else ""
+	(%Told as Label).text = told(game, seat) if seat != FIGHT else without_cards(game, sides)
 	(%Asks as Label).text = Wording.question(game) if game.my_turn_to_choose() else ""
 	%Asks.visible = (%Asks as Label).text != ""
 	_below = []
@@ -179,6 +179,15 @@ static func pile_of(view: Dictionary, p: Dictionary, which: String) -> Array:
 		"command":
 			return p.command + ([p.companion] if p.get("companion") != null else [])
 	return p[which]
+
+
+## Which of these seats `fight_of` has nothing of, because they are in the fight without any creature.
+static func without_cards(of: TableGame, sides: Array[int]) -> String:
+	var bare := sides.filter(func(who: int) -> bool: return fight_of(of, [who]).is_empty())
+	# If there is nobody else, the page says so itself.
+	if bare.size() == sides.size():
+		return ""
+	return "   ·   ".join(bare.map(func(who: int) -> String: return "%s has no creatures" % of.state.names[who]))
 
 
 ## The cards on the table that the question is also about, but that lie before somebody else, in the same words as `parts_of`:
