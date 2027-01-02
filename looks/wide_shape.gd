@@ -8,16 +8,12 @@ extends TableShape
 const BEYOND := 0.05
 const ROUND := 0.12
 
-## Where its middle is in the essential view.
-var origin: Vector2
-
-
 func _init(board: Quarters) -> void:
 	super(0)
 	players = board.players
 	name = "Wide"
 	var all := Rect2(board.at(board.all().position), board.all().size * board.dot).grow(BEYOND)
-	origin = all.get_center()
+	var origin := all.get_center()
 	var half := all.size / 2
 	# Where the part of one player ends and that of the next begins. We are at the bottom left, and turns go as the clock does.
 	var top: Array[float] = []

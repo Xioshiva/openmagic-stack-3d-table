@@ -162,20 +162,19 @@ func build_room(with_look: Look) -> void:
 	_world.add_child(_dice)
 
 
-## From above there is no room, no island and nobody around the table: "From above" is a plain board, and the essential view has
-## a table of its own, see WideTable. What is not to be seen does not move then, and the mouse does not find it.
+## The views from above have tables of their own, without the room and without anybody around them, see WideTable. What is not to be seen does not move then, and the mouse does not find it.
 func _show_scenery() -> void:
 	var now := rig.view if CameraRig.looks_down(rig.view) else CameraRig.HOME
 	if _scenery == now or not _world:
 		return
 	_scenery = now
 	LastPicture.fade(get_viewport(), self)
-	var plain := now != CameraRig.HOME
-	_world.visible = not plain
-	_world.process_mode = Node.PROCESS_MODE_DISABLED if plain else Node.PROCESS_MODE_INHERIT
+	var from_above := now != CameraRig.HOME
+	_world.visible = not from_above
+	_world.process_mode = Node.PROCESS_MODE_DISABLED if from_above else Node.PROCESS_MODE_INHERIT
 	# These do not hide with the room that they belong to.
 	for layer: CanvasLayer in _world.find_children("*", "CanvasLayer", true, false):
-		layer.visible = not plain
+		layer.visible = not from_above
 	_set_quality()
 
 
@@ -660,9 +659,8 @@ func _exit_tree() -> void:
 
 
 func _set_quality() -> void:
-	Quality.plain = _scenery == CameraRig.ABOVE
-	Quality.essential = _scenery == CameraRig.ESSENTIAL
-	var air := Plain.light() if Quality.plain else WideTable.light(look) if Quality.essential else look.environment()
+	Quality.readable = _scenery != CameraRig.HOME
+	var air := WideTable.light(look) if Quality.readable else look.environment()
 	Quality.use(_steps(), air, _light, get_viewport())
 
 

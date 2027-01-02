@@ -39,10 +39,6 @@ var _time := 0.0
 
 func _init(cloth: Material, around_shape: TableShape) -> void:
 	shape = around_shape
-	land = Island.new(shape)
-	garden = Garden.new(land)
-	dragon = Dragon.new(land)
-	around = Around.new(land)
 	add_to_group("board")
 	var top := Vector3(0, Look.TABLE_HEIGHT, 0)
 	Cloth.cut(shape, cloth, self, top)
@@ -52,10 +48,20 @@ func _init(cloth: Material, around_shape: TableShape) -> void:
 	Look._shape(self, shape.band([Vector2(-0.0005, -0.004), Vector2(-0.0005, 0.0065), Vector2(0.0012, 0.0105), Vector2(0.0038, 0.012), Vector2(0.0064, 0.0112), Vector2(0.0076, 0.008)]), Look._brass(), top)
 	_runes = Look._shader(RUNES, {"noise": Realm.smoke(), "cracks": Island.cracks(), "colors": _colors, "lit": _lit})
 	Look._shape(self, shape.band([Vector2(0.0072, 0.006), Vector2(0.0085, 0.0125), Vector2(0.011, 0.0145), Vector2(0.0115, 0.0145), Vector2(0.0465, 0.0155), Vector2(0.0465, 0.0155), Vector2(0.0505, 0.012), Vector2(0.0515, 0.0)]), _runes, top)
+	_set_stones(top)
+	if not shape.bare:
+		_surround(top)
+
+
+## The island, its worlds and what flies around it.
+func _surround(top: Vector3) -> void:
+	land = Island.new(shape)
+	garden = Garden.new(land)
+	dragon = Dragon.new(land)
+	around = Around.new(land)
 	Look._shape(self, land.mesh(), Island.paint(), top).name = "Land"
 	garden.position = top
 	add_child(garden)
-	_set_stones(top)
 	for world in GROWN:
 		if world >= shape.worlds.size():
 			continue
@@ -139,7 +145,7 @@ func show_players(colors: Array, active: int) -> void:
 		_stones[place].set_instance_shader_parameter("color", color)
 		_colors[place] = color
 		var lit := 1.0 if place == active else 0.0
-		if lit:
+		if lit and dragon:
 			# To the left of that player: from our seat, questions cover the other side.
 			dragon.visit(shape.world_left_of(place))
 		var stone := _stones[place]
@@ -275,7 +281,7 @@ void fragment() {
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+	if shape.bare or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
 	var camera := get_viewport().get_camera_3d()
 	var from := camera.project_ray_origin(event.position)

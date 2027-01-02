@@ -21,14 +21,8 @@ var width := 0.0:
 			words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if now else TextServer.OVERRUN_NO_TRIMMING
 		(%Facts as Label).autowrap_mode = TextServer.AUTOWRAP_WORD if now else TextServer.AUTOWRAP_OFF
 		_write_cards()
-		_show_face()
+		reset_size()
 var _cards: PackedStringArray = []
-## Whether we look from above, where no characters sit. Then the face of whoever is out is here.
-var from_above := false:
-	set(now):
-		if now != from_above:
-			from_above = now
-			_show_face()
 var _own := false
 var _color := Color.WHITE
 var _edge: Variant  # the color of its frame now
@@ -92,7 +86,7 @@ func _write_cards() -> void:
 	(%Cards as Label).text = ("\n" if width else "   ").join(_cards)
 
 
-## Whoever is out of the game hangs their head here as well.
+## When we are out of the game, we hang our head here as well.
 func _mourn(now: bool) -> void:
 	if _mourning:
 		_mourning.kill()
@@ -103,8 +97,7 @@ func _mourn(now: bool) -> void:
 
 
 func _show_face() -> void:
-	# One that is only so wide needs its room for the name.
-	%Portrait.visible = %Portrait.texture and (_own or from_above and _lost and not width)
+	%Portrait.visible = %Portrait.texture and _own
 	reset_size()
 
 

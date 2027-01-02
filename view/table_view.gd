@@ -83,9 +83,10 @@ var _story := TableStory.new(self)
 var hand := HandView.new(self)
 ## Whether we look from above, where nobody sits and everything lies so that we can read it.
 var plain := false
-var _quarters: Quarters
-## The table of the essential view, once it was needed.
-var _wide: WideTable
+## Where everything lies in the two views from above, and their tables, once they were needed: {view: Quarters} and
+## {view: WideTable}.
+var _plans := {}
+var _tables := {}
 ## Since when nobody has changed the size of the window.
 var _pulled := Timer.new()
 ## While Opening shows the table, one's own character is there to be seen too.
@@ -142,11 +143,12 @@ func _ready() -> void:
 	_pulled.one_shot = true
 	_pulled.wait_time = 0.3
 	_pulled.timeout.connect(func() -> void:
-		_build_wide_table()
-		_show_wide_table()
+		if CameraRig.looks_down(rig.view):
+			_build_table(rig.view)
+		_show_tables()
 		_show_turn())
 	add_child(_pulled)
-	_show_wide_table()
+	_show_tables()
 	for seat in game.setup.seats.size():
 		_hands.append([])
 		var library := _new_card(-1000 - seat)
@@ -178,49 +180,51 @@ func _faces_me() -> bool:
 	return plain or game.settings.get("toward_me", true)
 
 
-## The table that people sit at, or for the essential view the one that is made for this screen.
+## The table that people sit at, or for the views from above the one that is made for this screen.
 func _shape_now() -> TableShape:
-	return _quarters_now() if rig.view == CameraRig.ESSENTIAL else TableShape.of(people.size())
+	return _plan_of(rig.view) if CameraRig.looks_down(rig.view) else TableShape.of(people.size())
 
 
-func _quarters_now() -> Quarters:
+func _plan_of(which: String) -> Quarters:
 	var screen := get_viewport().get_visible_rect().size
-	if not _quarters or _quarters.screen != screen:
-		_quarters = Quarters.new(people.size(), screen)
-	return _quarters
+	if not _plans.has(which) or _plans[which].shown_on != screen:
+		_plans[which] = FromAbove.new(people.size(), screen) if which == CameraRig.ABOVE else Quarters.new(people.size(), screen)
+	return _plans[which]
 
 
-## Shows the table of the essential view there, and hides it in every other view. Building one takes half a second. So it is
+## Shows the table of each view from above there, and hides it in every other view. Building one takes half a second. So it is
 ## built with the game if that begins there, and while somebody pulls at the edge of the window the old one stays.
-func _show_wide_table() -> void:
-	var on := rig.view == CameraRig.ESSENTIAL
-	if (on or rig.usual == CameraRig.ESSENTIAL and not _wide) and not (_wide and _wide.fits(_quarters_now())):
-		if _wide and _wide.visible:
-			_pulled.start()
-		else:
-			_build_wide_table()
-	if _wide:
-		_wide.visible = on
-		_wide.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+func _show_tables() -> void:
+	for which: String in [CameraRig.ABOVE, CameraRig.ESSENTIAL]:
+		var on := rig.view == which
+		if (on or rig.usual == which and not _tables.has(which)) and not (_tables.has(which) and _tables[which].fits(_plan_of(which))):
+			if _tables.has(which) and _tables[which].visible:
+				_pulled.start()
+			else:
+				_build_table(which)
+		if _tables.has(which):
+			_tables[which].visible = on
+			_tables[which].process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 
 
-func _build_wide_table() -> void:
-	if _wide and _wide.fits(_quarters_now()):
-		return
-	if _wide:
-		_wide.queue_free()
-	_wide = WideTable.new(look, _quarters_now())
-	_wide.board.sounded.connect(sounds.play)
-	add_child(_wide)
+func _build_table(which: String) -> void:
+	if _tables.has(which):
+		if _tables[which].fits(_plan_of(which)):
+			return
+		_tables[which].queue_free()
+	var made := WideTable.new(look, _plan_of(which))
+	made.board.sounded.connect(sounds.play)
+	add_child(made)
 	# Cards hear of the mouse before the worlds do.
-	move_child(_wide, 0)
+	move_child(made, 0)
+	_tables[which] = made
 
 
 ## The views from above have their own ways to lay out the cards. They glide from one to the other.
 func _lay_out() -> void:
 	plain = CameraRig.looks_down(rig.view)
 	var shape := _shape_now()
-	_show_wide_table()
+	_show_tables()
 	if _layout.shape == shape and _layout.facing == _faces_me() and _lives[0].plain == plain:
 		return
 	_layout.shape = shape
@@ -382,9 +386,9 @@ func _show_turn() -> void:
 	var colors: Array[Color] = []
 	for seat in _lives.size():
 		# From above, the part of a player who is out turns grey.
-		colors.append(Plain.OUT if plain and game.state.view.players[seat].lost else color_of(seat))
+		colors.append(Places.OUT if plain and game.state.view.players[seat].lost else color_of(seat))
 		_lives[seat].active = seat == game.state.view.active
-	_places.show_for(_layout, colors, _kinds_of_piles(), game.state.view.active, plain)
+	_places.show_for(_layout, colors, _kinds_of_piles(), game.state.view.active)
 
 
 ## The piles that this game has. In the essential view, where every pile takes room from other cards, exile is there as soon
@@ -942,10 +946,11 @@ func _before(target: Dictionary, from: Callable) -> Callable:
 	if target.has("object"):
 		return _point_of(target)
 	if _layout.is_flat():
-		var part := _quarters.cells[_layout.place_of(target.player)].grow(-ARRIVES)
+		var plan := _layout.shape as Quarters
+		var part := plan.cells[_layout.place_of(target.player)].grow(-ARRIVES)
 		return func() -> Vector3:
 			var start: Vector3 = from.call()
-			var there := _quarters.at(_quarters.on_screen(Vector2(start.x, start.z)).clamp(part.position, part.end))
+			var there := plan.at(plan.on_screen(Vector2(start.x, start.z)).clamp(part.position, part.end))
 			return Vector3(there.x, Look.TABLE_HEIGHT + 0.02, there.y)
 	var there := life_point(target.player)
 	var place := Vector3(there.x, Look.TABLE_HEIGHT + 0.02, there.z) - Vector3(there.x, 0, there.z).normalized() * 0.14
@@ -1023,7 +1028,8 @@ func head_of(seat: int) -> Rect2:
 	var camera := rig.camera
 	if plain:
 		var life := Rect2(camera.unproject_position(life_point(seat)), Vector2.ZERO).grow(32)
-		return life.merge(_quarters.names[_layout.place_of(seat)]) if _layout.is_flat() else life
+		var plan := _layout.shape as Quarters
+		return life.merge(plan.shown(plan.names[_layout.place_of(seat)])) if plan else life
 	var top := people[seat].top()
 	# What is behind us would appear upside down.
 	if camera.is_position_behind(top):
@@ -1139,7 +1145,7 @@ func _process(delta: float) -> void:
 	var put_down: bool = own.beaten and not game.state.view.players[game.seat].hand_size
 	for card: Card3D in _hands[game.seat]:
 		card.visible = (own.visible or put_down) and not plain
-	hud.place_plates(camera, people, game.seat, _aims(camera), _quarters if _layout.is_flat() else null)
+	hud.place_plates(camera, people, game.seat, _aims(camera), _layout.shape as Quarters)
 	hud.fade_showcase(_may_answer(), delta)
 
 

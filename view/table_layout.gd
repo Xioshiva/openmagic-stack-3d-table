@@ -14,15 +14,14 @@ const ROW := 0.215
 const UNDER := 0.024
 ## How far those who fight step forward, if they stay on their own side.
 const FORWARD := 0.03
-## In the essential view: cards rather lie on each other than be less high than this on the screen, and one that lies under
-## the next still shows so much of itself.
-const EASY := 92.0
+## In the views from above: how much a card shows at least that lies under the next, if there is not enough room. See
+## Quarters.EASY.
 const SHOWS := 0.5
 
 var players: int
 var me: int
 ## The names of the piles that this game has.
-var piles: Array[String] = Quarters.PILES
+var piles: Array[String] = Quarters.PILES.duplicate()
 var shape: TableShape:
 	set(now):
 		shape = now
@@ -273,7 +272,7 @@ func _lay_parts(out: Dictionary, parts: Array[Array], hosts: Dictionary, fightin
 	for part: Array in parts:
 		all.append(Rows.new(part, board, hosts))
 	var high := board.largest()
-	while _fit(all, high) < (1.0 if high >= EASY else SHOWS) and high > Quarters.LOWEST:
+	while _fit(all, high) < (1.0 if high >= board.easy else SHOWS) and high > Quarters.LOWEST:
 		high = maxf(high * 0.96, Quarters.LOWEST)
 	size = high * board.dot / Card3D.HEIGHT
 	for seat in players:
@@ -281,9 +280,9 @@ func _lay_parts(out: Dictionary, parts: Array[Array], hosts: Dictionary, fightin
 		var lines := all[seat].lines
 		board.put_piles(place, lines, piles)
 		# The rows of a player have the same middle.
-		var middle := board.in_space(place, Vector2((lines.from.max() + lines.to) / 2, 0)).x
+		var middle := board.in_space(place, Vector2((lines.from.max() + lines.to.min()) / 2, 0)).x
 		for i: int in all[seat].rows:
-			var ends := [board.in_space(place, Vector2(lines.from[i], lines.high[i])), board.in_space(place, Vector2(lines.to, lines.high[i]))]
+			var ends := [board.in_space(place, Vector2(lines.from[i], lines.high[i])), board.in_space(place, Vector2(lines.to[i], lines.high[i]))]
 			var zone := Rect2(minf(ends[0].x, ends[1].x), ends[0].y, absf(ends[1].x - ends[0].x), size * Card3D.HEIGHT)
 			_lay_row(out, all[seat].rows[i], seat, true, hosts, fighting, zone, 1, seat, Vector3(size, ends[0].y, middle))
 
@@ -328,7 +327,7 @@ class Rows:
 	## outer edge. Returns how much of each card shows at least, from 0 to 1.
 	func fit(board: Quarters, place: int, high: float, piles: int) -> float:
 		_shows = -1
-		for count in range(maxi(board.most_lines(place, high), 1), 0, -1):
+		for count: int in board.line_counts(place, high, _kinds.slice(0, 3).filter(func(kind: Array) -> bool: return not kind.is_empty()).size()):
 			for front in range(1 if _kinds[0] else 0, count + 1):
 				var back := count - front
 				for lands in range(1 if _kinds[2] else 0, back + 1 if _kinds[2] else 1):
@@ -336,7 +335,19 @@ class Rows:
 				_try(board, place, high, piles, [[0, back, front], [3, 0, back]])
 				if _shows == 1:
 					return 1
+		if _shows < 0 and high <= Quarters.LOWEST:
+			# All in one line, as in a hand that is much too full.
+			_kinds = [[], [], _kinds[2] + _kinds[1] + _kinds[0], []]
+			_long[2] = _joined(_long[2], _joined(_long[1], _long[0]))
+			_above[2] = _above[2] + _above[1] + _above[0]
+			_try(board, place, high, piles, [[0, 1, 0], [1, 1, 0], [2, 0, 1]])
 		return _shows
+
+	static func _joined(first: PackedFloat32Array, then: PackedFloat32Array) -> PackedFloat32Array:
+		var out := first.duplicate()
+		for i in range(1, then.size()):
+			out.append(first[-1] + then[i])
+		return out
 
 	## Each of `ways` is which kind, the first line for it, and how many lines it may have.
 	func _try(board: Quarters, place: int, high: float, piles: int, ways: Array) -> void:
@@ -363,7 +374,7 @@ class Rows:
 			return
 		var shows := 1.0
 		for line: int in now:
-			var room := there.to - there.from[line]
+			var room := there.to[line] - there.from[line]
 			if long[line] > room:
 				shows = minf(shows, clampf((room - high) / (long[line] - high), 0, 1))
 		if shows > _shows:

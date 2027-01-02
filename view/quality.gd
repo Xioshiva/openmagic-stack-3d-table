@@ -26,8 +26,7 @@ const PRESETS := {
 ## So many dots of the 3D picture are drawn, whatever the size of the window. It is then stretched to fill the
 ## window. Words and buttons always stay sharp.
 const DOTS: Array[float] = [1600 * 900.0, 1920 * 1080.0, 2560 * 1440.0, INF]
-## The step of the size that a plain board has at least, and the table of the essential view.
-const SHARP := 2
+## The step of the size that the tables have at least at which nobody sits.
 const READABLE := 1
 const SHADOW_SIZES: Array[int] = [0, 1024, 4096]
 ## Pictures a second. A card game needs no more than 60, and the graphics card stays cool.
@@ -41,11 +40,9 @@ const _GROUP := "quality"
 
 ## The steps that are used now, see PRESETS.
 static var now: Dictionary = PRESETS.low
-## Whether only a plain board is to be seen, see Plain. It is so little work that it can be sharp on every level.
-static var plain := false
-## Whether the table of the essential view is to be seen. Words on its cards have to be easy to read on every level. It can have
-## that, because nobody sits around it.
-static var essential := false
+## Whether a table is to be seen at which nobody sits, in one of the views from above. Words on its cards have to be easy to read
+## on every level, and there is time for that.
+static var readable := false
 static var _away := false
 
 
@@ -64,8 +61,8 @@ static func steps(level: String, own := {}) -> Dictionary:
 static func use(wanted: Dictionary, environment: Environment, light: WorldEnvironment, viewport: Viewport) -> void:
 	now = wanted
 	# Every one of these goes over the whole picture again.
-	environment.ssao_enabled = now.light >= 1 and not plain
-	environment.ssil_enabled = now.light >= 2 and not plain and not essential
+	environment.ssao_enabled = now.light >= 1
+	environment.ssil_enabled = now.light >= 2 and not readable
 	environment.glow_enabled = now.light >= 1
 	light.environment = environment
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if now.light >= 2 else RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 2, 50, 300)
@@ -73,7 +70,7 @@ static func use(wanted: Dictionary, environment: Environment, light: WorldEnviro
 
 	# Far walls get a little soft, as in a photograph, so that the table stands out.
 	var lens := CameraAttributesPractical.new()
-	lens.dof_blur_far_enabled = now.light >= 2 and not plain and not environment.has_meta(CRISP)
+	lens.dof_blur_far_enabled = now.light >= 2 and not environment.has_meta(CRISP)
 	lens.dof_blur_far_distance = 4.0
 	lens.dof_blur_far_transition = 2.5
 	lens.dof_blur_amount = 0.05
@@ -133,6 +130,6 @@ static func scale_for(window: Vector2, step: int) -> float:
 
 static func _fit(viewport: Viewport) -> void:
 	var size: Vector2 = viewport.get_window().size if viewport is Window else viewport.get_visible_rect().size
-	var part := scale_for(size, maxi(now.size, SHARP if plain else READABLE if essential else 0))
+	var part := scale_for(size, maxi(now.size, READABLE if readable else 0))
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if part < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = part
