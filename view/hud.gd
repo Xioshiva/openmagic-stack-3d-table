@@ -59,7 +59,7 @@ const LISTED := 60
 ## How big the pictures beside the table are.
 const PREVIEW := Vector2(286, 400)
 const SHOWCASE := Vector2(257, 360)
-## What the others play comes closer at first: so much larger, for so many seconds.
+## What the others play comes closer at first: so much larger, for so many seconds, see `grows_to`.
 const CLOSE := 1.4
 const CLOSE_FOR := 0.75
 ## Every play is seen for so long, in seconds, before the next one takes its place. With more waiting than this, the
@@ -68,6 +68,7 @@ const SEEN := 0.9
 const WAITING := 4
 ## The second one in the essential view, where it has its place over the steps.
 const SHOWCASE_LEFT := Vector2(172, 241)
+const AT_EDGE := 8.0
 ## Where the steps and their marks end.
 const BESIDE_STEPS := 178.0
 ## How many lines of the log are always there to read, and in the essential view, where the board begins below them.
@@ -530,10 +531,10 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aim
 	_showcase.pivot_offset = Vector2(_showcase.size.x, grows_from(_showcase.position.y, _showcase.size.y, _prompt.position.y - 8))
 	if board:
 		# At the left, over the steps of the turn, nobody has cards.
-		_showcase.position = Vector2(8, _above_steps())
+		_showcase.position = Vector2(AT_EDGE, _above_steps())
 		_showcase.pivot_offset = Vector2.ZERO
 	if _tray and _beside:
-		_tray.position = Vector2(8, _above_steps())
+		_tray.position = Vector2(AT_EDGE, _above_steps())
 		_tray.visible = not (board and _showcase.visible)
 
 
@@ -548,6 +549,12 @@ static func beside_corner(corner: Rect2, names: Array[Rect2], right: float, size
 		at.x = corner.position.x - size.x
 		at.y = top_below(names, at.x, size.y, end)
 	return at
+
+
+## How much larger a picture of this width gets while it is new. In the essential view it stays beside the board, where the
+## name and the life of a player are.
+static func grows_to(width: float, beside_board: bool) -> float:
+	return clampf((Quarters.LEFT - 4 - AT_EDGE) / width, 1, CLOSE) if beside_board else CLOSE
 
 
 ## From where a picture grows by CLOSE, so that it neither ends below this nor begins above the screen: how far below its
@@ -635,7 +642,7 @@ func _show_play(play: Dictionary) -> void:
 		return
 	_showcase.scale = Vector2.ONE * 0.9
 	_comes_close = create_tween()
-	_comes_close.tween_property(_showcase, "scale", Vector2.ONE * CLOSE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_comes_close.tween_property(_showcase, "scale", Vector2.ONE * grows_to(_showcase.size.x, _essential), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_comes_close.tween_interval(CLOSE_FOR)
 	_comes_close.tween_property(_showcase, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
