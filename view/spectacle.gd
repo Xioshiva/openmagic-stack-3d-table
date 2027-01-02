@@ -149,7 +149,7 @@ func _enter(id: int) -> void:
 		if is_inside_tree() and is_instance_valid(card):
 			view.effects.glory(card.goal.origin, card.goal.basis.x.length() * 0.1, Color("ffd27a")))
 	view.sounds.play("arrive", card.goal.origin)
-	view.hud.herald(card.data.now.name, whose(view.game, card.data), view.color_of(seat), view.rig.camera.unproject_position(card.goal.origin), view.keeps(null))
+	view.hud.herald(card.data.now.name, whose(view.game, card.data), view.color_of(seat), view.rig.camera.unproject_position(card.goal.origin), view.keeps_all())
 	view.game.hold = maxf(view.game.hold, 1.6)
 
 

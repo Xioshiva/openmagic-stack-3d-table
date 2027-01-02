@@ -324,6 +324,7 @@ func use_settings() -> void:
 	var had_letters := Zzz.are_shown
 	_choose_effects()
 	_lay_out()
+	_show_lands()
 	if had_letters != Zzz.are_shown:
 		for card: Card3D in cards.values():
 			card.write_again()
@@ -405,7 +406,9 @@ func _show_turn() -> void:
 
 ## What grows on the island for the lands of everybody, from us on.
 func _show_lands() -> void:
-	var lands := Growth.lands_of(game.state.view) if game.settings.get("lands_grow", true) else []
+	var lands: Array[Dictionary] = []
+	if game.settings.get("lands_grow", true):
+		lands = Growth.lands_of(game.state.view)
 	get_tree().call_group("board", "show_lands", lands.slice(game.seat) + lands.slice(0, game.seat))
 
 
@@ -538,10 +541,15 @@ static func _same_cards(now: Array, before: Array) -> bool:
 
 ## The part of the screen that a card covers now.
 func seen_box(card: Card3D) -> Rect2:
-	var out := Rect2(rig.camera.unproject_position(card.global_position), Vector2.ZERO)
+	return _box_at(card.global_transform)
+
+
+## The same for a card that lies there.
+func _box_at(place: Transform3D) -> Rect2:
+	var out := Rect2(rig.camera.unproject_position(place.origin), Vector2.ZERO)
 	for x: float in [-0.5, 0.5]:
 		for z: float in [-0.5, 0.5]:
-			out = out.expand(rig.camera.unproject_position(card.global_transform * Vector3(x * Card3D.WIDTH, 0, z * Card3D.HEIGHT)))
+			out = out.expand(rig.camera.unproject_position(place * Vector3(x * Card3D.WIDTH, 0, z * Card3D.HEIGHT)))
 	return out
 
 
@@ -560,6 +568,18 @@ func keeps(but: Card3D) -> Array[Array]:
 		var card: Card3D = cards[id]
 		if card != but and card.visible and not rig.camera.is_position_behind(card.global_position):
 			out.append([seen_box(card), 4.0 if id in matters or card.has_meta("stack") else 0.7])
+	return out
+
+
+## The same for words that stand there for a moment: they cover no card at all if there is any other room, neither where it
+## is nor where it is on its way to.
+func keeps_all() -> Array[Array]:
+	var out: Array[Array] = []
+	for one in keeps(null):
+		out.append([one[0], maxf(one[1], 3.0)])
+	for card: Card3D in cards.values():
+		if card.visible and not card.goal.origin.is_equal_approx(card.global_position) and not rig.camera.is_position_behind(card.goal.origin):
+			out.append([_box_at(card.goal), 3.0])
 	return out
 
 
@@ -1102,7 +1122,7 @@ func react(seat: int, what: String, power: float) -> void:
 		return
 	if people[seat].is_visible_in_tree():
 		people[seat].react(what)
-	elif plain and power >= LOUD and not game.state.view.players[seat].lost:
+	elif plain and seat != game.seat and power >= LOUD and not game.state.view.players[seat].lost:
 		hud.show_mood(seat, what, head_of.bind(seat))
 
 

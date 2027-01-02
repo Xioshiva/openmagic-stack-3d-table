@@ -937,11 +937,16 @@ func _test_spectacle(view: TableView, me: int) -> void:
 	var board: Board = view.get_tree().get_nodes_in_group("board").filter(func(one: Board) -> bool: return one.is_visible_in_tree())[0]
 	var creature: Card3D = view.cards.values().filter(func(card: Card3D) -> bool: return "creature" in card.data.now.types and card.data.get("zone", "battlefield") == "battlefield")[0]
 	var tell := func(events: Array) -> void: view.spectacle.tell(events.map(func(e: Dictionary) -> Dictionary: return {"event": e, "text": ""}))
+	# Whatever lies on the table, somebody has a land.
+	var land := _permanent(9002, me, "land")
+	land.now.subtypes = ["Forest"]
+	game.state.view.battlefield.append(land)
 	for on: bool in [true, false]:
 		for key: String in ["large_spells", "entrances", "lands_grow"]:
 			game.settings[key] = on
 		view.use_settings()
 		_check(view.spectacle.large_spells == on and view.spectacle.entrances == on, "the options say what is shown")
+		_check(board.growth._shown.any(func(one: Dictionary) -> bool: return not one.is_empty()) == on, "something grows only if it is wanted: %s" % on)
 		game.hold = 0.0
 		view.spectacle._spells[9001] = {"colors": ["R"], "power": 0.8, "commander": false}
 		tell.call([{"type": "resolved", "item": 9001}])
@@ -953,6 +958,7 @@ func _test_spectacle(view: TableView, me: int) -> void:
 		creature.data.erase("commander")
 		view.spectacle.stop()
 		await process_frame
+	game.state.view.battlefield.erase(land)
 	for key: String in ["large_spells", "entrances", "lands_grow"]:
 		game.settings[key] = true
 	view.use_settings()
@@ -2440,7 +2446,8 @@ func _test_reactions() -> void:
 
 	for name: Rect2 in [Rect2(10, 10, 200, 60), Rect2(1100, 600, 170, 60), Rect2(500, 300, 100, 40)]:
 		var at := Rect2(Mood.place(name, Vector2(1280, 720)), Vector2.ONE * Mood.WIDE)
-		_check(not at.intersects(name) and Rect2(0, 0, 1280, 720).encloses(at), "the face covers the name or leaves the screen: %s, %s" % [name, at])
+		_check(name.position.x < Mood.WIDE or at.end.x <= name.position.x + Mood.OVER, "the face covers the name: %s, %s" % [name, at])
+		_check(Rect2(0, 0, 1280, 720).encloses(at), "the face leaves the screen: %s, %s" % [name, at])
 
 
 ## What is a large spell, and that nothing of its light stays on the cloth.
@@ -4155,7 +4162,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "toward_me": true, "begins_with": "essential", "calm": true, "full": false, "microphone": false}
+const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "reactions": true, "large_spells": true, "entrances": true, "lands_grow": true, "quality": "high", "graphics": {}, "toward_me": true, "begins_with": "essential", "calm": true, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.

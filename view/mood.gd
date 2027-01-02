@@ -4,9 +4,10 @@ extends TextureRect
 ## sits at the table. It has the color of its player and no words, so that nobody takes it for one of Emotes, which a player
 ## shows on purpose. It sits at the corner of their name, is small, and is soon gone.
 
-## How long it is there, in seconds, and how wide it is, in pixels.
+## How long it is there, in seconds, how wide it is, and how far it sits on the frame of the name, in pixels.
 const STAYS := 1.9
 const WIDE := 38
+const OVER := 10.0
 
 ## func() -> Rect2: the name on the screen that it belongs to.
 var _where: Callable
@@ -35,8 +36,6 @@ func _process(_delta: float) -> void:
 	position = place(_where.call(), get_parent_area_size())
 
 
-## Beside the end of the name, towards the middle of the screen, a little above it, so that it covers neither name nor life.
+## On the upper left corner of the name and the life total. Piles are to the right of them and no cards to the left.
 static func place(name: Rect2, screen: Vector2) -> Vector2:
-	var left := name.get_center().x > screen.x * 0.6
-	var at := Vector2(name.position.x - WIDE - 2.0 if left else name.end.x + 2.0, name.get_center().y - WIDE / 2.0)
-	return at.clamp(Vector2(2, 2), screen - Vector2.ONE * (WIDE + 2.0))
+	return (name.position + Vector2(OVER - WIDE, -OVER)).clamp(Vector2(2, 2), screen - Vector2.ONE * (WIDE + 2.0))
