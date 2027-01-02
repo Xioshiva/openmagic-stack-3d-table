@@ -717,6 +717,7 @@ func _test_keyword_moments(view: TableView, me: int, heard: Array[String]) -> vo
 	by.write(about, true, "1/1")
 	target.write(_permanent(ids[1], 1 - me, "creature"), true, "1/1")
 	_check(view.card_of(-7) == null, "a card that nobody knows is no card")
+	_check((await _begins(view, [{"type": "damage", "source": ids[0], "to": {"object": -7}, "amount": 1, "combat": true}]))[0] == 0 and not story._gives, "something is shown where what was hit is gone")
 	var fight := [
 		{"type": "damage", "source": ids[0], "to": {"object": ids[1]}, "amount": 1, "combat": true}, {"type": "damage", "source": ids[0], "to": {"player": 1 - me}, "amount": 3, "combat": true},
 		{"type": "life_lost", "player": 1 - me, "amount": 3}, {"type": "life_gained", "player": me, "amount": 4},
