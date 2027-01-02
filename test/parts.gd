@@ -113,6 +113,7 @@ func _run() -> void:
 	_test_hand()
 	await _test_choices()
 	await _test_order()
+	await _test_mulligan()
 	await _test_stops()
 	await _test_mana()
 	_test_interface()
@@ -717,6 +718,7 @@ func _test_keyword_moments(view: TableView, me: int, heard: Array[String]) -> vo
 	by.write(about, true, "1/1")
 	target.write(_permanent(ids[1], 1 - me, "creature"), true, "1/1")
 	_check(view.card_of(-7) == null, "a card that nobody knows is no card")
+	_check((await _begins(view, [{"type": "damage", "source": ids[0], "to": {"object": -7}, "amount": 1, "combat": true}]))[0] == 0 and not story._gives, "something is shown where what was hit is gone")
 	var fight := [
 		{"type": "damage", "source": ids[0], "to": {"object": ids[1]}, "amount": 1, "combat": true}, {"type": "damage", "source": ids[0], "to": {"player": 1 - me}, "amount": 3, "combat": true},
 		{"type": "life_lost", "player": 1 - me, "amount": 3}, {"type": "life_gained", "player": me, "amount": 4},
@@ -1127,7 +1129,8 @@ func _test_own_places() -> void:
 				var life := layout.life(0)
 				var command := layout.pile(0, "command")
 				var left := minf(camera.unproject_position(life - camera.global_basis.x * 0.075).x, camera.unproject_position(command * Vector3(-Card3D.WIDTH / 2, 0, Card3D.HEIGHT / 2)).x)
-				var hand := camera.unproject_position(TableLayout.hand(camera, 3, 7, false) * Vector3(0, Card3D.HEIGHT / 2, 0)).y
+				var screen := camera.get_viewport().get_visible_rect().size
+				var hand := screen.y - HandView.Fan.new(screen, 7).shows
 				_check(left > TableLayout.PLATE - 10, "%s, the steps cover our own life or commander: %d" % [about, left])
 				_check(camera.unproject_position(life).y < hand, "%s, the hand covers our own life" % about)
 				# Nor does the text that says how much damage is coming, for whoever it is.
@@ -1148,15 +1151,40 @@ func _test_own_places() -> void:
 
 
 func _test_hand() -> void:
+	for size: Vector2 in [Vector2(1600, 900), Vector2(3440, 1440), Vector2(1600, 1780), Vector2(900, 1000)]:
+		for count: int in [1, 7, 15, 40]:
+			for large: float in [HandView.LEAST, 1.0, HandView.LARGEST]:
+				var about := "a hand of %d, %d %% large, at %s" % [count, large * 100, size]
+				var fan := HandView.Fan.new(size, count, large)
+				var rest := fan.area(false)
+				var up := fan.area(true)
+				_check(rest.position.x > TableLayout.PLATE - 9 and up.position.x == rest.position.x, about + " lies under the steps")
+				_check(maxf(rest.end.x, up.end.x) < size.x - TableLayout.QUESTION + 9 or size.x < 1200, about + " lies under the question")
+				_check(rest.size.y <= size.y * 0.15 and up.size.y <= size.y * 0.65, about + " covers the table: %s, %s" % [rest.size.y, up.size.y])
+				_check(fan.pointed >= fan.up and fan.up > fan.rest, about + " does not grow")
+				for i in count:
+					var at := fan.first + (i + 0.5) * fan.spacing
+					_check(fan.at(at) == i, about + " has another card under the mouse: %d" % i)
+					# What is under the mouse stays under it when the hand goes up, and when the card itself grows.
+					var half := Vector2(HandView.Fan.WIDE, 1) / 2
+					for spot: Transform2D in [fan.spot(i, false), fan.spot(i, true), fan.spot(i, true, true)]:
+						var wide := spot.get_scale().y * half.x
+						_check(at > spot.origin.x - wide and at < spot.origin.x + wide, about + " moves away from the mouse: %d" % i)
+					var pointed := fan.spot(i, true, true)
+					_check(pointed.origin.y - fan.pointed / 2 > 0 and pointed.origin.y + fan.pointed / 2 <= size.y, about + " shows only a part of the card under the mouse")
+	# What the camera sees of a card is just as large, from wherever it looks.
 	var camera := Camera3D.new()
 	root.add_child(camera)
-	for size: Vector2i in [Vector2i(1600, 900), Vector2i(3440, 1440), Vector2i(900, 1000)]:
-		root.size = size
-		for count: int in [1, 7, 15]:
-			var screen := camera.get_viewport().get_visible_rect().size
-			var first := camera.unproject_position(TableLayout.hand(camera, 0, count, false).origin).x
-			var last := camera.unproject_position(TableLayout.hand(camera, count - 1, count, false).origin).x
-			_check(first > TableLayout.PLATE and (last < screen.x - TableLayout.QUESTION or screen.x < 1200), "a hand of %d is covered at %s" % [count, size])
+	root.size = Vector2i(1600, 900)
+	for angle: float in [25.0, 42.0, 70.0]:
+		camera.fov = angle
+		camera.rotation = Vector3(-0.3 * angle / 42, 0.5, 0)
+		camera.position = Vector3(angle, 1, 2)
+		var spot := HandView.Fan.new(root.size, 7).spot(2, true)
+		var place := camera.global_transform * HandView.before(spot, HandView.DISTANCE, root.size, angle)
+		var middle := camera.unproject_position(place.origin)
+		var top := camera.unproject_position(place * Vector3(0, 0, -Card3D.HEIGHT / 2))
+		_check(middle.distance_to(spot.origin) < 0.5 and absf(top.distance_to(middle) - spot.get_scale().y / 2) < 0.5 and top.y < middle.y, "a card in the hand is elsewhere with an angle of %d: %s, %s" % [angle, middle, top])
 	camera.free()
 
 
@@ -1259,6 +1287,15 @@ func _test_stops() -> void:
 
 	_check(Wording.question(at.call("first_strike_damage", 1)) == "Bo's turn, combat damage. You can use nothing now.", "the question says where the game is")
 	_check(Wording.question(at.call("upkeep")) == "Your turn, upkeep step. You can use nothing now.", "also in one's own turn")
+	# In a fight, the question says what has happened and the button what comes next. Without one there is nothing to say.
+	var spell := ["pass", {"cast": 1}]
+	var goes_on := func(of: TableGame) -> String: return Wording.button(of, of.state.decision.options[0])
+	for active: int in [0, 1]:
+		var before_blocks: TableGame = at.call("declare_attackers", active, [], "priority", spell)
+		before_blocks.state.view.attacked = true
+		_check("blocks come next" in Wording.question(before_blocks) and goes_on.call(before_blocks) == "Go to blocks", "does not say that blocks come next: " + Wording.question(before_blocks))
+		_check(goes_on.call(at.call("declare_attackers", active, [], "priority", spell)) == "Continue", "nobody attacks, but blocks come next")
+		_check(goes_on.call(at.call("begin_combat", active, [], "priority", spell)) == "Go to attackers", "does not say that attackers come next")
 
 	_check(Stops.known(null) == Stops.none(), "no stops at first")
 	_check(Stops.known({"mine": ["end", "untap", 7, "upkeep"], "theirs": "draw"}) == {"mine": ["upkeep", "end"], "theirs": []}, "nonsense in the settings is left out")
@@ -1270,6 +1307,16 @@ func _test_stops() -> void:
 	var hud: Hud = load("res://view/hud.tscn").instantiate()
 	hud.game_settings = OPTIONS.duplicate()
 	root.add_child(hud)
+	# One button for a whole attack, also if only one creature is left to choose.
+	var one_attack := func(who: int, whom: int) -> Dictionary: return {"attack": {"attacker": who, "defender": {"player": whom}}}
+	for one: Array in [[[[7, 1]], [], "Attack with all"], [[[7, 1], [8, 1]], [], "Attack with all"], [[[7, 1], [7, 2]], [], "Attack with all"],
+			[[[7, 1], [8, 1]], [7], "Attack with the others"], [[[7, 1]], [7], ""]]:
+		var charge: TableGame = at.call("declare_attackers", 0, [], "declare_attackers", ["done"] + one[0].map(func(a: Array) -> Dictionary: return one_attack.callv(a)))
+		charge.state.view.players = [{"lost": false}]
+		one[1].map(charge.fight.pick)
+		hud._show_question(charge, [], {})
+		var offered := hud._buttons.get_children().filter(func(b: Node) -> bool: return not b.is_queued_for_deletion()).map(func(b: Button) -> String: return b.text)
+		_check(offered.filter(func(text: String) -> bool: return text.begins_with("Attack with ") and not text.right(1).is_valid_int()) == ([one[2]] if one[2] else []), "no button for the whole attack: %s" % [offered])
 	game = _game("draw", 0, "priority", ["pass"])
 	game.settings.stop_at = {"mine": ["draw"], "theirs": []}
 	hud.offer_stops(game)
@@ -1393,6 +1440,10 @@ func _test_pages(menu: GameMenu) -> void:
 	for one: Array in OptionList.KEYS:
 		for name: String in one[0] if one else []:
 			_check(OptionList.name_of(name) != "", "%s is written on a key" % name)
+	var list: OptionList = menu.pages.gameplay
+	_check(list.hand.value == 1.0 and list.hand.min_value == HandView.LEAST and list.hand.max_value == HandView.LARGEST, "the hand has its usual size at first")
+	list.hand.value = 1.25
+	_check(list.values.hand == 1.25, "and another one when the player wants that")
 	_check(OptionList.name_of("pass_turn") == "Shift + Enter" and OptionList.name_of("undo") == "Z", "the keys are called by their names")
 
 
@@ -2592,6 +2643,76 @@ func _test_order() -> void:
 	await _test_order_view()
 
 
+## After a mulligan: nothing is told to the engine before the player ends it, and every card can be taken back until then.
+func _test_mulligan() -> void:
+	_check(MulliganPlan.cost_of(0, 2, "modern") == 0 and MulliganPlan.cost_of(2, 2, "modern") == 2, "with two players every mulligan costs a card")
+	_check(MulliganPlan.cost_of(1, 4, "commander") == 0 and MulliganPlan.cost_of(3, 4, "commander") == 2 and MulliganPlan.cost_of(1, 2, "brawl") == 0, "the first one is free with more players, and in Brawl")
+	if not ClassDB.class_exists("RulesEngine"):
+		return
+	for players: int in [2, 4]:
+		for taken: int in [0, 1, 2, 3]:
+			var game := _new_game(players)
+			await game.run()
+			for i in taken:
+				await game.choose(game._find(game.state.decision.options, "mulligan"))
+			var cost := maxi(0, taken - int(players > 2))
+			var about := "%d mulligans with %d players" % [taken, players]
+			_check(game.mulligan.need == cost and not game.mulligan.is_on(), about + " cost %d" % game.mulligan.need)
+			var hand: Array = game.state.view.hand.map(func(c: Dictionary) -> int: return c.id)
+			_check(hand.size() == 7, about + " give another hand")
+			game.mulligan.keep()
+			_check(game.mulligan.is_on() == (cost > 0) and TableGame.kind_of(game.state.decision) == "mulligan", about + ": the engine hears too early that the hand is kept")
+			if not cost:
+				continue
+			var plan := game.mulligan
+			_check(not plan.is_done() and hand.all(plan.can), about + ": not every card can be chosen")
+			await game.end_mulligan()
+			_check(game.mulligan.is_on() and game.state.view.hand.size() == 7, about + ": ends without all cards chosen")
+			for id: int in hand.slice(0, cost):
+				plan.click(id)
+			_check(plan.is_done() and ("again" in Wording.question(game)), about + ": " + Wording.question(game))
+			plan.click(hand[0])
+			_check(not plan.is_done() and hand[0] not in plan.chosen, about + ": a card cannot be taken back")
+			plan.click(hand[6])
+			plan.click(hand[5])
+			_check(plan.is_done() and plan.chosen[-1] == (hand[5] if cost == 1 else hand[6]), about + ": one card too many is chosen, or the only one cannot be changed: %s" % [plan.chosen])
+			plan.go_back()
+			_check(not plan.is_on() and plan.chosen.is_empty() and game._find(game.state.decision.options, "mulligan") != null, about + ": no way back to another mulligan")
+			plan.keep()
+			for id: int in hand.slice(7 - cost):
+				plan.click(id)
+			await game.end_mulligan()
+			var left: Array = game.state.view.hand.map(func(c: Dictionary) -> int: return c.id)
+			_check(not game.mulligan.is_on() and game.problem == "" and left.slice(0, 7 - cost) == hand.slice(0, 7 - cost) and hand.slice(7 - cost).all(func(id: int) -> bool: return id not in left), about + ": other cards are gone: %s of %s %s" % [left, hand, game.problem])
+	# A game from the disk can be in the middle of it: then the rest is chosen in the same way.
+	var late := _new_game(2)
+	await late.run()
+	for i in 3:
+		await late.choose(late._find(late.state.decision.options, "mulligan"))
+	await late.choose(late._find(late.state.decision.options, "keep"))
+	_check(late.mulligan.is_on() and late.mulligan.need == 3 and not late.mulligan.can_go_back, "three cards are missing after three mulligans: %d" % late.mulligan.need)
+	await late.choose(late.state.decision.options[0])
+	_check(late.mulligan.is_on() and late.mulligan.need == 2, "two are left of them: %d" % late.mulligan.need)
+	var gone: Array = late.state.view.hand.map(func(c: Dictionary) -> int: return c.id).filter(late.mulligan.can).slice(0, 2)
+	gone.map(late.mulligan.click)
+	await late.end_mulligan()
+	_check(not late.mulligan.is_on() and late.problem == "" and not late.state.view.hand.any(func(c: Dictionary) -> bool: return c.id in gone), "and then the game begins: " + late.problem)
+
+
+func _new_game(players: int) -> TableGame:
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	var pack: CardPack3D = CardPack3D.all()[0]
+	pack.load_into(engine)
+	var list := ""
+	for format: Dictionary in engine.formats():
+		if format.id == "sixty_card":
+			list = pack.decks_for(format, engine).values()[0]
+	var deck: Variant = engine.parse_deck(list)
+	var seats := range(players).map(func(i: int) -> Dictionary: return {"name": "Ann", "deck": deck} if i == 0 else {"name": "Bot %d" % i, "deck": deck, "bot": "rules"})
+	_check(engine.start({"format": "open", "seed": 4, "seats": seats}), engine.problem)
+	return TableGame.new(engine, {"format": "open", "seats": seats, "delay": 0.0})
+
+
 func _test_order_view() -> void:
 	Style.theme()
 	for size: Vector2i in [Vector2i(1600, 900), Vector2i(1600, 1780)]:
@@ -3409,6 +3530,8 @@ func _test_picking() -> void:
 	var input: TableInput = view._input
 	var signs: TargetSigns = view.get_children().filter(func(n: Node) -> bool: return n is TargetSigns)[0]
 	var on_screen := func(at: Vector3) -> Vector2: return main.rig.camera.unproject_position(at)
+	# The camera may still be on its way, longer on a busy computer.
+	main.rig.go_above(true)
 	await _test_plain(main)
 	for i in 4:
 		await physics_frame
@@ -3428,15 +3551,17 @@ func _test_picking() -> void:
 	input.at = Vector2(-1, -1)
 	input._process(0.1)
 	# The table tells the card under the mouse, because it then says in words what its letters mean.
-	var one: Card3D = view.cards.values().filter(func(c: Card3D) -> bool: return c.has_meta("hand"))[0]
-	input.at = on_screen.call(one.global_position)
+	var one: Card3D = view.hand.cards[1]
+	input.at = view.hand.point_of(one)
 	input._process(0.1)
 	view._process(0.01)
+	_check(input.hovered == one and view.hand.is_up, "the hand does not go up under the mouse")
 	_check(input.hovered and input.hovered.pointed_at and view.cards.values().filter(func(c: Card3D) -> bool: return c.pointed_at).size() == 1, "the card under the mouse does not know it")
 	input.at = Vector2(-1, -1)
 	input._process(0.1)
 	view._process(0.01)
 	_check(not view.cards.values().any(func(c: Card3D) -> bool: return c.pointed_at), "a card thinks that the mouse is still on it")
+	_test_own_hand(main)
 	var place: Vector3 = view.people[3].global_position
 	view.people[3].global_position = view._lives[3].global_position.lerp(main.rig.camera.global_position, 0.3) - Vector3(0, 0.7, 0)
 	for i in 3:
@@ -3520,6 +3645,40 @@ func _test_aiming(main: Node) -> void:
 	input.hovered = null
 	main.game.state.decision = asked
 	view._sort_options()
+
+
+## The hand on the screen, and the blank cards that one's own character holds.
+func _test_own_hand(main: Node) -> void:
+	var view: TableView = main.view
+	var input: TableInput = view._input
+	var screen: Vector2 = root.get_visible_rect().size
+	for card in view.hand.cards:
+		_check(card.on_screen == card.arrives(), "a card in the hand is not seen by the camera for it")
+	_check(view.held_by(0).size() == main.game.state.view.hand.size() and view.people[0].holding == view.held_by(0).size(), "one's own character holds no cards: %d" % view.held_by(0).size())
+	for card: Card3D in view.held_by(0):
+		_check(card.data.is_empty() and card._body.get_surface_override_material(0) == view._back, "the others can see what is in one's own hand")
+	main.rig.go_home(true)
+	view._process(0.01)
+	_check(not view.people[0].visible and view.held_by(0).all(func(c: Card3D) -> bool: return not c.visible), "one's own character covers the view from the own seat")
+	main.rig.go(Vector3(0, Look.TABLE_HEIGHT, 0), PI, 0.4, 2.0, true)
+	view._process(0.01)
+	_check(view.people[0].visible and view.held_by(0).all(func(c: Card3D) -> bool: return c.visible), "from another seat, one's own character holds nothing")
+	# While a card is dragged out of the hand, the hand goes out of the way.
+	main.rig.go_above(true)
+	view._process(0.01)
+	_check(not view.held_by(0).any(func(c: Card3D) -> bool: return c.visible), "one's own blank cards lie on the plain board")
+	var one: Card3D = view.hand.cards[0]
+	input.at = view.hand.point_of(one)
+	view._process(0.01)
+	_check(view.hand.is_up and not view.hand.lets_go(input.at) and view.hand.holds(Vector2(input.at.x, screen.y * 0.7)), "a card leaves the hand at once")
+	input.dragged = one
+	input.at = screen * 0.4
+	view._process(0.5)
+	_check(not view.hand.is_up and view.hand.lets_go(input.at), "the hand stays up while a card is dragged over the table")
+	input.dragged = null
+	input.at = Vector2(-1, -1)
+	main.rig.go_home(true)
+	view._process(0.01)
 
 
 ## From above there is a plain board with everybody's numbers, and nothing else. Afterwards we are back at our seat.
