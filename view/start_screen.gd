@@ -12,6 +12,8 @@ signal options_changed
 signal quit_wanted
 ## The player chose something else in `wish`.
 signal changed
+## Another deck, or other cards in the player's own list.
+signal deck_changed
 
 const GAME_MENU := preload("res://view/game_menu.tscn")
 const CARD_FINDER := preload("res://view/card_finder.tscn")
@@ -521,6 +523,7 @@ func _show_deck() -> void:
 		old.queue_free()
 	(%InDeck as Label).text = ""
 	_choices += 1
+	deck_changed.emit()
 	if not _faces:
 		return
 	var deck := _read(_list_of(wish.deck, wish.list))
@@ -676,8 +679,11 @@ func show_online() -> void:
 	_open_side("Play with others", _others, %Online)
 
 
-## The button for playing with others says that the player sits in this room, also while the side is closed.
-func name_room(code: String) -> void:
+## The button for playing with others says that the player sits in this room, also while the side is closed. There they have
+## the name that they came with.
+func name_room(code: String, known_as := "") -> void:
+	(%YourName as LineEdit).editable = code == ""
+	(%YourName as LineEdit).tooltip_text = "The others know you as %s. You can take another name after you left the room" % known_as if code else ""
 	(%Online as Button).text = "Room %s" % code.left(12) if code else "With others"
 	(%Online as Button).tooltip_text = "You sit in this room until you leave it there" if code else ""
 	Style.mark(%Online, Style.GOLD, code != "")

@@ -280,8 +280,9 @@ Each release has three files, which always have the same names: this zip, and fo
 **With others** on the start screen leads to a room on a game server, for two to six people and bots. Somebody has to run the
 server, from the repository openmagic-stack-online. Write its address, and either the code of a room that somebody
 told you, or make a room and tell its code to the others. Your name, your character, your deck and the format are those that
-you chose at the left. In a room, its format counts for everybody, and the host can change it at the left. Everybody says when
-they are ready, and the host begins.
+you chose at the left. In a room, its format counts for everybody, and the host can change it at the left. The others say when
+they are ready, and the host begins. Until then everybody can take another deck. Whoever does that, has to say again that they
+are ready, and so does everybody when the host changes the format or the time limit. Your name stays as long as you sit in the room.
 
 After a game you still sit in the room, also if you go back to the start: **Leave the room** gives the seat to somebody else. As long as
 you sit there, the button **With others** has the code of the room instead. You can play alone meanwhile, and the others cannot begin without you.
