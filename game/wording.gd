@@ -31,7 +31,9 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 		"pass":
 			if view.stack:
 				return "Let %s resolve" % view.stack[-1].name
-			var words: String = "Continue" if view.active != game.whose() else {"precombat_main": "Go to combat", "postcombat_main": "End turn"}.get(view.step, "Continue")
+			var words: String = {"precombat_main": "Go to combat", "postcombat_main": "End turn"}.get(view.step, "") if view.active == game.whose() else ""
+			if not words:
+				words = IN_COMBAT[view.step][1] if _fights(view) else "Continue"
 			var lost := game.fleeting_mana()
 			return "%s, lose %s" % [words, mana(lost)] if lost else words
 		"done":
@@ -90,6 +92,23 @@ static func cast_commander(game: TableGame, name: String, casts: int, options: A
 	if casts:
 		words += "\nIt costs {%d} more because you cast it %s before." % [casts * 2, "once" if casts == 1 else "twice" if casts == 2 else "%d times" % casts]
 	return Signs.text(words)
+
+
+## The steps of a combat, where the player can act again and again: what has happened, and what the button goes on to.
+const IN_COMBAT := {
+	"begin_combat": ["Combat begins, before anybody attacks.", "Go to attackers"],
+	"declare_attackers": ["The attackers are set, blocks come next.", "Go to blocks"],
+	"declare_blockers": ["The blocks are set, damage comes next.", "Go to damage"],
+	"first_strike_damage": ["First strike is over, the other damage comes next.", "Go to damage"],
+	"combat_damage": ["The damage is dealt.", "Go to end of combat"],
+	"end_combat": ["Combat ends.", "End combat"],
+}
+
+
+## Whether this is a step of a combat in which something attacks, or can attack soon.
+static func _fights(view: Dictionary) -> bool:
+	# Older servers only tell about attackers that are still there.
+	return view.step == "begin_combat" or view.step in IN_COMBAT and (view.get("attacked", false) or not view.combat.is_empty())
 
 
 ## The signs for this much mana, in the order W U B R G C.
@@ -163,7 +182,8 @@ static func _question(game: TableGame, me: int) -> String:
 					return "You can use nothing now. End your turn when you are ready."
 				var step: String = Stops.NAMES.get(Stops.SHARES.get(view.step, view.step), view.step).to_lower()
 				return "%s turn, %s. You can use nothing now." % ["Your" if view.active == me and me == game.seat else "%s's" % game.state.names[view.active], step]
-			return turn + outlook(game, me) + "Click or drag a glowing card to use it."
+			var moment: String = IN_COMBAT[view.step][0] + " " if _fights(view) and not view.stack else ""
+			return turn + moment + outlook(game, me) + "Click or drag a glowing card to use it."
 		"declare_attackers":
 			return _attack_question(game, your)
 		"declare_blockers":
