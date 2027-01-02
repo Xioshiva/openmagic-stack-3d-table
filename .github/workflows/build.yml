@@ -89,6 +89,13 @@ jobs:
             grep -q "check: ok" check.log
             if grep -q "SCRIPT ERROR" check.log; then exit 1; fi
           done
+      - name: Check the parts of the table without a picture
+        # On Linux, ci.yml does that. On Windows the letters are higher, and folders have other names.
+        if: matrix.system == 'Windows'
+        timeout-minutes: 15
+        run: |
+          "build/godot/${{ matrix.godot }}" --headless --path . --script res://test/parts.gd 2>&1 | tee check.log
+          if grep -q "SCRIPT ERROR" check.log; then exit 1; fi
       - name: Pack it
         if: inputs.keep
         run: |

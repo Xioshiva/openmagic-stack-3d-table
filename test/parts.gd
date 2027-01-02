@@ -4510,7 +4510,8 @@ func _sit_in_a_room(start: StartScreen, size: Vector2i) -> void:
 	start._change("friends", true)
 	await look_at_it.call("the way to friends")
 	_check(start._ways.is_visible_in_tree() and not start._start.is_visible_in_tree() and not start.get_node("%Deck").visible, "only what is about friends")
-	_check(bar.visible == (size.y < 900), "which fits on a screen of %s" % size)
+	# On a lower one it may scroll. That depends on the font of the system.
+	_check(not bar.visible or size.y < 900, "which fits on a screen of %s: %s of %s" % [size, bar.max_value, bar.page])
 	var person := {"kind": "player", "name": "A friend with a name of many words", "ready": false, "connected": true, "figure": "", "deck": {"name": "A deck with a name of many words as well", "cards": 100}}
 	var room := {"room": "ABC234", "phase": "over", "game": 1, "you": 1, "host": 0, "options": {"format": "commander"}, "seats": [person, person.merged({"name": "Ann"}, true), {"kind": "free"}]}
 	client.seat = 1
