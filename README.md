@@ -88,6 +88,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   choose now can be clicked there too.
 - Under the large picture of a card you read what its short words mean, such as flying or scry. Whoever knows them can switch off
   **Explain words on cards** in the options.
+- In a fight, whoever's turn it is, the game waits for you at every step in which you can use something: before anybody attacks,
+  before and after blocks, and after the damage. The question says what has happened, and the button what comes next. If
+  nobody attacks, it only waits before that.
 - **Stops** are steps where the game always waits for you. Click the marks beside a step at the left, one for your
   own turns and one for your opponents'. A stop also interrupts going on to a later step or to the next turn. They
   stay for the next game.
