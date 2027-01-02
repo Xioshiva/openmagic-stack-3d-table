@@ -414,9 +414,10 @@ func write_again() -> void:
 
 
 ## Writes this on a card in the hand, or nothing any more.
-func mark(words: String) -> void:
+## With `above` they can be read while only the upper half of the card shows.
+func mark(words: String, above := false) -> void:
 	_show_words([], words, false)
-	_notes.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, THICKNESS + 0.0016, -0.012))
+	_notes.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, THICKNESS + 0.0016, -HEIGHT * 0.25 if above else -0.012))
 
 
 ## Every step of the game comes here for every card, and letters are slow to build. So only what is new is written.

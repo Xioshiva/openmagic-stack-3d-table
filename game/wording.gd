@@ -487,6 +487,22 @@ static func flip(about: Dictionary) -> String:
 	return "wins the flip" if about.won else "loses the flip"
 
 
+## Where a card comes from that one may play although it is not in the own hand, in short words for the card.
+static func comes_from(game: TableGame, card: Dictionary) -> String:
+	var zone: String = {"library": "Library", "hand": "Hand", "outside": "Sideboard"}.get(card.get("zone"), "Elsewhere")
+	return zone if card.owner == game.whose() else "%s's\n%s" % [game.state.names[card.owner], zone.to_lower()]
+
+
+## What these cards have in common that somebody may look at.
+static func shown(game: TableGame, seen: Array) -> String:
+	var owner: int = seen[0].get("owner", -1)
+	var zone: String = seen[0].get("zone", "")
+	if seen.any(func(c: Dictionary) -> bool: return c.get("owner", -1) != owner or c.get("zone", "") != zone) or zone not in ["library", "hand"]:
+		return "Shown to you"
+	var whose: String = "your" if owner == game.seat else "%s's" % game.state.names[owner]
+	return "On top of %s library" % whose if zone == "library" and seen.size() == 1 else "From %s %s" % [whose, zone]
+
+
 static func pile_title(number: int) -> String:
 	return ["First pile", "Second pile"][number]
 

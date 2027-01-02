@@ -109,6 +109,8 @@ var _menu_of := -1
 var _tray: CardList
 ## What the tray shows for the current question: title, cards, and which can be chosen.
 var _tray_shows: Array = []
+## It is at the side, because it asks nothing.
+var _beside := false
 ## Where the player puts cards into order, and the state of the game that this belongs to.
 var _order: OrderView
 ## Whose cards were shown large the last time.
@@ -214,14 +216,19 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 			_tray_shows = now
 	elif loose:
 		var usable := {}
-		if mine:
-			for o: Dictionary in game.state.decision.options:
-				if TableGame.object_of(o) >= 0:
-					usable[TableGame.object_of(o)] = [o]
-		var title := Wording.question(game) if usable else "Shown to you"
+		for o: Dictionary in game.state.decision.options if mine else []:
+			var id := TableGame.object_of(o)
+			if loose.any(func(c: Dictionary) -> bool: return c.id == id):
+				usable[id] = [o]
+		# Only a question about these cards comes before everything else.
+		var asks: bool = usable and TableGame.kind_of(game.state.decision) != "priority"
+		var title := Wording.question(game) if asks else Wording.shown(game, loose)
 		var now := [title, loose.map(func(c: Dictionary) -> int: return c.id), usable.keys()]
 		if now != _tray_shows:
-			show_cards(title, loose, usable, true)
+			if asks:
+				show_cards(title, loose, usable, true)
+			else:
+				_show_beside(title, loose, usable)
 			_tray_shows = now
 	elif _tray_shows:
 		_close_tray()
@@ -502,8 +509,11 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aim
 	_showcase.pivot_offset = Vector2(_showcase.size.x, grows_from(_showcase.position.y, _showcase.size.y, _prompt.position.y - 8))
 	if board:
 		# At the left, over the steps of the turn, nobody has cards.
-		_showcase.position = Vector2(8, _last_lines.position.y + _last_lines.size.y + 6)
+		_showcase.position = Vector2(8, _above_steps())
 		_showcase.pivot_offset = Vector2.ZERO
+	if _tray and _beside:
+		_tray.position = Vector2(8, _above_steps())
+		_tray.visible = not (board and _showcase.visible)
 
 
 ## Where a large picture at the right goes, which ends at `right` if it can. What stands in the corner may be long in a
@@ -867,6 +877,22 @@ func show_cards(title: String, cards: Array, usable: Dictionary, stays := false)
 	Polish.appear(_tray)
 
 
+## The same at the left edge, over the steps of the turn, where they cover nothing.
+func _show_beside(title: String, cards: Array, usable: Dictionary) -> void:
+	_close_tray()
+	_open_tray()
+	_beside = true
+	_tray.picked.connect(card_picked.emit)
+	_tray.show_beside(title, cards, usable, faces, Vector2(BESIDE_STEPS + 12, maxf(180, $Root/Turn.position.y - _above_steps() - 8)))
+	_tray.position = Vector2(8, _above_steps())
+	_tray.reset_size.call_deferred()
+
+
+## Where the place over the steps of the turn begins, under the last lines of the log.
+func _above_steps() -> float:
+	return _last_lines.position.y + _last_lines.size.y + 6
+
+
 ## Two piles of which one is chosen, by a click on any card in it. `options` are for the first and the second.
 func show_piles(title: String, piles: Array, options: Array) -> void:
 	_close_tray()
@@ -921,6 +947,7 @@ func _hide_tray() -> void:
 
 
 func _close_tray() -> void:
+	_beside = false
 	if _tray:
 		_tray.queue_free()
 		_tray = null

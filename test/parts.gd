@@ -4232,6 +4232,7 @@ func _test_picking() -> void:
 	view._process(0.01)
 	_check(not view.cards.values().any(func(c: Card3D) -> bool: return c.pointed_at), "a card thinks that the mouse is still on it")
 	_test_own_hand(main)
+	await _test_shown(main)
 	var place: Vector3 = view.people[3].global_position
 	view.people[3].global_position = view._lives[3].global_position.lerp(main.rig.camera.global_position, 0.3) - Vector3(0, 0.7, 0)
 	for i in 3:
@@ -4442,6 +4443,51 @@ func _test_own_hand(main: Node) -> void:
 	input.at = Vector2(-1, -1)
 	main.rig.go_home(true)
 	view._process(0.01)
+
+
+## Cards from elsewhere that may be played are beside the hand, and those that are only shown are at the edge. Only a question
+## about such cards opens a window.
+func _test_shown(main: Node) -> void:
+	var view: TableView = main.view
+	var hud: Hud = main.hud
+	var game: TableGame = main.game
+	var before := [game.state.view.looking_at, game.state.decision, game.state.view.may_play]
+	var top: Dictionary = game.state.view.hand[0].merged({"id": 9001, "zone": "library"}, true)
+	var theirs: Dictionary = top.merged({"id": 9002, "zone": "hand", "owner": 1}, true)
+	var asks := func(kind: Variant, choices: Array) -> void:
+		game.state.decision = before[1].merged({"kind": kind, "question": "Which one?", "options": range(choices.size()).map(func(i: int) -> Dictionary: return {"index": i, "text": "", "choice": choices[i]})}, true)
+		view.refresh([])
+	var in_hand := func() -> Array: return view.hand.cards.slice(game.state.view.hand.size()).map(func(c: Card3D) -> int: return c.id)
+	game.state.view.looking_at = [top, theirs]
+	asks.call("priority", ["pass"])
+	_check(in_hand.call() == [] and hud._tray and hud._beside and hud._tray_shows[0] == "Shown to you" and hud._tray_shows[1] == [9001, 9002], "what is only shown is not at the edge: %s" % [hud._tray_shows])
+	await process_frame
+	await process_frame
+	var screen: Vector2 = hud._root.size
+	_check(hud._tray.position.x < 20 and hud._tray.size.x < screen.x * 0.2 and hud._tray.get_rect().end.y <= hud.get_node("Root/Turn").position.y, "it covers something: %s" % hud._tray.get_rect())
+	asks.call("priority", ["pass", {"play_land": 9001}])
+	_check(in_hand.call() == [9001] and hud._tray_shows[1] == [9002] and hud._tray_shows[0] == "From %s's hand" % game.state.names[1], "a card that may be played is not in the hand: %s %s" % [in_hand.call(), hud._tray_shows])
+	_check(view.hand.cards[-1]._notes.text == "Library" and view.can_use(9001) and view.hand.cards[-1].has_meta("hand"), "it cannot be told from the others, or cannot be used")
+	asks.call("declare_blockers", ["done"])
+	_check(in_hand.call() == [9001] and hud._beside, "it does not stay there for the next question")
+	game.state.view.looking_at = [theirs]
+	asks.call("priority", ["pass"])
+	_check(in_hand.call() == [], "it stays although it is gone")
+	game.state.view.looking_at = [theirs]
+	asks.call({"choose": {"source": 1, "topic": "card"}}, [{"object": 9002}])
+	_check(hud._tray and not hud._beside and hud._tray_shows[0].begins_with("Which one?") and hud._tray.usable_cards().size() == 1, "a question about a card opens no window: %s" % [hud._tray_shows])
+	game.state.view.may_play = [[9002, false]]
+	asks.call("priority", ["pass"])
+	_check(in_hand.call() == [9002] and view.hand.cards[-1]._notes.text == "%s's\nhand" % game.state.names[1] and not hud._tray, "a card of somebody else that may be played is not in the hand: %s" % [in_hand.call()])
+	game.state.view.looking_at = before[0]
+	game.state.decision = before[1]
+	game.state.view.may_play = before[2]
+	view.refresh([])
+	_check(in_hand.call() == [] and not hud._tray, "something is left of it")
+	for count in range(1, 40):
+		for room: Vector2 in [Vector2(154, 180), Vector2(154, 260), Vector2(300, 300)]:
+			var size := CardList.size_beside(count, room)
+			_check(size.x >= 25 and size.x <= CardList.BESIDE and size.x <= room.x, "%d cards at the edge are %s large" % [count, size])
 
 
 ## From above and in the essential view there is a plain board with everybody's numbers, and nothing else. Afterwards we are

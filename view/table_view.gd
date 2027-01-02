@@ -39,6 +39,8 @@ var _arrows := Arrow3D.new()
 var _veil := Veil.new()
 var _coming := AttackWords.new()
 var _fight_signs := FightSigns.new()
+## Cards from elsewhere that are beside the hand, see _find_borrowed.
+var _borrowed: Array[Dictionary] = []
 var _came_from := {}  # id: [zone, seat], for cards that are new on the table
 var _was := {}  # id before this change: Card3D
 var effects := Effects.new()
@@ -416,11 +418,37 @@ func _place_hands(wanted: Dictionary) -> void:
 			if before_us:
 				(open if p.id == _open_hand else others).append(card)
 				hand.asked_for = hand.asked_for or p.id == _open_hand and _by_object.has(c.id)
+	_find_borrowed()
+	for i in _borrowed.size():
+		var c: Dictionary = _borrowed[i]
+		_put(wanted, c, cards[c.id].goal if cards.has(c.id) else _held(c.owner, i, _borrowed.size()), false)
+		var card: Card3D = cards[c.id]
+		card.set_meta("hand", [open.size(), open.size() + 1, c.owner])
+		card.quick = true
+		card.mark(Wording.comes_from(game, c), true)
+		_going_along.append(card)
+		open.append(card)
 	# What can be cast is no question about the hand.
 	hand.asked_for = game.my_turn_to_choose() and (hand.asked_for and TableGame.kind_of(game.state.decision) != "priority" or game.mulligan.is_on() or TableGame.kind_of(game.state.decision) == "mulligan")
 	hand.hold(open, others)
 	for card: Card3D in open + others:
 		card.goal = hand.place_of(card, false)
+
+
+## Cards that the player may play from a place where they cannot be clicked, such as the top of a library, are beside those
+## in their hand. Once one was there, it stays as long as it can be seen, and does not come and go with every question.
+func _find_borrowed() -> void:
+	var view: Dictionary = game.state.view
+	var asks_now: bool = game.my_turn_to_choose() and TableGame.kind_of(game.state.decision) == "priority"
+	var may: Array = view.get("may_play", []).map(func(one: Array) -> int: return one[0])
+	var before := _borrowed.map(func(c: Dictionary) -> int: return c.id)
+	_borrowed.assign(view.looking_at.filter(func(c: Dictionary) -> bool:
+		return not _is_held(c) and (c.id in before or c.id in may or asks_now and _by_object.has(c.id))))
+
+
+## Whether this card is in the hand of somebody for whom the player decides.
+func _is_held(card: Dictionary) -> bool:
+	return card in TableGame.hand_of(game.state.view, card.owner)
 
 
 ## The engine gives the same dictionary again for a card that did not change.
@@ -547,7 +575,7 @@ func _send_away(card: Card3D) -> void:
 	card.quick = false
 	card.raised = 0
 	var owner: int = card.data.get("owner", game.seat)
-	var to_hand := owner != game.seat and (card.has_meta("hand") or card.has_meta("held"))
+	var to_hand: bool = owner != game.seat and card.data.get("zone") == "hand" and (card.has_meta("hand") or card.has_meta("held"))
 	_forget_place(card)
 	if card.data.get("token", false):
 		# Not before a blow that it may still strike.
@@ -1080,7 +1108,7 @@ func _loose_cards() -> Array:
 	var view: Dictionary = game.state.view
 	if game.order.is_on():
 		return []
-	var out: Array = view.looking_at.filter(func(c: Dictionary) -> bool: return c not in TableGame.hand_of(view, c.owner))
+	var out: Array = view.looking_at.filter(func(c: Dictionary) -> bool: return c not in _borrowed and not _is_held(c))
 	if game.my_turn_to_choose() and TableGame.kind_of(game.state.decision) != "priority":
 		# From outside the game, such as a companion before it begins.
 		for c: Dictionary in view.get("sideboard", []):
