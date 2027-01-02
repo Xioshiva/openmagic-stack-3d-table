@@ -48,7 +48,7 @@ func _init() -> void:
 ## Moves them on. `eyes` are the places below the eyes, in the world, and `pause` is how many seconds lie between two
 ## tears, or INF for no more of them.
 func step(delta: float, eyes: Array[Vector3], pause: float) -> void:
-	_next = minf(_next - delta, pause)
+	_next = minf(_next - delta, pause) if pause < INF else INF
 	if _next <= 0 and eyes:
 		_next = pause * randf_range(0.7, 1.3)
 		_side = (_side + 1) % eyes.size()

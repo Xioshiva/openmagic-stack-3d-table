@@ -116,7 +116,7 @@ func take_heart() -> void:
 
 ## Moves the sorrow on.
 func _grieve(delta: float) -> void:
-	if not beaten and _sunk <= 0:
+	if not beaten and _sunk <= 0 and not (_tears and _tears.are_falling()):
 		return
 	if beaten and _time >= _feel_until:
 		# After whatever it felt in between.
