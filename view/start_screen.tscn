@@ -20,9 +20,9 @@ layout_mode = 1
 anchors_preset = 9
 anchor_bottom = 1.0
 offset_left = 24.0
-offset_top = 14.0
+offset_top = 10.0
 offset_right = 464.0
-offset_bottom = -14.0
+offset_bottom = -10.0
 grow_vertical = 2
 
 [node name="All" type="VBoxContainer" parent="Root/Panel"]
@@ -453,6 +453,7 @@ custom_minimum_size = Vector2(380, 0)
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Quiet"
+theme_override_constants/line_spacing = 0
 theme_override_font_sizes/font_size = 12
 text = "Whose cards, pictures and characters these are"
 autowrap_mode = 3

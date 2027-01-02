@@ -186,7 +186,9 @@ func _present(seat: int) -> void:
 	who.feel("surprised", 0.35)
 	who.create_tween().tween_callback(who.feel.bind("happy" if randf() < 0.5 else "angry", 0.75)).set_delay(0.45)
 	_view.wake_life(seat)
-	_view.attention.turn_to(seat, func() -> Variant: return _rig.camera.global_position, 0.09, SHOWN)
+	# They still look up for a moment when this is gone.
+	var camera := _rig.camera
+	_view.attention.turn_to(seat, func() -> Variant: return camera.global_position, 0.09, SHOWN)
 	_sounds.play("ignite", _view.life_point(seat))
 	var color := _view.color_of(seat)
 	var name := Style.label(_view.game.state.names[seat], 74, Style.CREAM, true)

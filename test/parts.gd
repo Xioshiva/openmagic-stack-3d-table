@@ -4510,7 +4510,8 @@ func _sit_in_a_room(start: StartScreen, size: Vector2i) -> void:
 	start._change("friends", true)
 	await look_at_it.call("the way to friends")
 	_check(start._ways.is_visible_in_tree() and not start._start.is_visible_in_tree() and not start.get_node("%Deck").visible, "only what is about friends")
-	_check(bar.visible == (size.y < 900), "which fits on a screen of %s" % size)
+	# On a lower one it may scroll. That depends on the font of the system.
+	_check(not bar.visible or size.y < 900, "which fits on a screen of %s: %s of %s" % [size, bar.max_value, bar.page])
 	var person := {"kind": "player", "name": "A friend with a name of many words", "ready": false, "connected": true, "figure": "", "deck": {"name": "A deck with a name of many words as well", "cards": 100}}
 	var room := {"room": "ABC234", "phase": "over", "game": 1, "you": 1, "host": 0, "options": {"format": "commander"}, "seats": [person, person.merged({"name": "Ann"}, true), {"kind": "free"}]}
 	client.seat = 1
@@ -5138,6 +5139,12 @@ func _test_opening() -> void:
 		await process_frame
 		opening._process(0.05)
 	_check(main._board.position.y < -0.1, "the island rises")
+	# Somebody has just looked up when a key ends it.
+	opening._present(1)
+	var eyes: Attention = main.view.attention
+	eyes._process(0.5)
+	var from_there := opening._home_at
+	_check(Attention._find(from_there) != null, "what gives a point is not asked")
 	var key := InputEventKey.new()
 	key.keycode = KEY_SPACE
 	key.pressed = true
@@ -5145,6 +5152,10 @@ func _test_opening() -> void:
 	await process_frame
 	await process_frame
 	_begun(main, "a key ends the opening")
+	_check(Attention._find(from_there) == null, "what is gone still gives a point")
+	for i in 4:
+		eyes._process(0.6)
+	_check(eyes._minds.all(func(mind: Attention.Mind) -> bool: return mind.left > 0), "after the opening, somebody looks at nothing else any more")
 	# As in a game from the disk, which brings its answers to triggers
 	main._played.answers = {"a": {"answer": "yes", "ways": ["yes", "no"], "name": "A card", "text": ""}}
 	main.play_again()
