@@ -433,6 +433,28 @@ func _end() -> void:
 	_main.play_again()
 	await create_timer(0.3).timeout
 	_check(_main.start != null and not _main._microphone.is_on, "back in the room")
+	_check_places(_main.start.get_node("%Side"))
+	await _play_alone_meanwhile()
+
+
+## A game alone, while the seat in the room stays. The others cannot begin without the player then.
+func _play_alone_meanwhile() -> void:
+	await _answered()
+	_press("I am ready")
+	await _until(func() -> bool: return _main.online.room.seats[0].ready, "ready for the next game")
+	var chosen: Dictionary = _main.start.wish.duplicate(true)
+	_main.start.wish.merge({"opponents": 1, "deck": StartScreen.OWN, "list": DECK}, true)
+	_main.start._fill()
+	_main.start._begin()
+	await _until(func() -> bool: return _main.game != null and _main.start == null, "a game alone")
+	_check(_main.game is not OnlineGame, "which is not the one in the room")
+	await _until(func() -> bool: return not _main.online.room.seats[0].ready, "the room knows that the player is busy")
+	_main.leave()
+	_main.start.wish.merge(chosen, true)
+	_main.start._fill()
+	await create_timer(0.3).timeout
+	_check(_main.online.status == OnlineClient.Status.SEATED and _main.start._side.visible, "and the seat is still there")
+	_check_places(_main.start.get_node("%Side"))
 
 
 ## After the game everybody can turn up their next cards and show their hand, and the bots show theirs when asked.

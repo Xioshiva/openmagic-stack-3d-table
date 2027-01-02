@@ -16,7 +16,7 @@ var _shows := VBoxContainer.new()
 var _write: ChatLine
 var _problem := Label.new()
 var _busy := false
-## What was typed, for as long as this is open.
+## What was typed, for as long as the start screen is there.
 var _key := ""
 var _code := ""
 ## The address and the key of the server that the client reached last.
@@ -56,6 +56,7 @@ func _fill() -> void:
 		old.queue_free()
 	var seated := client.status == OnlineClient.Status.SEATED and not client.room.is_empty()
 	start.play_in(_format_of_room() if seated else "", not seated or client.room.host == client.seat, CardPack3D.of_server(client.welcome) if seated else -1)
+	start.name_room(client.room.room if seated else "")
 	_write.visible = client.status == OnlineClient.Status.SEATED
 	match client.status:
 		OnlineClient.Status.SEATED:

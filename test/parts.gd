@@ -4330,6 +4330,7 @@ func _test_room_to_start() -> void:
 		await process_frame
 		var beside := (start._side as Control).get_global_rect()
 		_check(not beside.intersects((start.get_node("Root/Panel") as Control).get_global_rect()) and beside.end.x < size.x, "playing with others opens beside the start panel on a screen of %s: %s" % [size, beside])
+		await _come_back_to_a_room(start, size)
 		start.free()
 
 		var menu: GameMenu = load("res://view/game_menu.tscn").instantiate()
@@ -4338,6 +4339,38 @@ func _test_room_to_start() -> void:
 		await _look_inside(menu, size)
 		_check(not _scrolls(menu.get_node("%Leave")), "the menu of the game keeps its buttons on a screen of %s" % size)
 		screen.free()
+
+
+## The start screen opens with the room that the player still sits in, as after a game. All of the room can be read, the side
+## can be closed and opened again, and when the room is gone, nothing of it stays.
+func _come_back_to_a_room(start: StartScreen, size: Vector2i) -> void:
+	var client := start.online
+	var side := start._side as Control
+	var online: Button = start.get_node("%Online")
+	var rules: OptionButton = start.get_node("%Rules")
+	var pack: OptionButton = start.get_node("%Pack")
+	start._close_side()
+	client.seat = 1
+	client.room = {"room": "ABC234", "phase": "over", "game": 1, "you": 1, "host": 0, "options": {"format": "commander"}, "seats": [
+		{"kind": "person", "name": "A friend with a name of many words", "ready": false, "connected": true, "figure": ""},
+		{"kind": "person", "name": "Ann", "ready": false, "connected": true, "figure": ""}]}
+	client.status = OnlineClient.Status.SEATED
+	for time: String in ["first", "second"]:
+		start.show_online()
+		for i in 4:
+			await process_frame
+		var lines := side.get_global_rect()
+		_check(Rect2(Vector2.ZERO, size).encloses(lines) and absf(lines.get_center().y - size.y / 2.0) < 2, "the room is on a screen of %s for the %s time: %s" % [size, time, lines])
+		_check(not lines.intersects((start.get_node("Root/Panel") as Control).get_global_rect()), "and beside the start panel: %s" % lines)
+		_check(rules.disabled and pack.disabled and start.wish.format == "commander" and online.text == "Room ABC234", "and the start panel says so: " + online.text)
+		start._close_side()
+	_check(not side.visible and rules.disabled, "the room goes on while the side is closed")
+	client.status = OnlineClient.Status.OFF
+	_check(not rules.disabled and not pack.disabled and online.text == "With others", "nothing stays of a room that ends meanwhile: " + online.text)
+	start.show_online()
+	for i in 4:
+		await process_frame
+	_check(Rect2(Vector2.ZERO, size).encloses(side.get_global_rect()) and side.find_children("*", "LineEdit", true, false).any(func(one: LineEdit) -> bool: return one.is_visible_in_tree() and one.placeholder_text == "Code of the room"), "and there is the way into another one")
 
 
 ## The format decides which decks are offered, and the player says which card leads their own list.
