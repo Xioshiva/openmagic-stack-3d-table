@@ -29,7 +29,7 @@ var _microphone := Microphone.new()
 ## A game on the server begins as soon as its cards are known.
 var _joining := false
 
-var _settings := {"stops": "useful", "stop_at": Stops.none(), "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "view": CameraRig.ABOVE, "calm": true, "full": false, "microphone": false}
+var _settings := {"stops": "useful", "stop_at": Stops.none(), "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "view": CameraRig.ABOVE, "hand": 1.0, "calm": true, "full": false, "microphone": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
@@ -468,6 +468,9 @@ func play(wish: Dictionary, short := false) -> void:
 	hud.plan_cleared.connect(func() -> void: view.plan_anew(game.fight.clear))
 	hud.fight_confirmed.connect(game.confirm_fight)
 	hud.order_confirmed.connect(game.confirm_order)
+	hud.keep_wanted.connect(func() -> void: view.plan_anew(game.mulligan.keep))
+	hud.mulligan_wanted_again.connect(func() -> void: view.plan_anew(game.mulligan.go_back))
+	hud.mulligan_ended.connect(game.end_mulligan)
 	hud.take_back.connect(game.take_back)
 	hud.always.connect(game.always)
 	hud.skip_to.connect(game.skip_to)

@@ -99,9 +99,7 @@ func _try_the_mouse(game: TableGame) -> bool:
 				var id := TableGame.object_of(lands[0])
 				await _wait(1.2)
 				var before: int = game.state.view.battlefield.size()
-				var at: Vector2 = _main.rig.camera.unproject_position(_main.view.cards[id].global_position)
-				# The lower half of a card in the hand is below the screen.
-				at.y = minf(at.y, root.size.y - 30)
+				var at: Vector2 = _main.view.hand.point_of(_main.view.cards[id])
 				if way == "click":
 					await _click(at)
 				else:

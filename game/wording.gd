@@ -33,7 +33,9 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 		"pass":
 			if view.stack:
 				return "Let %s resolve" % view.stack[-1].name
-			var words: String = "Continue" if view.active != game.whose() else {"precombat_main": "Go to combat", "postcombat_main": "End turn"}.get(view.step, "Continue")
+			var words: String = {"precombat_main": "Go to combat", "postcombat_main": "End turn"}.get(view.step, "") if view.active == game.whose() else ""
+			if not words:
+				words = IN_COMBAT[view.step][1] if _fights(view) else "Continue"
 			var lost := game.fleeting_mana()
 			return "%s, lose %s" % [words, mana(lost)] if lost else words
 		"done":
@@ -73,6 +75,23 @@ static func _button(game: TableGame, option: Dictionary) -> String:
 		"sticker":
 			return sticker_offer(choice[1])
 	return title(game.with_names(option.text))
+
+
+## The steps of a combat, where the player can act again and again: what has happened, and what the button goes on to.
+const IN_COMBAT := {
+	"begin_combat": ["Combat begins, before anybody attacks.", "Go to attackers"],
+	"declare_attackers": ["The attackers are set, blocks come next.", "Go to blocks"],
+	"declare_blockers": ["The blocks are set, damage comes next.", "Go to damage"],
+	"first_strike_damage": ["First strike is over, the other damage comes next.", "Go to damage"],
+	"combat_damage": ["The damage is dealt.", "Go to end of combat"],
+	"end_combat": ["Combat ends.", "End combat"],
+}
+
+
+## Whether this is a step of a combat in which something attacks, or can attack soon.
+static func _fights(view: Dictionary) -> bool:
+	# Older servers only tell about attackers that are still there.
+	return view.step == "begin_combat" or view.step in IN_COMBAT and (view.get("attacked", false) or not view.combat.is_empty())
 
 
 ## The signs for this much mana, in the order W U B R G C.
@@ -146,15 +165,21 @@ static func _question(game: TableGame, me: int) -> String:
 					return "You can use nothing now. End your turn when you are ready."
 				var step: String = Stops.NAMES.get(Stops.SHARES.get(view.step, view.step), view.step).to_lower()
 				return "%s turn, %s. You can use nothing now." % ["Your" if view.active == me and me == game.seat else "%s's" % game.state.names[view.active], step]
-			return turn + outlook(game, me) + "Click or drag a glowing card to use it."
+			var moment: String = IN_COMBAT[view.step][0] + " " if _fights(view) and not view.stack else ""
+			return turn + moment + outlook(game, me) + "Click or drag a glowing card to use it."
 		"declare_attackers":
 			return _attack_question(game, your)
 		"declare_blockers":
 			return _block_question(game, me)
 		"form_bands":
 			return "Do some attack as a band? Whoever blocks one of them blocks them all. Click a creature, or drag it onto another one."
+		"mulligan", "to_bottom" when game.mulligan.is_on():
+			return mulligan_question(game.mulligan)
 		"mulligan":
-			return "Keep this hand?"
+			var cost := game.mulligan.need
+			if not cost and game.mulligan.next_is_free:
+				return "Keep this hand? Your first mulligan is free."
+			return "Keep this hand? %s." % ("One of its cards then goes to the bottom of %s library" % your if cost == 1 else "%s of its cards then go to the bottom of %s library" % [counted_word(cost), your]) if cost else "Keep this hand?"
 		"choose":
 			var card := game.permanent(TableGame.details_of(decision).get("source", -1))
 			if card and "battle" in card.now.types and card.get("protector") == null:
@@ -170,6 +195,18 @@ static func _question(game: TableGame, me: int) -> String:
 			# The engine names all the cards, but they are on the screen.
 			return game.with_names(decision.question).get_slice(": ", 0).trim_suffix("?") + "?"
 	return Signs.text(game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me]))
+
+
+static func mulligan_question(plan: MulliganPlan) -> String:
+	if plan.need == 1:
+		return "Click the card that goes to the bottom of your library." if plan.chosen.is_empty() else "Click the card again to take it back, or another one instead."
+	var lowest := " The last one ends up lowest."
+	return "%d of %d cards for the bottom of your library. Click a card to choose it, and again to take it back.%s" % [plan.chosen.size(), plan.need, lowest]
+
+
+## "Two", for the beginning of a sentence.
+static func counted_word(number: int) -> String:
+	return ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven"][number] if number < 8 else str(number)
 
 
 ## What the player does who puts cards back, in few words.

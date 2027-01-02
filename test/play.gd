@@ -44,6 +44,8 @@ func _run() -> void:
 				await _play(engine, {"format": format, "seed": 2, "seats": [{"name": "Ann", "deck": led[0]}] + lords}, {"stops": "useful", "auto_pay": true, "delay": 0.0})
 		_test_together(engine, {"format": "open", "seed": 11, "seats": bots.call(4)})
 		if pack.has_pictures:
+			var decks_to_fight := ["24 Mountain\n26 Goblin Piker\n10 Shock", "44 Mountain\n16 Goblin Piker"].map(engine.parse_deck)
+			await _test_fights(engine, [{"name": "Ann", "deck": decks_to_fight[0]}, {"name": "Bo", "deck": decks_to_fight[1], "bot": "rules"}])
 			await _test_triggers(engine)
 			await _test_shown_cards(engine)
 			await _test_abilities(engine)
@@ -104,10 +106,57 @@ func _test_stops(engine: RefCounted, setup: Dictionary) -> void:
 		_check(own.size() > 1, "too few turns of her own: %d" % own.size())
 		_check(own.all(func(turn: Dictionary) -> bool: return turn.steps.has("postcombat_main") == waits), "her turns end by themselves, or never do: %s" % [own])
 	for turn: Dictionary in await _watch(engine, setup, Stops.none(), false, true):
-		_check(not turn.steps.has("upkeep") and not turn.steps.has("begin_combat"), "a question where no stop is: %s" % turn)
+		# Her own turns are passed from the main phase on.
+		_check(not turn.steps.has("upkeep") and not (turn.whose == "mine" and turn.steps.has("begin_combat")), "a question where no stop is: %s" % turn)
 	for turn: Dictionary in await _watch(engine, setup, Stops.none(), true, true):
 		for step: String in ["upkeep", "precombat_main", "begin_combat", "end_combat", "postcombat_main", "end"]:
 			_check(turn.steps.has(step), "full control does not ask at %s, %s" % [step, turn])
+
+
+## Ann attacks whenever she can and keeps a spell that she could cast. So every chance to act in a fight is hers, whoever
+## attacks, and she has to hear where the fight is.
+func _test_fights(engine: RefCounted, seats: Array, number := 9) -> void:
+	if not engine.start({"format": "open", "seed": number, "seats": seats}):
+		return _check(false, engine.problem)
+	var game := TableGame.new(engine, {"format": "open", "seed": number, "seats": seats})
+	game.settings = {"stops": "useful", "end_turn": true, "auto_pay": true, "delay": 0.0}
+	await game.run()
+	var fights := {"mine": 0, "theirs": 0}
+	var asked := {}
+	while not game.is_over() and game.my_turn_to_choose() and not _failed:
+		var view: Dictionary = game.state.view
+		var options: Array = game.state.decision.options
+		var kind := TableGame.kind_of(game.state.decision)
+		_asked += 1
+		if kind == "priority" and not view.stack:
+			if view.step in ["precombat_main", "begin_combat"]:
+				asked = {}
+			asked[view.step] = true
+			var can := options.any(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "cast")
+			_check(can or view.step in ["precombat_main", "postcombat_main"], "a question without anything to do: %s" % view.step)
+			if Wording.IN_COMBAT.has(view.step):
+				_check(Wording.IN_COMBAT[view.step][0] in Wording.question(game), "does not say where the fight is: " + Wording.question(game))
+				_check(Wording.button(game, options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "pass")[0]) == Wording.IN_COMBAT[view.step][1], "the button does not say what comes next")
+			if view.step == "end_combat":
+				for step: String in ["begin_combat", "declare_attackers", "declare_blockers", "combat_damage"]:
+					_check(asked.has(step), "no chance to act in the step %s of turn %d, only in %s" % [step, view.turn, asked.keys()])
+				fights["mine" if view.active == 0 else "theirs"] += 1
+		var lands := options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "play_land")
+		# One creature a turn, and the mana for a spell stays.
+		var free: int = view.battlefield.filter(func(c: Dictionary) -> bool: return c.now.controller == 0 and "land" in c.now.types and not c.tapped).size()
+		var creatures := options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "cast" and view.step == "precombat_main" and free > 2 \
+			and view.hand.any(func(c: Dictionary) -> bool: return c.id == TableGame.object_of(o) and "creature" in c.now.types))
+		if lands or creatures:
+			await game.choose((lands + creatures)[0])
+		elif kind == "declare_attackers" and game.fight.is_on():
+			game.fight.pick_rest()
+			while game.fight.picked:
+				game.fight.aim(game.fight.targets_of(game.fight.picked[0])[0], game.fight.picked[0])
+			await game.confirm_fight()
+		else:
+			await _pass(game)
+		_check(game.problem == "", game.problem)
+	_check(fights.mine > 1 and fights.theirs > 1, "too few fights: %s" % fights)
 
 
 ## Which steps Ann was asked in, for each turn that was over before the game was: [{whose, steps}].
