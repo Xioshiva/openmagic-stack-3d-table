@@ -129,6 +129,7 @@ func _run() -> void:
 	_test_glow()
 	_test_calm()
 	await _test_result()
+	_test_highlights()
 	await _test_powers()
 	await _test_bursts()
 	_test_card_words()
@@ -2010,6 +2011,44 @@ func _test_result() -> void:
 	hud.free()
 
 
+## What stood out in a game, and what the player can still ask for after it.
+func _test_highlights() -> void:
+	var all := Highlights.new(3)
+	_check(all.hardest_hitter().is_empty() and all.biggest.is_empty() and Highlights.longest_turn([]).is_empty(), "something stood out before anything happened")
+	for one: Array in [["Bear", 7, 1, 0, 2], ["Zap", 8, 1, 2, 3], ["Bear", 7, 1, 2, 2], ["Wolf", 9, 2, 0, 5], ["Cave", 6, 0, 0, 40]]:
+		all.strike([one[0], one[1], one[2]], one[3], one[4])
+	all.strike([], 0, 99)
+	_check(all.hardest_hitter() == {"seat": 1, "amount": 7, "name": "Bear", "card": 7, "by_it": 4}, "the most damage: %s" % [all.hardest_hitter()])
+	_check(all.dealt[0].all == 0, "whoever hurts themselves dealt something")
+	var card := func(name: String, power: Variant, toughness: Variant, types: Array) -> Dictionary:
+		return {"card": 5, "now": {"name": name, "power": power, "toughness": toughness, "types": types, "controller": 2}}
+	all.look_at([card.call("Bear", 2, 2, ["creature"]), card.call("Ox", 2, 4, ["creature"]), card.call("Cart", 9, 9, ["artifact"]), card.call("Forest", null, null, ["land"])])
+	all.look_at([card.call("Wall", 0, 8, ["creature"])])
+	_check(all.biggest == {"name": "Ox", "card": 5, "power": 2, "toughness": 4, "seat": 2}, "the biggest creature: %s" % [all.biggest])
+	var later := Highlights.new(3)
+	for nonsense: Variant in [null, 3, {}, {"name": "Ox"}, all.biggest.merged({"seat": 3}, true), all.biggest.merged({"power": "9"}, true)]:
+		later.read(nonsense)
+	_check(later.biggest.is_empty(), "nonsense from a file is a creature: %s" % [later.biggest])
+	later.look_at([card.call("Bear", 2, 2, ["creature"])])
+	later.read(JSON.parse_string(JSON.stringify(all.biggest)))
+	_check(later.biggest == all.biggest and later.biggest.power is int, "a saved game forgets the biggest creature")
+	var lines: Array[Dictionary] = []
+	for one: Array in [[10, "game", -1, 0], [90, "turn", 0, 1], [100, "cards", 0, 1], [130, "turn", 1, 1], [155, "cards", 1, 1], [9000, "game", 1, 1], [9010, "cards", 1, 1], [9020, "turn", 0, 2], [9050, "game", 0, 2]]:
+		lines.append({"at": one[0], "kind": one[1], "seats": [one[2]], "turn": one[3]})
+	lines[5].resumes = true
+	# 25 seconds before the game was saved, and 20 after that.
+	_check(Highlights.longest_turn(lines) == {"seat": 1, "turn": 1, "seconds": 45}, "the longest turn: %s" % [Highlights.longest_turn(lines)])
+	_check(Wording.time(65) == "1:05 min" and Wording.time(1) == "1 second", "times are written in another way")
+
+	var game := _game("end", 0, null, [])
+	_check(LastCards.ways(game).is_empty(), "cards are shown before the end")
+	game.state.after = [{"hand": [], "next": [], "left": 2, "shown": false}, {"left": 9, "shown": false}, {"hand": [4], "next": [], "left": 9, "shown": true}]
+	var ways := LastCards.ways(game).map(func(way: Array) -> Array: return [way[2], way[3]])
+	_check(ways == [["next_card", 0], ["show_hand", 0], ["show_hand", 1]], "other cards can be shown than there are: %s" % [ways])
+	game.state.after[0].merge({"left": 0, "shown": true}, true)
+	_check(LastCards.ways(game).size() == 1, "an empty library still has cards")
+
+
 ## The scenery gets slow and dark while the player must look, does not flicker in between, and comes back.
 func _test_calm() -> void:
 	Calm.jump_to(false)
@@ -3273,6 +3312,8 @@ func _test_saves() -> void:
 	var seen: Dictionary = Saves.read("one").seen
 	_check(seen == {50: ["Zap", 2, 0], 7: ["", null, 1]} and typeof(seen.keys()[0]) == TYPE_INT and typeof(seen[50][1]) == TYPE_INT, "what the journal saw comes back different: %s" % [seen])
 	_check(Journal.new(null, [], seen).seen == seen, "the journal does not take it back")
+	Saves.write("one", wish, "the record", "Turn 3", [], {}, {}, {"name": "Ox", "card": 5, "power": 2, "toughness": 4, "seat": 1})
+	_check(back.biggest == {} and Saves.read("one").biggest == {"name": "Ox", "card": 5, "power": 2, "toughness": 4, "seat": 1}, "the biggest creature comes back different")
 	var times := [[3, 1000]]
 	for round in 3:
 		Saves.write_aside("one", wish, "record %d" % round, "Turn 4", times)

@@ -39,37 +39,57 @@ layout_mode = 2
 texture = ExtResource("2")
 stretch_mode = 3
 
-[node name="Table" type="GridContainer" parent="Lines"]
+[node name="Middle" type="BoxContainer" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+vertical = true
+
+[node name="Moments" type="BoxContainer" parent="Lines/Middle"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="Table" type="GridContainer" parent="Lines/Middle"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
+size_flags_vertical = 4
 theme_override_constants/h_separation = 28
 theme_override_constants/v_separation = 8
-columns = 6
+columns = 7
 
-[node name="Portrait" type="Control" parent="Lines/Table"]
+[node name="Portrait" type="Control" parent="Lines/Middle/Table"]
 layout_mode = 2
 
-[node name="Who" type="Label" parent="Lines/Table"]
+[node name="Who" type="Label" parent="Lines/Middle/Table"]
 layout_mode = 2
 theme_type_variation = &"Small"
 
-[node name="Life" type="Label" parent="Lines/Table"]
+[node name="Life" type="Label" parent="Lines/Middle/Table"]
 layout_mode = 2
 theme_type_variation = &"Small"
 text = "Life"
 
-[node name="Spells" type="Label" parent="Lines/Table"]
+[node name="Spells" type="Label" parent="Lines/Middle/Table"]
 layout_mode = 2
 theme_type_variation = &"Small"
 text = "Spells"
 
-[node name="Damage" type="Label" parent="Lines/Table"]
+[node name="Dealt" type="Label" parent="Lines/Middle/Table"]
 layout_mode = 2
 theme_type_variation = &"Small"
-text = "Damage taken"
+text = "Damage dealt"
 
-[node name="Why" type="Label" parent="Lines/Table"]
+[node name="Damage" type="Label" parent="Lines/Middle/Table"]
+layout_mode = 2
+theme_type_variation = &"Small"
+text = "Taken"
+
+[node name="Why" type="Label" parent="Lines/Middle/Table"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Small"

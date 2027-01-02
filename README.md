@@ -204,6 +204,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   and their cards lie before them. The others look at them for a moment, and the game goes on at once. Without **blows,
   sparks and the shaking view** in the options they only sink down. From above, where nobody sits, their picture weeps over
   their part of the table instead, and so does your own when you are out. The small pictures beside the names mourn as well.
+- When a game is over, you see who won, who dealt the most damage and with what, the biggest creature and the longest turn.
+  **Draw a card** turns up the next card that you would have drawn, as often as you like, and **Reveal my hand** shows your hand and these
+  cards to everybody. Bots show theirs when you ask. It changes nothing about the game, and the cards lie on the table as well.
 - **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
   tapped, cast, countered, attacked with and lost. Point at the name of a card to see it. You can search, leave out kinds
   of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
@@ -310,6 +313,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/saves.gd` | Saved games on the disk | |
 | `game/saved_decks.gd` | The player's own decks on the disk | |
 | `game/journal.gd`, `view/journal_page.gd` | Puts the engine's events into words with their time, and the page that shows them | Change the words in `_tell`; the first one works without the page |
+| `game/highlights.gd`, `view/summary.gd` | What stood out in a game, and the screen at its end | Count something else in the first one, and show it with `_moment` in the second |
+| `view/last_cards.gd` | After a game: the cards that would have come next, and the hands that players show | Leave it out in `summary.gd` |
 | `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
 | `game/gained.gd` | What a card has now beyond what is printed on it, in words | Change the words, or leave it out in `table_view.gd`, `board_page.gd` and `Wording.all_about` |
 | `game/keywords.gd` | What the short words on cards mean | Put the words of your own cards there, or leave it out with `Hud._explain` |

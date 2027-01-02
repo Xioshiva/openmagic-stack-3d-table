@@ -85,6 +85,9 @@ var _undealt := false
 var _dealing := false
 ## Whose hand lies before us.
 var _open_hand := 0
+## The cards that were never played, as far as somebody turned them up or shows them after the game: {[seat, "hand" or
+## "next", place]: card}
+var _last := {}
 
 
 func _init(with_game: TableGame, with_look: Look, with_rig: CameraRig, with_hud: Hud, with_faces: CardFaces, with_sounds: Sounds, sitting: Array[TableCharacter]) -> void:
@@ -139,6 +142,7 @@ func _ready() -> void:
 	hud.card_picked.connect(pick)
 	hud.pile_wanted.connect(_show_pile)
 	hud.view_wanted.connect(look_from)
+	hud.last_cards_wanted.connect(_show_last)
 	hud.views.offer(game.state.names, game.seat)
 	hud.views.mark(rig.view)
 	rig.view_changed.connect(hud.views.mark)
@@ -203,6 +207,15 @@ func deal() -> void:
 	_dealing = false
 	for i in Sounds.LONGEST:
 		sounds.play("draw", _layout.pile(i % people.size(), "library").origin)
+
+
+## After the game: turns up the next card of a library, or a hand.
+func _show_last(what: String, seat: int) -> void:
+	sounds.play("draw", _layout.pile(seat, "library").origin)
+	if what == "next_card":
+		game.turn_up(seat)
+	else:
+		game.show_hand(seat)
 
 
 ## The cards that a character holds.
@@ -456,7 +469,27 @@ func _choose_hand() -> void:
 func _hand_of(seat: int) -> Array:
 	if _undealt:
 		return []
-	return game.state.view.hand if seat == game.seat else TableGame.hand_of(game.state.view, seat)
+	var hand: Array = game.state.view.hand if seat == game.seat else TableGame.hand_of(game.state.view, seat)
+	return hand + _last_cards(seat, hand.is_empty())
+
+
+## What somebody shows after the game. What they drew since then goes into their hand as well.
+func _last_cards(seat: int, with_hand: bool) -> Array:
+	var all := game.unplayed()
+	var out := []
+	for which: String in ["hand", "next"] if with_hand else ["next"]:
+		var numbers: Array = all[seat].get(which, []) if all else []
+		for i in numbers.size():
+			if not _last.has([seat, which, i]):
+				# The engine has no numbers for these any more. Ours are below all others.
+				var card := CardBook.as_card(faces.definition.call(numbers[i]), numbers[i])
+				card.id = -10000 - _last.size()
+				card.owner = seat
+				card.now.controller = seat
+				_last[[seat, which, i]] = card
+				_came_from[card.id] = ["hand" if which == "hand" else "library", seat]
+			out.append(_last[[seat, which, i]])
+	return out
 
 
 ## The command zone, with the companion beside it, which waits outside the game.
@@ -594,7 +627,7 @@ func _place_hidden_cards() -> void:
 		var held: Array = _hands[p.id]
 		# The cards of a hand that lies open before us are on the screen, so its player holds as many blank ones.
 		var on_screen: bool = p.id == game.seat or p.id == _open_hand
-		var hidden: int = 0 if _undealt else p.hand_size - (0 if on_screen else _hand_of(p.id).size())
+		var hidden: int = 0 if _undealt else maxi(0, p.hand_size - (0 if on_screen else _hand_of(p.id).size()))
 		if p.lost and held and not hidden:
 			_clear_away(p.id)
 			continue
@@ -852,9 +885,11 @@ func mourned_at(seat: int) -> Variant:
 	return rig.camera.unproject_position(_layout.seat_space(seat) * Vector3(at.x, TableLayout.TOP, at.y))
 
 
-## A card that somebody else holds and that we may see.
+## A card that somebody else holds and that we may see. After the game such cards lie open on the table.
 func _held(seat: int, index: int, count: int) -> Transform3D:
-	return _layout.open_hand(seat, index, count) if plain else TableLayout.held(_hand_place(seat), index, count)
+	if plain:
+		return _layout.open_hand(seat, index, count)
+	return TableLayout.held(_layout.laid_open(seat, people[seat].beaten) if game.is_over() else _hand_place(seat), index, count)
 
 
 ## In the flame, so that what points at it does not cover the number. From above there is none.
@@ -927,7 +962,8 @@ func _process(delta: float) -> void:
 		var who := people[seat]
 		var fan := _hand_place(seat)
 		var count := _hands[seat].size()
-		who.holding = 0 if _undealt or who.beaten else maxi(count, game.state.view.players[seat].hand_size)
+		var shows: bool = game.is_over() and seat != game.seat and not _hand_of(seat).is_empty()
+		who.holding = 0 if _undealt or who.beaten or shows else maxi(count, game.state.view.players[seat].hand_size)
 		who.alone = false
 		who.busy = seat == thinks
 		for i in count:

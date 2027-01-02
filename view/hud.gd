@@ -30,6 +30,8 @@ signal leave_wanted
 ## Another view of the table, see TableView.look_from.
 signal view_wanted(view: String)
 signal again_wanted
+## After the game: the next card of a library, or a whole hand, see LastCards.
+signal last_cards_wanted(what: String, seat: int)
 
 const NAME_PLATE := preload("res://view/name_plate.tscn")
 const SUMMARY := preload("res://view/summary.tscn")
@@ -186,6 +188,8 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	elif _menu is BoardPage:
 		(_menu as BoardPage).follow(_usable_now())
 	_write_last_lines()
+	if is_instance_valid(_summary):
+		_summary.follow(game)
 	if view.result != null and not _over:
 		_over = true
 		# After everyone saw the last blow, and how who lost took it.
@@ -228,6 +232,9 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 	var view: Dictionary = game.state.view
 	if view.result != null:
 		_question.text = Wording.result(game)
+		for way: Array in LastCards.ways(game):
+			if way[3] == game.seat:
+				Style.sign(_add_button(way[0], func() -> void: last_cards_wanted.emit(way[2], way[3])), way[1])
 		_add_button("How it went", func() -> void: show_summary(game))
 		Style.sign(_add_button("Back to the start", func() -> void: leave_wanted.emit()), "leave")
 		Style.sign(_add_button("Play again", func() -> void: again_wanted.emit(), true), "again")
@@ -361,11 +368,14 @@ func show_summary(game: TableGame) -> void:
 	_summary.leave_wanted.connect(leave_wanted.emit)
 	_summary.again_wanted.connect(again_wanted.emit)
 	_summary.journal_wanted.connect(open_journal)
+	_summary.cards_wanted.connect(last_cards_wanted.emit)
+	# At the left, the picture would cover the names.
+	_summary.pointed_at.connect(func(card: Dictionary) -> void: preview(card, true))
 	_root.add_child(_summary)
 	# It has the same buttons.
 	_prompt.hide()
 	_summary.tree_exited.connect(func() -> void: _prompt.visible = not is_instance_valid(_summary) or _summary.is_queued_for_deletion())
-	_summary.show_game(game, colors, portraits)
+	_summary.show_game(game, colors, portraits, faces)
 	if reads:
 		_root.move_child(_menu, -1)
 		return

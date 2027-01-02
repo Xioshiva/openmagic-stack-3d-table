@@ -449,6 +449,7 @@ func play(wish: Dictionary, short := false) -> void:
 		game = TableGame.new(engine, wish.setup, wish.get("times"), wish.get("seen"))
 	game.settings = _settings
 	game.answers.read(wish.get("answers"))
+	game.highlights.read(wish.get("biggest"))
 	game.changed.connect(func(_events: Array) -> void: _save_by_itself())
 	hud = hud_scene.instantiate()
 	hud.faces = _faces
@@ -527,7 +528,7 @@ func save_record() -> void:
 		hud.say("The server keeps this game. You can leave and come back to it.")
 		return
 	var name := Time.get_datetime_string_from_system().replace(":", "-")
-	hud.say("Saved. The start screen opens it again." if Saves.write(name, _played, engine.record(), _about_game(), game.journal.times, game.answers.all, game.journal.seen) else "The game could not be saved.")
+	hud.say("Saved. The start screen opens it again." if Saves.write(name, _played, engine.record(), _about_game(), game.journal.times, game.answers.all, game.journal.seen, game.highlights.biggest) else "The game could not be saved.")
 
 
 ## Keeps the last game on the disk, once a turn, for when the program or the computer stops.
@@ -544,7 +545,7 @@ func _save_by_itself(now := false) -> void:
 	elif now or game.state.view.turn != _saved_turn:
 		_saved_turn = game.state.view.turn
 		var save := Saves.write if now else Saves.write_aside
-		save.call(Saves.LAST, _played, engine.record(), _about_game(), game.journal.times, game.answers.all, game.journal.seen)
+		save.call(Saves.LAST, _played, engine.record(), _about_game(), game.journal.times, game.answers.all, game.journal.seen, game.highlights.biggest)
 
 
 func _notification(what: int) -> void:
@@ -570,6 +571,7 @@ func play_again() -> void:
 	# Answers to triggers are for one game. A game from the disk brought its own.
 	_played.erase("answers")
 	_played.erase("seen")
+	_played.erase("biggest")
 	if engine.start(_played.setup):
 		play(_played, true)
 	else:

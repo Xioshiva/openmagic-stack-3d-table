@@ -70,6 +70,8 @@ var hold := 0.0
 var rush := false
 ## What each seat did so far: {spells, damage: taken, mulligans, out: why it lost}.
 var tally: Array[Dictionary] = []
+## What stands out, for the end of the game.
+var highlights: Highlights
 ## The turn of the whole table: it is over when everybody has had theirs. The engine counts the turn of each player.
 var table_turn := 0
 
@@ -89,6 +91,7 @@ func _init(with_engine: RefCounted, with_setup: Dictionary, old_times: Variant =
 	engine = with_engine
 	setup = with_setup
 	journal = Journal.new(engine, old_times, old_seen)
+	highlights = Highlights.new(setup.seats.size())
 	for i in setup.seats.size():
 		tally.append({"spells": 0, "damage": 0, "mulligans": 0, "out": ""})
 	ask({"type": "look"}, false)
@@ -251,6 +254,7 @@ func ask(request: Dictionary, tell := true) -> bool:
 		_tapped = false
 	answers.follow(before.get("stack", []), state.view.stack)
 	journal.read(answer.events, _seen, answer.view, _follow)
+	highlights.look_at(answer.view.get("battlefield", []))
 	_seen = answer.seen
 	if tell:
 		changed.emit(answer.events)
@@ -370,6 +374,7 @@ func _count(event: Dictionary) -> void:
 		"damage":
 			if event.to.has("player"):
 				tally[event.to.player].damage += event.amount
+				highlights.strike(journal.who(event.source), event.to.player, event.amount)
 		"mulligan":
 			tally[event.player].mulligans += 1
 		"player_lost":
@@ -571,6 +576,28 @@ func always(answer: String) -> void:
 func concede() -> void:
 	ask({"type": "concede"})
 	await run()
+
+
+## What everybody may know about the cards that were never played, once the game is over: {hand, next, left, shown} by seat,
+## see "After the game" in the engine's docs/SESSION.md. Empty before, and on a server that does not tell it.
+func unplayed() -> Array:
+	return state.get("after", [])
+
+
+## Turns up the next card that this player would have drawn. Each player does so alone. A bot does it for whoever asks.
+func turn_up(at := seat) -> void:
+	_after("next_card", at)
+
+
+## Lets everybody see the hand of this player, and the cards that they turn up.
+func show_hand(at := seat) -> void:
+	_after("show_hand", at)
+
+
+func _after(what: String, at: int) -> void:
+	if at != seat:
+		engine.handle(at, {"type": what})
+	ask({"type": what if at == seat else "look"})
 
 
 func close() -> void:
