@@ -1,7 +1,7 @@
 class_name Places
 extends Node3D
 ## Shows on the cloth where everybody's cards belong: velvet in the player's colour with a gilded rim, and a
-## tray with a sign for each pile. Whoever's turn it is, their rim shines.
+## tray with a sign for each pile. Whoever's turn it is, their velvet glows and its rim shines.
 
 const SIGNS := {"library": 1.0, "graveyard": 2.0, "exile": 3.0, "command": 4.0}
 ## Shapes that both kinds of places are made of. `sign_of` says which pile it is.
@@ -118,7 +118,9 @@ void fragment() {
 	up = normalize(mix(vec3(fibre.x * 0.55, 1.0, fibre.y * 0.55), up, metal));
 	NORMAL = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * up, 0.0)).xyz);
 	ALBEDO = mix(velvet, mix(gold, color.rgb, 0.16) * mix(1.0, 0.8, mark), gilded);
-	EMISSION = color.rgb * (metal * lit * 0.9 * breath + aura * 0.32);
+	// The whole velvet glows, and more where its pattern is, so that one look over the table is enough.
+	float glow = (1.0 - gilded) * lit * mix(0.2, 0.34, pattern);
+	EMISSION = color.rgb * (metal * lit * 0.9 * breath + aura * 0.32 + glow);
 	METALLIC = gilded * 0.9;
 	ROUGHNESS = mix(mix(1.0, 0.72, pattern), 0.3, gilded);
 	SPECULAR = mix(mix(0.08, 0.24, pattern), 0.5, gilded);

@@ -192,6 +192,7 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 		pill.theme_type_variation = &"StepNow" if PHASES[i][1] == step else &"StepButton"
 	(_phases.get_child(-1) as Button).disabled = not game.can_skip()
 	_turn.text = "Turn %d\n%s" % [game.table_turn, game.state.names[view.active]] if view.turn else "Opening\nhands"
+	_turn.add_theme_color_override("font_color", colors[view.active].lerp(Style.CREAM, 0.3) if view.turn and view.active < colors.size() else Style.GOLD)
 	# A few cards begin a game within the game.
 	if view.get("within", 0):
 		_turn.text = "Inner game\n" + _turn.text
