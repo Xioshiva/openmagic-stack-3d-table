@@ -394,12 +394,12 @@ func write(card: Dictionary, on_battlefield: bool, printed_strength: String, cou
 	if card.is_empty() or not on_battlefield or count == 0:
 		_show_words([], "", false)
 		return
-	var notes := PackedStringArray()
+	# The red number says how much damage there is, and the green one that there are counters, so those come last.
+	var notes := Gained.few(Gained.sorted(gained) + Wording.notes(card, false), Gained.POINTED if pointed_at else Gained.AT_REST)
+	# They lie over the type of the card, so that its picture can be seen, and under the mouse, where there are more, in the middle.
+	_notes.position.z = -0.012 if notes.is_empty() else -0.002 if pointed_at else HEIGHT * 0.07
 	if count > 1:
-		notes.append("×%d" % count)
-	# The red number says it.
-	notes.append_array(Wording.notes(card, false))
-	notes.append_array(gained)
+		notes.insert(0, "×%d" % count)
 	var sick := Wording.has_summoning_sickness(card)
 	# The letters above it say so already, and words would cover the picture of every new creature.
 	if sick and (pointed_at or not Zzz.are_shown):

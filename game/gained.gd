@@ -14,8 +14,13 @@ const RULES := {
 	"no_combat_damage": "Deals no combat damage", "damage_by_toughness": "Deals damage by toughness",
 	"as_though_unblocked": "Hits as if unblocked", "exiled_instead_of_dying": "Exiled if it dies", "always_regenerates": "Regenerates",
 }
-## So many stand on a card on the table. More would cover its picture.
+## So many stand in lists, on a card on the table, and on that card under the mouse. More would cover it.
 const MOST := 3
+const AT_REST := 2
+const POINTED := 6
+## These come first where there is no room for all: nobody sees them otherwise. For most others there is a sign, see
+## KeywordSigns.
+const FIRST: Array[String] = ["Can't", "Must", "Doesn't", "Only", "Protection", "Indestructible", "Hexproof"]
 
 
 ## "Indestructible", "Protection from red", "Can't be blocked": all of it in words. `printed` is the definition of the card, and
@@ -42,9 +47,15 @@ static func lost(card: Dictionary, printed: Dictionary) -> PackedStringArray:
 	return PackedStringArray(_beyond(_list(printed, "keywords"), _list(card.now, "keywords")).map(_told))
 
 
+## The same with what matters most in front.
+static func sorted(all: PackedStringArray) -> PackedStringArray:
+	var first := Array(all).filter(func(one: String) -> bool: return FIRST.any(one.begins_with))
+	return PackedStringArray(first + Array(all).filter(func(one: String) -> bool: return one not in first))
+
+
 ## The same for writing it on a card: the first of these words, and how many more there are.
-static func few(all: PackedStringArray) -> PackedStringArray:
-	var out := all if all.size() <= MOST else all.slice(0, MOST - 1) + PackedStringArray(["+%d more" % (all.size() - MOST + 1)])
+static func few(all: PackedStringArray, most := MOST) -> PackedStringArray:
+	var out := all if all.size() <= most else all.slice(0, most - 1) + PackedStringArray(["+%d more" % (all.size() - most + 1)])
 	# There are no signs for mana in large letters.
 	return PackedStringArray(Array(out).map(func(one: String) -> String: return one.replace("{", "").replace("}", "")))
 

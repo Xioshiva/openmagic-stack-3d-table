@@ -2822,11 +2822,22 @@ func _test_gained() -> void:
 	var card := Card3D.new()
 	root.add_child(card)
 	knight[0].now.keywords.append({"protection": {"color": "W"}})
-	card.write(knight[0], true, "1/1", 1, Gained.few(Gained.words(knight[0], knight[1])))
+	card.write(knight[0], true, "1/1", 1, Gained.words(knight[0], knight[1]))
 	_check(card._notes.text == "Indestructible\nProtection from white", "the card on the table tells it: " + card._notes.text)
 	_check((card._notes_plate.mesh as PlaneMesh).size.x <= Card3D.WIDTH, "without reaching over its edge")
 	card.write_again()
 	_check(card._notes.text == "Indestructible\nProtection from white", "also after an option changed")
+	# With more of it, the card can still be seen, and all of it is told under the mouse.
+	var busy: Dictionary = knight[0].merged({"counters": {"+1/+1": 3}}, true)
+	var many := PackedStringArray(["Flying", "Ward 2", "Can't block"])
+	card.write(busy, true, "1/1", 1, many)
+	_check(card._notes.text == "Can't block\n+3 more", "too much on a card, or the wrong thing: " + card._notes.text)
+	_check(card._notes_plate.visible and (card._notes_plate.mesh as PlaneMesh).size.y < Card3D.HEIGHT * 0.3, "its words cover %s of it" % ((card._notes_plate.mesh as PlaneMesh).size.y / Card3D.HEIGHT))
+	card.pointed_at = true
+	_check(card._notes.text == "Can't block\nFlying\nWard 2\n3 × +1/+1", "not everything is there under the mouse: " + card._notes.text)
+	card.pointed_at = false
+	card.write(busy, true, "1/1", 2, many.slice(0, 1))
+	_check(card._notes.text == "×2\nFlying\n3 × +1/+1", "several of them: " + card._notes.text)
 	card.write(now.call("Adanto Vanguard")[0], true, "1/1")
 	_check(card._notes.text == "", "until it is over")
 	card.free()

@@ -520,7 +520,7 @@ func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefie
 		# Loyalty and defense go up and down all the time, so only a creature that changed stands out.
 		var printed: Dictionary = faces.definition.call(data.card)
 		var usual := Wording.printed_strength(printed) if "creature" in data.now.types else Wording.strength(data)
-		card.write(data, on_battlefield, usual, count, Gained.few(Gained.words(data, printed)))
+		card.write(data, on_battlefield, usual, count, Gained.words(data, printed))
 		card.fade(data.has("phased_out"))
 	card.shine(_glow_of(data, _fights, _foes))
 	if card.has_meta("takes_off"):
