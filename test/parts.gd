@@ -119,7 +119,7 @@ func _run() -> void:
 	_test_sickness()
 	_test_calm()
 	await _test_result()
-	_test_powers()
+	await _test_powers()
 	await _test_bursts()
 	_test_card_words()
 	await _test_resting()
@@ -137,6 +137,7 @@ func _run() -> void:
 	await _test_screens()
 	await _test_sounds()
 	await _test_told()
+	await _test_out()
 	await _test_room_to_start()
 	_test_messages()
 	await _test_formats()
@@ -144,6 +145,7 @@ func _run() -> void:
 	_test_idle()
 	_test_few_characters()
 	_test_unseen()
+	_test_sorrow()
 	_test_bodies()
 	_test_arms()
 	await _test_seats()
@@ -688,6 +690,171 @@ func _test_keyword_moments(view: TableView, me: int, heard: Array[String]) -> vo
 		_check(view.moments.get_child_count() == 0, "nothing of it stays")
 	view.game.settings.effects = true
 	view.use_settings()
+	await _test_more_moments(view, ids, me)
+
+
+## What these events begin: how many moments on the table, and how many on the two cards. All of it is gone afterwards.
+func _begins(view: TableView, events: Array) -> Array:
+	view._story.tell(events.map(func(e: Dictionary) -> Dictionary: return {"event": e, "text": ""}))
+	var of_cards := func() -> int:
+		return view.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool:
+			return m.get_parent() is Card3D and m.material_override in KeywordMoments._paints.values() and not m.is_queued_for_deletion()).size()
+	var out := [view.moments.get_child_count(), of_cards.call()]
+	for i in 100:
+		if view.moments.get_child_count() == 0 and of_cards.call() == 0:
+			break
+		await create_timer(0.05).timeout
+	_check(view.moments.get_child_count() == 0 and of_cards.call() == 0, "nothing of it stays")
+	return out
+
+
+func _test_more_moments(view: TableView, ids: Array, me: int) -> void:
+	var a: Card3D = view.cards[ids[0]]
+	var b: Card3D = view.cards[ids[1]]
+	var have := func(mine: Array, theirs: Array, mine_too := {}, theirs_too := {}) -> void:
+		var one := _permanent(ids[0], me, "creature").merged(mine_too, true)
+		var other := _permanent(ids[1], 1 - me, "creature").merged(theirs_too, true)
+		one.now.merge({"keywords": mine, "colors": []})
+		other.now.merge({"keywords": theirs, "colors": []})
+		a.write(one, true, "1/1")
+		b.write(other, true, "1/1")
+	var attack := [{"type": "attackers_declared", "player": me, "attackers": [ids[0]]}]
+	var hit := {"type": "damage", "source": ids[0], "to": {"object": ids[1]}, "amount": 1, "combat": true}
+	var back := {"type": "damage", "source": ids[1], "to": {"object": ids[0]}, "amount": 1, "combat": true}
+	var first := {"type": "step_began", "step": "first_strike_damage"}
+	var then := {"type": "step_began", "step": "combat_damage"}
+	have.call(["haste"], [], {"sick": true})
+	_check(await _begins(view, attack) == [1, 0], "who attacks on the turn it came rushes")
+	have.call(["haste"], [])
+	_check(await _begins(view, attack) == [0, 0], "but not later")
+	have.call(["vigilance", "menace"], [])
+	_check(await _begins(view, attack) == [1, 1], "an eye opens, and jaws close")
+	have.call(["vigilance"], [], {"tapped": true})
+	_check(await _begins(view, attack) == [0, 0], "no eye opens on a tapped card")
+	have.call(["first_strike"], [])
+	_check(await _begins(view, [first, hit]) == [1, 0], "a cut before the others strike")
+	_check(await _begins(view, [then, hit]) == [0, 0], "and none together with them")
+	have.call(["double_strike"], [])
+	_check(await _begins(view, [first, hit, then, hit, back]) == [2, 0], "two cuts for who strikes twice")
+	have.call([], ["reach", "defender"])
+	_check(await _begins(view, [{"type": "blocked", "blocker": ids[1], "attacker": ids[0], "first": true}]) == [1, 0], "a wall, and no threads for what walks")
+	have.call(["flying"], ["reach"])
+	_check(await _begins(view, [{"type": "blocked", "blocker": ids[1], "attacker": ids[0], "first": true}]) == [1, 1], "threads and a net for what flies")
+	have.call([], ["ward"])
+	var aimed := {"type": "became_target", "target": {"object": ids[1]}, "item": ids[0], "by": me}
+	var wards := {"type": "ability_triggered", "player": 1 - me, "source": ids[1], "item": -5, "targets": []}
+	_check(await _begins(view, [wards]) == [0, 0], "another ability of a creature with ward is no ward")
+	_check(await _begins(view, [aimed, wards]) == [0, 1], "letters rise when somebody aims at it")
+	_check(await _begins(view, [{"type": "countered", "item": ids[0]}]) == [1, 0], "and a bolt hits whoever did not pay")
+	_check(await _begins(view, [{"type": "countered", "item": ids[0]}]) == [0, 0], "once")
+	_check(await _begins(view, [aimed, wards, {"type": "resolved", "item": ids[0]}, {"type": "countered", "item": ids[0]}]) == [0, 1], "but not whoever paid")
+	# What lies on the battlefield is what the engine says, so these two lie there now.
+	var state: Dictionary = view.game.state
+	var was: Array = state.view.battlefield
+	var decision: Variant = state.decision
+	have.call([], ["indestructible", "hexproof"], {}, {"damage": 1})
+	state.view.battlefield = [a.data, b.data]
+	_check(await _begins(view, [then, hit]) == [0, 1], "what others die from turns it to steel")
+	_check(await _begins(view, [then, hit, hit]) == [0, 1], "once, however many hit it")
+	b.data.damage = 0
+	_check(await _begins(view, [then, hit]) == [0, 0], "and a scratch does not")
+	a.data.now.keywords = ["deathtouch"]
+	a.write(a.data, true, "1/1")
+	_check(await _begins(view, [then, hit]) == [0, 2], "but poison does, after it covered it")
+	state.decision = {"player": me, "kind": {"choose_target": {"source": 7, "index": 0}}, "options": [{"choice": {"target": {"object": ids[0]}}, "text": ""}]}
+	var announced: Variant = state.view.get("announcing")
+	if view.game.my_turn_to_choose():
+		state.view.announcing = {"source": 7, "card": null, "name": "", "text": "Target creature you control fights target creature you don't control.", "controller": me}
+		_check(not view._story.is_safe(ids[1]), "no shield if only own creatures are wanted")
+		state.decision.kind.choose_target.index = 1
+		_check(view._story.is_safe(ids[1]), "but for the second target, which is somebody else's")
+		state.decision.kind.choose_target.index = 0
+		state.view.announcing.text = "Target creature gets +3/+3 until end of turn."
+		_check(await _begins(view, []) == [0, 1], "a shield stands over what cannot be chosen")
+		_check(await _begins(view, []) == [0, 0], "only when you begin to choose")
+		_check(view._story.refuse(ids[1]) and not view._story.refuse(ids[0]), "and again if you try it")
+		state.decision.options = [{"choice": {"target": {"player": me}}, "text": ""}]
+		_check(not view._story.is_safe(ids[1]), "but not if no creature can be chosen")
+	else:
+		_check(false, "it is my turn to choose in this test")
+	state.view.announcing = announced
+	state.decision = decision
+	state.view.battlefield = was
+	await _begins(view, [])
+
+
+## Two of four give up at once: they put their cards down and weep, and the game goes on without them.
+func _test_out() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	main.remember = false
+	root.add_child(main)
+	while not main.start:
+		await process_frame
+	main.start.wish.merge({"opponents": 3, "format": "open", "deck": ""}, true)
+	main.start._fill()
+	main._settings.delay = 0.0
+	main.start._begin()
+	for i in 1200:
+		if main.view and main.game.my_turn_to_choose() and not main.view._undealt and main._sounds._ours.size() == Sounds.files().size():
+			break
+		await process_frame
+	var view: TableView = main.view
+	var game: TableGame = main.game
+	var me := game.seat
+	_check(view.people.size() == 4 and me == 0, "four play")
+	var heard: Array[String] = []
+	main._sounds.began.connect(func(name: String) -> void: heard.append(name))
+	for i in 60:
+		if view._hands[1] and view._hands[2] and view._hands[3]:
+			break
+		await create_timer(0.1).timeout
+	var held: Array = [1, 2, 3].map(func(seat: int) -> int: return view._hands[seat].size())
+	_check(held.min() > 0, "the others hold cards: %s" % [held])
+	for seat: int in [1, 2]:
+		_check(game.engine.handle(seat, {"type": "concede", "seen": 0}).type == "update", "anybody can give up at any time")
+	game.ask({"type": "look"})
+	_check(game.state.view.result == null and game.state.view.players[1].lost and game.state.view.players[2].lost, "two are out, two play on")
+	var words: Array = view.hud._announced
+	_check(words.size() == 2 and not words[0].get_rect().grow(-9).intersects(words[1].get_rect().grow(-9)), "both names can be read: %s" % [words.map(func(one: Label) -> Rect2: return one.get_rect())])
+	await create_timer(1.4).timeout
+	_check(view.people.map(func(one: TableCharacter) -> bool: return one.beaten) == [false, true, true, false], "only those who are out give up")
+	_check(heard.count("loss") in [1, 2], "that is heard: %s" % [heard])
+	_check(view.effects.find_children("*", "GPUParticles3D", true, false).size() > 0, "smoke rises from their fire")
+	_check(game.is_over() or game.my_turn_to_choose() or game.running, "the game does not wait for them")
+	for seat: int in [1, 2]:
+		_check(view._hands[seat].size() == held[seat - 1] and view.people[seat].holding == 0, "they let go of their cards, which still lie there")
+		for card: Card3D in view._hands[seat]:
+			var at := card.goal.origin
+			_check(at.y < Look.TABLE_HEIGHT + 0.06 and card.goal.basis.y.normalized().y < -0.95, "face down, on the table: %s" % at)
+	_check(view._hands[3].size() == held[2] and view.people[3].holding == held[2], "the last one still holds them")
+	await create_timer(TableView.LIES + 1.0).timeout
+	_check(view.hud._announced.is_empty(), "the words have faded")
+	_check(view._hands[1].is_empty() and view._hands[2].is_empty() and view._clearing.is_empty(), "later they are gone")
+	# Somebody who was only out of a game within the game sits up again, and nobody gives up twice.
+	game.state.view.players[1].lost = false
+	view._story.tell([])
+	_check(not view.people[1].beaten and view.people[2].beaten, "back in the game around it nobody is sad")
+	game.state.view.players[1].lost = true
+	view._story.tell([])
+	_check(view.people[1].beaten and view.people[1].idle.habit == "", "what happened before we came is not told")
+	view.people[1]._process(0.02)
+	_check(view.people[1].slump > 0.7, "but seen")
+	# Whoever falls in a fight gives up when the blow arrives, not before.
+	game.state.view.players[3].lost = true
+	view._story.tell([{"type": "damage", "source": view.cards.keys()[0], "to": {"player": 3}, "amount": 40, "combat": true}, {"type": "player_lost", "player": 3, "reason": "life"}].map(func(e: Dictionary) -> Dictionary: return {"event": e, "text": ""}))
+	_check(not view.people[3].beaten, "the blow is still on its way")
+	await create_timer(1.0).timeout
+	_check(view.people[3].beaten, "and then it has hit")
+	# The end: one wins, and who was out stays as they are.
+	game.engine.handle(3, {"type": "concede", "seen": 0})
+	game.ask({"type": "look"})
+	_check(game.is_over(), "the last one is left")
+	await create_timer(0.3).timeout
+	_check(view.people[3].beaten and not view.people[0].beaten and view.people[0].feeling == "happy", "one is happy")
+	main.leave()
+	for i in 3:
+		await process_frame
+	main.free()
 
 
 # ---- Where cards lie ----
@@ -1430,25 +1597,56 @@ func _test_powers() -> void:
 	var about := _permanent(1, 0, "creature")
 	_check(CardPowers.of(about) == 0, "a card without keywords has none")
 	about.now.keywords = ["vigilance", {"ward": {"mana": "{2}"}}, "trample", "flying"]
-	_check(CardPowers.of(about) == CardPowers.FLYING | CardPowers.TRAMPLE, "keywords are read, also beside those with a cost")
+	_check(CardPowers.of(about) == CardPowers.FLYING | CardPowers.TRAMPLE | CardPowers.VIGILANCE | CardPowers.WARD, "keywords are read, also those with a cost")
+	var fast := _permanent(1, 0, "creature")
+	fast.now.keywords = ["first_strike", "double_strike", "banding"]
+	_check(CardPowers.of(fast) == CardPowers.DOUBLE_STRIKE, "one sign says that it strikes first and twice")
 	var all := 0
 	for word: String in CardPowers.BITS:
 		_check(CardPowers.BITS[word] == 1 << CardPowers.BITS.values().find(CardPowers.BITS[word]) and not all & CardPowers.BITS[word], "%s has a bit of its own, at its place" % word)
 		all |= CardPowers.BITS[word]
 	var vehicle := about.duplicate(true)
 	vehicle.now.types = ["artifact"]
-	_check(CardPowers.of(vehicle) == 0, "what is no creature does not fly")
+	_check(CardPowers.of(vehicle) == CardPowers.WARD, "what is no creature does not fly, but it can have ward")
 	var card := Card3D.new()
 	root.add_child(card)
 	card.write(_permanent(1, 0, "creature"), true, "1/1")
 	_check(card.signs == null, "nothing is made for a card without keywords")
 	card.write(about, true, "1/1")
 	_check(card.signs != null and card.signs.visible, "a card shows its keywords")
-	_check(card.signs.get_instance_shader_parameter("signs") == 2 << 5, "the highest place is for the wings")
+	_check(card.signs.get_instance_shader_parameter("signs") == (10 << 5 | 2 << 10 | 8 << 15), "the highest place is for the wings, and then comes what always shows")
 	var nurse := _permanent(1, 0, "creature")
 	nurse.now.keywords = ["lifelink", "trample"]
 	card.write(nurse, true, "1/1")
 	_check(card.signs.get_instance_shader_parameter("signs") == (2 | 4 << 5), "without wings the signs begin there, without gaps")
+	var hero := _permanent(1, 0, "creature")
+	hero.now.keywords = CardPowers.BITS.keys()
+	card.write(hero, true, "1/1")
+	var signs: int = card.signs.get_instance_shader_parameter("signs")
+	_check(signs >> (5 * KeywordSigns.MOST) == 0 and signs >> (5 * (KeywordSigns.MOST - 1)) > 0, "no more signs than fit on a card: %x" % signs)
+	var seen := func() -> int: return card.signs.get_instance_shader_parameter("shown")
+	_check(seen.call() == CardPowers.ALWAYS, "hexproof and ward show all the time, and nothing else")
+	card.pointed_at = true
+	_check(seen.call() == CardPowers.of(hero), "whoever points at a card sees all of its keywords")
+	card.pointed_at = false
+	card.signs.stir(CardPowers.INDESTRUCTIBLE)
+	_check(seen.call() == CardPowers.ALWAYS | CardPowers.INDESTRUCTIBLE, "what matters for a moment shows")
+	await create_timer(1.4).timeout
+	_check(seen.call() == CardPowers.ALWAYS, "and goes again")
+	card.signs.allow(CardPowers.ALWAYS | CardPowers.FOR_FIGHTS)
+	card.signs.allow(CardPowers.ALWAYS)
+	await create_timer(KeywordSigns.WAITS + 0.2).timeout
+	_check(seen.call() == CardPowers.ALWAYS, "steps that pass by at once change nothing")
+	card.signs.allow(CardPowers.ALWAYS | CardPowers.FOR_FIGHTS)
+	await create_timer(KeywordSigns.WAITS + 0.2).timeout
+	_check(seen.call() == (CardPowers.ALWAYS | CardPowers.FOR_FIGHTS) & CardPowers.of(hero), "in a fight, its words show")
+	var matter := func(step: String, active := 0, in_danger := false) -> int: return CardPowers.that_matter(hero, step, active, in_danger)
+	_check(matter.call("postcombat_main") == CardPowers.ALWAYS, "after the fight all is calm")
+	_check(matter.call("declare_blockers") & CardPowers.DEFENDER and not matter.call("precombat_main") & CardPowers.DEFENDER, "defender only matters in a fight")
+	_check(matter.call("end", 0, true) & CardPowers.INDESTRUCTIBLE, "in danger it says that it cannot be destroyed")
+	_check(not matter.call("precombat_main") & CardPowers.HASTE, "haste does not matter for who has been here for long")
+	hero.sick = true
+	_check(matter.call("precombat_main") & CardPowers.HASTE and not matter.call("postcombat_main") & CardPowers.HASTE and not matter.call("precombat_main", 1) & CardPowers.HASTE, "but for who came this turn and can still attack")
 	card.write(about, true, "1/1", 0)
 	_check(not card.signs.visible, "but not below the top of a pile")
 	card.write(about, true, "1/1")
@@ -2946,6 +3144,60 @@ func _test_unseen() -> void:
 			one.feel("happy", 30)
 		shut += int(one.laugh() > 0.5)
 	_check(shut > 60 and shut < 250, "laughs come and go: %d of 600" % shut)
+	one.free()
+
+
+## Whoever is out takes fright, sinks down, weeps for a while and stays sad.
+func _test_sorrow() -> void:
+	var one := TableCharacter.pawn(Color.RED)
+	root.add_child(one)
+	var wait := func(seconds: float) -> void:
+		for i in roundi(seconds * 50):
+			one._process(0.02)
+	var high := func() -> float: return one._head.global_position.y
+	wait.call(1)
+	var upright: float = high.call()
+	one.give_up()
+	wait.call(0.3)
+	_check(one.fright > 0.9 and one.slump < 0.01 and high.call() > upright, "first comes a fright")
+	wait.call(2.2)
+	_check(one.fright == 0 and one.slump > 0.95 and one.weeps > 0.9 and high.call() < upright - 0.02, "then it sinks down and weeps: %.2f, %.2f" % [one.slump, one.weeps])
+	_check(one.idle.habit == "weep" and one._tears.are_falling() and one._frown.visible and not one._mouth.visible, "with its face in its hands, and with tears")
+	for side: Node3D in [one._arm, one._other_arm]:
+		_check(side.position.distance_to(one._body.transform * one._head.position) < 0.3, "the hands are at the face: %s" % side.position)
+	wait.call(6)
+	_check(one.weeps == 0 and one.slump > 0.7 and one.idle.habit == "" and one.idle.pose == "table", "later it only sits there")
+	one.feel("happy", 1)
+	wait.call(1.5)
+	_check(one.feeling == "sad" and one.strength > 0, "what it feels in between passes")
+	var wept := false
+	for i in 50 * 30:
+		one._process(0.02)
+		wept = wept or one._tears.are_falling()
+		if one.idle.habit:
+			_check(false, "whoever is sad finds nothing to do: %s" % one.idle.habit)
+			break
+	_check(wept, "a last tear falls now and then")
+	one.take_heart()
+	wait.call(6)
+	_check(one.slump == 0 and not one._frown.visible and not one._tears.are_falling() and absf(high.call() - upright) < 0.02, "and it can sit up again")
+	one.free()
+	one = TableCharacter.pawn(Color.RED)
+	root.add_child(one)
+	one.give_up(true)
+	one._process(0.02)
+	_check(one.slump > 0.7 and one.fright == 0 and one.weeps == 0 and one.idle.habit == "", "who was out long ago does not do it all again")
+	one.go_free()
+	_check(not one.beaten and not one.idle.grieves, "nobody takes that along to another table")
+	one.free()
+	one = TableCharacter.pawn(Color.RED)
+	root.add_child(one)
+	one.give_up(false, false)
+	var moved := 0.0
+	for i in 150:
+		one._process(0.02)
+		moved = maxf(moved, one.fright + one.weeps + absf(one.sob))
+	_check(one.slump > 0.7 and moved == 0 and not one._tears and one.idle.habit == "", "without effects it only sinks down")
 	one.free()
 
 

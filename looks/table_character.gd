@@ -220,7 +220,7 @@ func animate(delta: float) -> void:
 	if not _head:
 		return
 	var time: float = _time * temper.pace
-	var sad := strength if feeling == "sad" else 0.0
+	var sad := strength * (1 - fright) if feeling == "sad" else 0.0
 	_body.transform = Transform3D(Basis(Vector3.RIGHT, 0.3 * slump - 0.13 * fright + 0.02 * sob), Vector3(0, SEAT, 0)) * Transform3D(Basis.IDENTITY, Vector3(0, -SEAT, 0))
 	var there := _body.to_local(looking_at) - _head.position
 	gaze.follow(Vector2(atan2(there.x, there.z), atan2(there.y, Vector2(there.x, there.z).length())), atan2(wide / 2, there.length()), temper, delta)
@@ -236,8 +236,8 @@ func animate(delta: float) -> void:
 		# The inner ends go up.
 		brow.rotation.z = signf(brow.position.x) * lerpf(0.1, -0.42, maxf(sad, fright * 0.5))
 		brow.position.y = 0.072 + 0.02 * fright + 0.006 * sad
-	var jump := absf(sin(time * 9)) * 0.03 if feeling in ["happy", "surprised"] else -0.03 if feeling == "sad" else 0.0
-	_head.position.y = 0.95 + sin(time * 1.8) * 0.004 + jump * strength - 0.03 * slump + 0.025 * fright
+	var jump := absf(sin(time * 9)) * 0.03 * strength if feeling in ["happy", "surprised"] else -0.03 * sad
+	_head.position.y = 0.95 + sin(time * 1.8) * 0.004 + jump - 0.03 * slump + 0.025 * fright
 	# The hands hang around the body. The right one goes to the table, and the left one holds the cards.
 	_grip = move_toward(_grip, 1.0 if holding > 0 else 0.0, delta * 2)
 	var played := sin(_gesture * PI)

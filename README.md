@@ -156,12 +156,23 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   damage from commanders, and their life while something hides its fire. Whoever chooses with the keyboard
   sees names and numbers for everybody.
 - Cards face their owner, as on a real table, and numbers on them face you, larger the farther away they are. **Options** can turn all cards to you.
-- Creatures show their keywords: what flies hovers over the cloth on small wings, and at the left edge of the card are a
-  bull for trample, a skull for deathtouch and a heart for lifelink. In a fight more happens: wings open, a
-  creature that tramples tears the ground as far as the player behind the blocker, poison runs over what was touched, and
-  life flows to whoever gains it.
+- Cards show their keywords: what flies hovers over the cloth on small wings, and at the left edge of the card are a
+  bull for trample, a skull for deathtouch, a heart for lifelink, a sword for first strike and two for double strike, a
+  flash for haste, an eye for vigilance, a shield for hexproof, a star in a ring for ward, a diamond for indestructible,
+  an angry face for menace, a bow for reach and a tower for defender. They show while they matter: what is for fights
+  from the beginning of combat to its end, haste for who came this turn until the attack, indestructible for who fights,
+  is damaged or aimed at, and hexproof and ward always. Point at a card to see all that it has. More happens at the
+  moment itself: wings open, a
+  creature that tramples tears the ground as far as the player behind the blocker, poison runs over what was touched,
+  life flows to whoever gains it, a blade cuts before the others strike, streaks stay behind who attacks on the turn it
+  came, an eye opens on who attacks without tapping, jaws close around what one alone cannot block, a net catches what
+  flies, a wall rises, letters stand around who has ward until a bolt hits whoever does not pay, and what cannot be
+  destroyed turns to steel. When you choose a target, a shield stands over what hexproof keeps from you.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
   drag over the table.
+- Whoever is out of the game takes fright, sinks down with their face in their hands and weeps, while their fire goes out
+  and their cards lie before them. The others look at them for a moment, and the game goes on at once. Without **blows,
+  sparks and the shaking view** in the options they only sink down. The small pictures beside the names mourn as well.
 - **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
   tapped, cast, countered, attacked with and lost. Point at the name of a card to see it. You can search, leave out kinds
   of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
@@ -239,6 +250,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/curtain.gd` | The night sky that hides what is not ready yet, and burns away | Change its shader |
 | `looks/arm.gd` | Bends an arm of a skeleton to a point, never further than a wrist goes, and closes its fingers around cards | Reuse it with any skeleton that has the bones in [the README of looks](looks/README.md) |
 | `looks/idle.gd` | What characters do who hold no cards or wait: how their hands lie, and habits such as stretching, scratching or nodding off | Add to `POSES` and `HABITS`, or set `rest` in your look |
+| `looks/tears.gd` | Tears that fall from the eyes of whoever is out of the game | Change their size and how they fall, or `give_up` in `table_character.gd` for the rest of it |
 | `looks/dye.gd` | Gives a character other colours when it sits at the table a second time | Change its shader, or the colours under `again` in your look |
 | `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
@@ -251,9 +263,9 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
 | `view/view_menu.gd` | The menu that folds open to the views of the table | Add one in `offer`, and what it does to `look_from` in `table_view.gd` |
 | `view/zzz.gd` | Letters that rise from creatures with summoning sickness | Change its shader, or leave it out in `card_3d.gd` |
-| `view/card_powers.gd` | Which keywords the table shows with signs and effects, read from what the engine says about a card | Add one to `BITS` |
-| `view/keyword_signs.gd` | The signs at the edge of a card, its wings, and the mist, light and cracks around it, all drawn by one shader | Add a colour, a shape in `icon` and something in `around` for each new one, or leave it out in `card_3d.gd` |
-| `view/keyword_moments.gd` | What happens when a keyword matters: wings open, poison runs over a card, life streams to its player, the ground tears | Change the shaders, or leave out the calls in `table_story.gd` |
+| `view/card_powers.gd` | Which keywords the table shows with signs and effects, read from what the engine says about a card, and in which steps they matter | Add one to `BITS`, and to `FOR_FIGHTS` if it is for fights |
+| `view/keyword_signs.gd` | The signs at the edge of a card, its wings, and the mist, light and cracks around it, all drawn by one shader | Add a colour, a shape in `icon` and, if it has any, something in `around` for each new one, or leave it out in `card_3d.gd` |
+| `view/keyword_moments.gd` | What happens when a keyword matters: wings open, poison runs over a card, a blade cuts, an eye opens, a shield closes, and one more for each of the others | Change the shaders, or leave out the calls in `table_story.gd` |
 | `view/card_drawer.gd` | Draws cards as text, with an own sign for each type | Change the drawing |
 | `view/quality.gd` | The parts of the graphics, and what Low, Medium and High mean | Change the levels, or hide things of your own with `Quality.only(node, "scenery")` |
 | `looks/model_loader.gd` | Reads glTF files while the program runs, with smaller pictures and simpler shapes for far away | Reuse it in any Godot project |

@@ -69,6 +69,8 @@ var _showcase_until := 0
 var _showcase_on := false
 var _preview_right := false
 var _nudge: Tween
+## The big words that are there now.
+var _announced: Array[Label] = []
 var _over := false
 var _summary: Summary
 var _menu: Control
@@ -801,7 +803,7 @@ func _usable_now() -> Dictionary:
 	return out
 
 
-## Big words over the table that fade by themselves.
+## Big words over the table that fade by themselves. What is told at the same time stands in lines below each other.
 func announce(text: String) -> void:
 	var words := Style.label(text, 60, Style.GOLD, true)
 	Polish.gild(words)
@@ -812,13 +814,18 @@ func announce(text: String) -> void:
 	words.reset_size()
 	words.pivot_offset = words.size / 2
 	words.position = Vector2((_root.size.x - words.size.x) / 2, _root.size.y * 0.3)
+	for other: Label in _announced:
+		words.position.y = maxf(words.position.y, other.position.y + other.size.y * 0.85)
+	_announced.append(words)
 	words.modulate.a = 0
 	words.scale = Vector2.ONE * 0.85
 	var move := create_tween().set_parallel()
 	move.tween_property(words, "modulate:a", 1.0, 0.18)
 	move.tween_property(words, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	move.tween_property(words, "modulate:a", 0.0, 0.4).set_delay(0.95)
-	move.chain().tween_callback(words.queue_free)
+	move.chain().tween_callback(func() -> void:
+		_announced.erase(words)
+		words.queue_free())
 
 
 ## A short message in the middle of the screen.
