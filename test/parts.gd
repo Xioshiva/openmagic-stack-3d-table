@@ -3995,7 +3995,8 @@ func _test_picking() -> void:
 	for i in 30:
 		signs._process(0.05)
 	_check(signs._signs.all(func(one: Node3D) -> bool: return not one.visible), "the rings go when the choice is over")
-	await _test_aiming(main)
+	_test_aiming(main)
+	_test_veil(main)
 	main.leave()
 	for i in 3:
 		await process_frame
@@ -4044,6 +4045,71 @@ func _test_aiming(main: Node) -> void:
 	input.hovered = null
 	main.game.state.decision = asked
 	view._sort_options()
+
+
+## While something on the table has to be chosen, only that keeps its light.
+func _test_veil(main: Node) -> void:
+	var view: TableView = main.view
+	var veil := view._veil
+	var asked: Dictionary = main.game.state.decision
+	var held: Array = view.hand.cards
+	var source: int = held[0].id
+	var ask := func(kind: Variant, whom: Array) -> void:
+		main.game.state.decision = {"player": 0, "question": "", "kind": kind, "options": range(whom.size()).map(func(i: int) -> Dictionary: return {"index": i, "text": "", "choice": {"target": whom[i]}})}
+		view._sort_options()
+		view.darken()
+	var bright := func() -> Array: return view.cards.values().filter(func(c: Card3D) -> bool: return c.spared).map(func(c: Card3D) -> int: return c.id)
+	var players := func() -> Array: return range(4).filter(func(seat: int) -> bool: return view._lives[seat].spared)
+	var fade := func() -> void:
+		veil._process(1)
+		view.hand.follow(1)
+	# For the question about the first hand, the hand is up.
+	var up := view.hand.asked_for
+	view.hand.asked_for = false
+	view.darken()
+	fade.call()
+	_check(veil.goal == 0 and not veil.visible and bright.call().is_empty() and players.call().is_empty(), "it is dark while a hand is kept")
+	ask.call({"choose_target": {"source": source}}, [{"player": 2}, {"player": 3}])
+	fade.call()
+	_check(veil.visible and veil.dark == Veil.DARK, "it does not get dark")
+	_check(bright.call() == [source] and players.call() == [2, 3], "these stay bright: %s and the players %s" % [bright.call(), players.call()])
+	for seat in 4:
+		var marked := func(part: MeshInstance3D) -> bool: return part.material_overlay != null
+		var parts := view.people[seat].find_children("*", "MeshInstance3D", true, false)
+		_check(parts.all(marked) if seat >= 2 else not parts.any(marked), "the character of seat %d has the wrong light" % seat)
+	_check(held[0]._aura.visible == (held[0].glow != "none") and view.hand._sheet.modulate.r == 1, "the card that is used is dark")
+	ask.call({"choose_target": {"source": -1}}, [{"player": 2}])
+	fade.call()
+	_check(is_equal_approx(view.hand._sheet.modulate.r, 1 - Veil.DARK), "the hand is as bright as before: %f" % view.hand._sheet.modulate.r)
+	# Choosing in the hand alone, or doing this and that, needs no darkness. What was bright stays so until it is light again.
+	ask.call({"choose": {"source": source}}, [{"object": held[1].id}])
+	_check(veil.goal == 0 and players.call() == [2], "it is dark while a card in the hand is chosen")
+	ask.call("priority", [{"player": 2}])
+	_check(veil.goal == 0, "it is dark while the player may do anything")
+	fade.call()
+	_check(not veil.visible and bright.call().is_empty() and players.call().is_empty() and view.hand._sheet.modulate.r == 1, "something stays dark")
+	_check(not view.people[2].find_children("*", "MeshInstance3D", true, false).any(func(part: MeshInstance3D) -> bool: return part.material_overlay != null), "a character is still marked")
+	# In a fight, only once it is asked whom a creature fights, and not as dark.
+	var fight := func(picked: Array) -> void:
+		var options := [1, 2].map(func(seat: int) -> Dictionary: return {"index": seat, "text": "", "choice": {"attack": {"attacker": source, "defender": {"player": seat}}}})
+		main.game.state.decision = {"player": 0, "question": "", "kind": "declare_attackers", "options": options + [{"index": 0, "text": "", "choice": "done"}]}
+		main.game.fight.follow(main.game.state.decision, -2)
+		picked.map(main.game.fight.pick)
+		view._sort_options()
+		view.darken()
+	fight.call([])
+	_check(veil.goal == 0, "it is dark before a creature is picked")
+	fight.call([source])
+	_check(veil.goal == Veil.FIGHT and bright.call() == [source] and players.call() == [1, 2], "these could be attacked: %s" % [players.call()])
+	main.game.fight.put_back()
+	view.darken()
+	_check(veil.goal == 0, "it stays dark after the creature is put back")
+	main.game.state.decision = asked
+	main.game.fight.follow(asked, main.game.state.revision)
+	view._sort_options()
+	view.darken()
+	fade.call()
+	view.hand.asked_for = up
 
 
 ## The hand on the screen, and the blank cards that one's own character holds.

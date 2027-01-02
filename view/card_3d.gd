@@ -20,6 +20,7 @@ const HALO := 0.03
 static var _mesh: ArrayMesh
 static var _halo_mesh: ArrayMesh
 static var _halo_paint: ShaderMaterial
+static var _aura_paint: ShaderMaterial
 static var _edge_paint: ShaderMaterial
 static var _badge_font: Font
 static var _tap_sign: ImageTexture
@@ -66,9 +67,22 @@ var on_screen := false:
 				part.layers = HandView.LAYER if now else 1
 			# It is nowhere near the lamp that seems to shine on it.
 			_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if now else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+## Keeps its light while Veil darkens the table.
+var spared := false:
+	set(now):
+		if spared == now:
+			return
+		spared = now
+		for part: MeshInstance3D in [_body, _badge_plate, _notes_plate]:
+			Veil.spare(part, now)
+		if now and not _aura:
+			_aura = _new_halo(_aura_paint)
+		_show_glow()
 
 var _body: MeshInstance3D
 var _glow: MeshInstance3D
+## The same light once more, above the darkness.
+var _aura: MeshInstance3D
 ## How far around the table we look from, in radians. All words on cards can be read from there, see `turn_words`.
 static var facing := 0.0
 ## From where we look, and how many pixels of the screen something takes that is one metre high and one metre away.
@@ -126,6 +140,9 @@ func _init() -> void:
 		_mesh = _rounded(WIDTH, HEIGHT, 0.005, true)
 		_halo_mesh = _halo()
 		_halo_paint = _paint_of(HALO_CODE)
+		_aura_paint = _halo_paint.duplicate()
+		_aura_paint.set_shader_parameter("beside", true)
+		_aura_paint.render_priority = Veil.PRIORITY
 		_edge_paint = _paint_of(EDGE_CODE)
 		number_font()
 		_plate_paint = _paint_of(PLATE_CODE)
@@ -137,12 +154,7 @@ func _init() -> void:
 	_body.mesh = _mesh
 	_body.set_surface_override_material(2, _edge_paint)
 	add_child(_body)
-	_glow = MeshInstance3D.new()
-	_glow.mesh = _halo_mesh
-	_glow.material_override = _halo_paint
-	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_glow.hide()
-	add_child(_glow)
+	_glow = _new_halo(_halo_paint)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(WIDTH, 0.003, HEIGHT)
@@ -162,6 +174,16 @@ func _init() -> void:
 	_shade.top_level = true
 	_shade.hide()
 	add_child(_shade)
+
+
+func _new_halo(paint: ShaderMaterial) -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	out.mesh = _halo_mesh
+	out.material_override = paint
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	out.hide()
+	add_child(out)
+	return out
 
 
 func _label(at: Vector3, font_size: int) -> Label3D:
@@ -258,6 +280,8 @@ shader_type spatial;
 render_mode unshaded, shadows_disabled, depth_draw_never;
 instance uniform vec4 color : source_color = vec4(1.0);
 instance uniform float pace = 2.2;
+// Only what is beside the card
+uniform bool beside = false;
 varying vec2 at;
 varying float on_face;
 void vertex() { at = VERTEX.xz; on_face = step(0.0, VERTEX.y); }
@@ -274,6 +298,7 @@ void fragment() {
 	float breath = 0.88 + 0.12 * sin(TIME * pace + dot(NODE_POSITION_WORLD.xz, vec2(3.0)));
 	ALBEDO = color.rgb * mix(1.15, 1.7, max(line, on_face)) * breath;
 	ALPHA = clamp(mix(max(line, light * 0.8 * breath), edge, on_face), 0.0, 1.0) * color.a;
+	if (beside) ALPHA *= 1.0 - on_face;
 }"
 
 ## Paper, in as many layers as there are cards on the pile.
@@ -456,10 +481,7 @@ func shine(how: String) -> void:
 	if glow == how:
 		return
 	glow = how
-	_glow.visible = how != "none"
-	if how != "none":
-		_glow.set_instance_shader_parameter("color", GLOW[how])
-		_glow.set_instance_shader_parameter("pace", 5.0 if how in ["attack", "block", "picked", "pays"] else 2.2)
+	_show_glow()
 	if how == "pays" and not _taps:
 		_taps = _sign_for_tapping()
 		add_child(_taps)
@@ -482,6 +504,16 @@ static func _sign_for_tapping() -> Sprite3D:
 	out.render_priority = 2
 	out.double_sided = false
 	return out
+
+
+func _show_glow() -> void:
+	for halo: MeshInstance3D in [_glow, _aura]:
+		if not halo:
+			continue
+		halo.visible = glow != "none" and (halo == _glow or spared)
+		if halo.visible:
+			halo.set_instance_shader_parameter("color", GLOW[glow])
+			halo.set_instance_shader_parameter("pace", 5.0 if glow in ["attack", "block", "picked", "pays"] else 2.2)
 
 
 ## A small hop, when something happens to it.

@@ -15,7 +15,10 @@ var hovered: Card3D
 ## A card from the hand that follows the mouse.
 var dragged: Card3D
 ## A creature from which an arrow reaches to the mouse.
-var aiming: Card3D
+var aiming: Card3D:
+	set(card):
+		aiming = card
+		view.darken()
 ## Where the mouse is, also while it is over a button.
 var at := Vector2(-1, -1)
 

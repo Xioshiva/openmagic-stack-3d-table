@@ -37,10 +37,13 @@ var waiting: Array[Card3D] = []
 var is_up := false
 ## The question is about cards in the hand, so it stays up.
 var asked_for := false
+## Keeps its light while Veil darkens the table, because something in it can be chosen.
+var spared := true
 
 var _fan: Fan
 var _covered := 0.0
 var _stays := 0.0
+var _light := 1.0
 var _picture := SubViewport.new()
 var _camera := Camera3D.new()
 var _sheet := TextureRect.new()
@@ -179,6 +182,9 @@ func card_at(point: Vector2) -> Card3D:
 ## Moves the hand along with the camera of the table, and up or down. Comes after that camera and before the cards.
 func follow(delta: float) -> void:
 	_decide(delta)
+	# A hand that is up is read, also in the dark.
+	_light = move_toward(_light, 1.0 if spared or is_up else 1.0 - view.darkness(), delta / Veil.FADES)
+	_sheet.modulate = Color(_light, _light, _light)
 	var table := view.rig.camera
 	var now := table.global_transform
 	var wider := tan(deg_to_rad(table.fov) / 2) / tan(deg_to_rad(_angle) / 2) if _angle else 1.0

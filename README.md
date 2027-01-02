@@ -117,6 +117,7 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - Arrows show who fights whom and what a spell is aimed at. While you choose a target, an arrow goes from the spell or the
   card with the ability to your mouse, and to whatever a click would choose. A spell from your hand can be dragged onto its
   target too.
+- While you have to choose something on the table, only what you can choose stays bright, and everything else goes dark.
 - After an attack with creatures that have banding, click one, or drag it onto another one, to form a band. Those who
   fight together lie side by side, with a yellow arrow.
 - A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.

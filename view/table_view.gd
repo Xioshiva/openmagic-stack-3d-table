@@ -31,6 +31,7 @@ var _attraction_decks := {}  # seat: Card3D, only for players who have one
 var _lives: Array[LifeToken] = []
 var _pile_counts := {}
 var _arrows := Arrow3D.new()
+var _veil := Veil.new()
 var _coming := AttackWords.new()
 var _came_from := {}  # id: [zone, seat], for cards that are new on the table
 var _was := {}  # id before this change: Card3D
@@ -102,6 +103,8 @@ func _ready() -> void:
 	_back.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	add_child(_places)
 	add_child(_arrows)
+	add_child(_veil)
+	_veil.gone.connect(_spare.bind({}))
 	add_child(_coming)
 	add_child(effects)
 	add_child(moments)
@@ -281,6 +284,7 @@ func refresh(events: Array) -> void:
 	_place_cards()
 	_place_hidden_cards()
 	_draw_arrows()
+	darken()
 	_show_turn()
 	_story.tell(events)
 	hud.show_game(game, _plain, _by_player, _loose_cards(), _piles(), _ordered())
@@ -695,6 +699,58 @@ func _draw_arrows() -> void:
 				_arrows.hop(_over_card(item.id, -1), _over_card(t.object, 1), color_of(item.controller).lightened(0.35), strong)
 			else:
 				_arrows.add(_point_of({"object": item.id}), _point_of(t), Color("e8b02a"), strong)
+
+
+## What the player has to choose from now, if something of it is on the table: {cards: {id: true}, seats: {seat: true}}, with the
+## card for which they choose. Empty while they may do this and that.
+func to_choose() -> Dictionary:
+	var ids := {}
+	var seats := {}
+	var targets := _targets()
+	if targets:
+		for id: int in game.fight.picked + ([_input.aiming.id] if is_instance_valid(_input.aiming) else []):
+			ids[id] = true
+		for one: Dictionary in targets:
+			if one.has("player"):
+				seats[one.player] = true
+			else:
+				ids[one.object] = true
+	elif game.my_turn_to_choose() and not game.fight.is_on() and TableGame.kind_of(game.state.decision) not in ["priority", "pay_mana"]:
+		for seat: int in _by_player:
+			seats[seat] = true
+		for id: int in _by_object:
+			ids[id] = true
+		if seats.is_empty() and not ids.keys().any(func(id: int) -> bool: return cards.has(id) and not cards[id].has_meta("hand")):
+			return {}
+		var announced: Variant = game.state.view.announcing
+		for id: int in [asks_for(), announced.source if announced != null else -1]:
+			ids[id] = true
+	return {"cards": ids, "seats": seats} if ids or seats else {}
+
+
+## Everything that cannot be chosen goes dark.
+func darken() -> void:
+	var bright := to_choose()
+	_veil.goal = 0.0 if bright.is_empty() else Veil.FIGHT if game.fight.is_on() else Veil.DARK
+	# While the light comes back, those that had it keep it.
+	if bright or not _veil.dark:
+		_spare(bright)
+
+
+## How much of the light is gone now.
+func darkness() -> float:
+	return _veil.dark
+
+
+func _spare(bright: Dictionary) -> void:
+	for id: int in cards:
+		cards[id].spared = bright.get("cards", {}).has(id)
+	hand.spared = bright.is_empty() or hand.cards.any(func(card: Card3D) -> bool: return card.spared)
+	for seat in people.size():
+		var yes: bool = bright.get("seats", {}).has(seat)
+		if _lives[seat].spared != yes:
+			_lives[seat].spared = yes
+			Veil.spare(people[seat], yes)
 
 
 ## Where the arrow of a picked creature ends: at the mouse, or at whom it could fight there. While the mouse is
