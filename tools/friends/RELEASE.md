@@ -12,16 +12,17 @@ Windows may warn that it does not know the program, because it is not signed: "M
 
 ## Play with friends
 
-One of you hosts the game with **OpenMagic-online-windows.zip** or **OpenMagic-online-linux.tar.gz**. `README.txt` in it says how, and `DISCORD.txt` how the mouths at the table move while you talk on Discord.
+One of you hosts the game with **OpenMagic-online-windows.zip** or **OpenMagic-online-linux.tar.gz**. `README.txt` in it says how, and `DISCORD.txt` how the mouths at the table move while you talk on Discord. The host then clicks "With friends" and "Host a game" at the table, and sends everybody the invitation. They paste it at "Join a friend", or open it in a browser.
 
 Whoever hosts and everybody who plays need the same version, so take all files from this page.
 
 ## In this version
 
 - All 32,620 cards that are or were allowed in Vintage, and the formats Commander, Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Brawl, Standard Brawl and Oathbreaker, each with ready-made decks.
-- Three views of the table. "From my seat" has larger cards.
+- Three views of the table. "From my seat" has larger cards, and "From above" is now the same table seen from the top, where everything stays in its place.
 - The table reacts to play: characters show what they think, large spells run over the cloth, commanders have an entrance, and the island grows with the lands.
 - The mana symbols of real cards, at the table too.
+- Playing with friends has new screens: one invitation to send, and a room that shows who is there and what it still waits for.
 - Online, a room plays the deck that you see, says what the host changed, and lets you out again after a game. Closing the server's window no longer loses the last moments of a game.
 - If several effects want the same card, for example to exile it or to put it into a library, you choose which one gets it.
 - A bot can also be a program of your own.
