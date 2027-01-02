@@ -56,6 +56,16 @@ Each release has three files, which always have the same names: this zip, and fo
 `OpenMagic-online-linux.tar.gz`, which `package/package.py` in
 [openmagic-stack-online](https://github.com/Xioshiva/openmagic-stack-online) makes. All three have the same version of the rules engine.
 
+To publish a new version:
+
+1. Write what is new into `tools/friends/RELEASE.md`, the text of its page, and merge that. What is in braces there gets filled in.
+2. Under [Actions, Release](https://github.com/Xioshiva/openmagic-stack-3d-table/actions/workflows/release.yml), click
+   **Run workflow**. Only the owner of this repository can, and nothing else starts it.
+
+It takes the newest state of this repository, the server and the [web page](https://github.com/Xioshiva/openmagic-stack-web), and stops if their rules
+engines differ. Then it builds the files, lets them play on Linux and on Windows, and publishes them only if all of that went well. The
+link to the newest version always stays the same. A pull request that changes these steps runs everything but the publishing.
+
 ## Playing
 
 - New to this? **First game** on the start screen deals two decks of easy cards and a first hand that is good to keep. A hint
