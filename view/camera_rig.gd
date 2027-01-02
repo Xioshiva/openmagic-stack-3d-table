@@ -10,6 +10,7 @@ signal view_changed(view: String)
 ## Somebody wants to turn a view from above, which stays as it is.
 signal not_turned
 
+## Straight down at the table. See FromAbove.
 const ABOVE := "above"
 ## Also from above, at a table that gives everybody an equal part of the screen. See Quarters.
 const ESSENTIAL := "essential"
@@ -62,8 +63,8 @@ func go(target: Vector3, turn: float, height: float, distance: float, at_once :=
 	view = named
 	# The short way around.
 	turn = _turn + wrapf(turn - _turn, -PI, PI)
-	# The essential board is made for the screen.
-	_to = {"target": target, "turn": turn, "height": height, "distance": distance, "fov": fov, "wide": 0.0 if named == ESSENTIAL else shape.wide}
+	# These two tables are made for the screen.
+	_to = {"target": target, "turn": turn, "height": height, "distance": distance, "fov": fov, "wide": 0.0 if looks_down(named) else shape.wide}
 	if at_once:
 		_wide = _to.wide
 		_fov = fov
@@ -112,7 +113,7 @@ func go_above(at_once := false) -> void:
 
 
 func above() -> Dictionary:
-	return {"target": Vector3(0, Look.TABLE_HEIGHT, shape.ahead + 0.06), "turn": 0.0, "height": PI / 2, "distance": 2.35, "fov": shape.above}
+	return {"target": Vector3(0, Look.TABLE_HEIGHT, 0), "turn": 0.0, "height": PI / 2, "distance": Quarters.FAR, "fov": Quarters.FOV}
 
 
 func go_essential(at_once := false) -> void:

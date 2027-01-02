@@ -38,13 +38,13 @@ var order: Array[int] = []
 var free: Array[Vector2] = []
 ## How far the next card of a pile of equal ones sticks out, for a card of size 1.
 var step := Vector2(0.01, 0.011)
-## How far away the camera is at home, how wide it sees from above, in degrees, and how far from the middle towards us
-## it looks.
+## How far away the camera is at home, and how far from the middle towards us it looks.
 var distance := 2.55
-var above := 53.0
 var ahead := 0.07
 ## All of it fits into a window of this shape. A narrower one shows more above and below it instead.
 var wide := 16.0 / 9
+## Whether there is only the cloth with its rim, and no island around it.
+var bare := false
 ## On the start screen, two share a place. This is how far each of them moves aside.
 var beside_you := 0.46
 
@@ -164,7 +164,6 @@ func _flower() -> void:
 		free.append(Vector2(-0.44, 0.96).rotated(i * TAU / 5))
 	distance = 3.05
 	beside_you = 0.34
-	above = 60.5
 	wide = 1.86
 	ahead = 0.05
 
@@ -197,7 +196,6 @@ func _crown() -> void:
 	free = [Vector2(-0.58, -1.18), Vector2(0.58, -1.18), Vector2(-1.5, -0.86), Vector2(1.5, -0.86)]
 	distance = 3.3
 	beside_you = 0.3
-	above = 65.0
 	wide = 2.06
 	ahead = 0.05
 

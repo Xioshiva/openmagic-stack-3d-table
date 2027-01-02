@@ -1,7 +1,8 @@
 class_name WideTable
 extends Node3D
-## The table of the essential view, in the middle of the sky: the cloth, the runes and the island with its worlds, but as wide
-## as the screen. Nobody sits at it. Places paints the parts of the players, and Quarters says where they are.
+## The tables that are as wide as the screen, and at which nobody sits. In the essential view it lies in the middle of the sky:
+## the cloth, the runes and the island with its worlds. In the view from above it is the cloth with its rim, and nothing
+## else. Places paints the parts of the players, and Quarters says where they are.
 
 var board: Board
 ## What it was made for.
@@ -10,12 +11,14 @@ var quarters: Quarters
 
 func _init(look: Look, for_board: Quarters) -> void:
 	quarters = for_board
-	var shape := WideShape.new(quarters)
+	var shape := quarters.table()
 	board = look.table(quarters.players, shape)
-	board.position = Vector3(shape.origin.x, 0, shape.origin.y)
+	var middle := quarters.middle_of_table()
+	board.position = Vector3(middle.x, 0, middle.y)
 	# What flies around the other tables would fly between us and the cards.
-	board.around.visible = false
-	board.around.process_mode = Node.PROCESS_MODE_DISABLED
+	if board.around:
+		board.around.visible = false
+		board.around.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(board)
 	var sun := DirectionalLight3D.new()
 	# From the upper left, as on a screen. There it also lies on one's own hand.

@@ -163,9 +163,12 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   everybody are equally large, also those on a library or a graveyard, and as large as they fit. Attackers stay where they
   are, and an arrow goes to the part of whoever they attack, where the damage stands below the life. The part of whoever's
   turn it is shines, and that of a player who is out turns grey.
-- The view from above shows the table without the island, the characters and the room. In both of these views all cards are
-  upright for you, and the names with the sizes of the hands and libraries always show. They do not turn or tilt. The
-  wheel goes closer to what is under the mouse, and the mouse buttons and W A S D then move the table.
+- The view from above shows the real table, with the shape that it has for this number of players, without the island, the
+  characters and the room. It is as large as your screen allows, and everybody has the part of the cloth at which they sit:
+  you are at the foot. The cards lie in rows as in the essential view, and each row goes as far as the cloth does there.
+- In both of these views all cards are upright for you, and the names with the sizes of the hands and libraries always show.
+  They do not turn or tilt. The wheel goes closer to what is under the mouse, and the mouse buttons and W A S D then move
+  the table.
   The words on the cards turn to where you look from.
 - Every number of players has a table of its own shape: an hourglass for two, a clover for three, a compass for four, a
   flower for five and a crown for six, where you sit at its foot and three look at you from between its points. The start screen
@@ -218,7 +221,7 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - Whoever is out of the game takes fright, sinks down with their face in their hands and weeps, while their fire goes out
   and their cards lie before them. The others look at them for a moment, and the game goes on at once. Without **blows,
   sparks and the shaking view** in the options they only sink down. From above, where nobody sits, their picture weeps over
-  their part of the table instead, and so does your own when you are out. The small pictures beside the names mourn as well.
+  their part of the table instead, and so does your own when you are out. The small one beside your name mourns as well.
 - When a game is over, you see who won, who dealt the most damage and with what, the biggest creature and the longest turn.
   **Draw a card** turns up the next card that you would have drawn, as often as you like, and **Reveal my hand** shows your hand and these
   cards to everybody. Bots show theirs when you ask. It changes nothing about the game, and the cards lie on the table as well.
@@ -319,7 +322,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
 | `view/quarters.gd` | The board of the essential view: everybody's part of the screen, and what lies where in it | Change the sizes at the top, which are in pixels, and how far the camera leans |
 | `view/wide_table.gd`, `looks/wide_shape.gd` | The table of the essential view, as wide as the screen, and its light | Change the lamp and the air, or where the worlds are |
-| `view/plain.gd` | The colors and the light of the view from above | Change the numbers at the top |
+| `view/from_above.gd`, `looks/stretched_shape.gd` | The view from above: the real table as large as the screen allows, and everybody's part of it | Change who has which part, or how wide the table may be pulled |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
 | `view/game_menu.gd`, `view/option_list.gd` | The options: the first page, and what is on the others | Add a line to a page, and its setting to `_settings` in `main.gd` |
 | `view/mana_pool.gd`, `view/floating_mana.gd` | The marbles of floating mana, and tapping for it with T | Change the colors and the size at the top |

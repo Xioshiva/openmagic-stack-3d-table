@@ -112,6 +112,7 @@ func _run() -> void:
 	_test_layout()
 	_test_shapes()
 	_test_quarters()
+	_test_from_above()
 	_test_island()
 	_test_wide_table()
 	_test_library()
@@ -340,13 +341,12 @@ func _test_views() -> void:
 		var lean := deg_to_rad(Quarters.LEAN) if view == CameraRig.ESSENTIAL else 0.0
 		_check(rig.camera.global_basis.is_equal_approx(Basis(Vector3.RIGHT, lean - PI / 2)), "%s: the camera does not look down" % view)
 		var screen := rig.get_viewport().get_visible_rect().size
-		if view == CameraRig.ESSENTIAL:
-			var board := Quarters.new(4, screen)
-			for cell in board.cells:
-				for point: Vector2 in [cell.position, cell.end, cell.get_center()]:
-					var at := board.at(point)
-					var there := rig.camera.unproject_position(Vector3(at.x, Look.TABLE_HEIGHT, at.y))
-					_check(there.distance_to(board.seen(point)) < 0.5, "a place on the table is somewhere else on the screen: %s, %s" % [there, board.seen(point)])
+		var board: Quarters = Quarters.new(4, screen) if view == CameraRig.ESSENTIAL else FromAbove.new(4, screen)
+		for cell in board.cells:
+			for point: Vector2 in [cell.position, cell.end, cell.get_center()]:
+				var at: Vector2 = board.at(point)
+				var there := rig.camera.unproject_position(Vector3(at.x, Look.TABLE_HEIGHT, at.y))
+				_check(there.distance_to(board.seen(point)) < 0.5, "%s: a place on the table is somewhere else on the screen: %s, %s" % [view, there, board.seen(point)])
 		var mouse := screen * Vector2(0.75, 0.3)
 		var ground := Plane(Vector3.UP, Look.TABLE_HEIGHT)
 		var below := func() -> Vector3: return ground.intersects_ray(rig.camera.project_ray_origin(mouse), rig.camera.project_ray_normal(mouse))
@@ -1058,7 +1058,7 @@ func _test_out() -> void:
 	_check(view.plain and view.people[3].beaten, "and then it has hit")
 	var faces: Array = view.hud._root.get_children().filter(func(one: Node) -> bool: return one is Sorrow)
 	_check(faces.size() == 1 and view.hud._root.get_global_rect().encloses(faces[0].get_global_rect()), "their picture weeps over their part of the table: %s" % [faces])
-	_check([0, 1, 2].all(func(seat: int) -> bool: return view.hud._plates[seat].get_node("%Portrait").visible), "and it stays at the names of all who are out")
+	_check([0, 1, 2, 3].all(func(seat: int) -> bool: return view.hud._plates[seat].get_node("%Portrait").visible == (seat == 0)), "a name has a picture that is not our own")
 	_check(not view.effects._kept.has("smoke"), "a plain board has no fire, so there is no smoke")
 	main.rig.go_home(true)
 	await create_timer(0.3).timeout
@@ -1222,23 +1222,72 @@ func _test_quarters() -> void:
 			var layout := TableLayout.new(players, 1)
 			layout.facing = true
 			layout.shape = board
-			for seat in players:
-				var cell := board.cells[layout.place_of(seat)]
-				var wide := Quarters.STRIP / board.shrinks[layout.place_of(seat)]
-				var strip: Array[Rect2] = []
-				if seat != 1:
-					strip.append(board.names[layout.place_of(seat)])
-				strip.append(Rect2(board.on_screen(_flat(layout.life(seat))), Vector2.ZERO).grow(30))
-				for i in strip.size():
-					_check(cell.encloses(strip[i]) and strip[i].end.x <= cell.position.x + wide, "part %d of the strip of seat %d is somewhere else %s: %s" % [i, seat, about, strip[i]])
-				_check(strip.size() < 2 or not strip[0].intersects(strip[1]), "the name and the life of seat %d lie on each other %s" % [seat, about])
-				for point: Vector2 in [cell.get_center(), cell.position + cell.size * 0.05, cell.end - cell.size * 0.05]:
-					var there := board.at(point)
-					_check(layout.seat_on(Vector3(there.x, 0, there.y)) == seat, "a point in the part of seat %d is not theirs %s" % [seat, about])
+			_test_strips(layout, board, about)
 			_check(layout.seat_on(Vector3(board.at(Vector2(60, 300)).x, 0, 0)) == -1, "the list of the steps belongs to somebody " + about)
 			for many: Array in [[0, 0, 0], [1, 2, 0], [0, 3, 3], [5, 4, 2], [9, 7, 4], [22, 12, 8]]:
 				layout.piles.assign(["library", "graveyard"] if many[0] == 5 else Quarters.PILES)
 				_test_part(layout, board, many, "%s, %s cards" % [about, many])
+
+
+## From above, one sees the real table: everybody has the part of it at which they sit, and all cards lie on their cloth.
+func _test_from_above() -> void:
+	for screen: Vector2 in [Vector2(1600, 900), Vector2(1600, 1000), Vector2(2150, 900), Vector2(1600, 1200)]:
+		for players in range(2, TableShape.MOST + 1):
+			var board := FromAbove.new(players, screen)
+			var about := "from above with %d players at %s" % [players, screen]
+			# The edge of the cloth may reach a little further up. Nothing lies there.
+			var room := Rect2(Quarters.LEFT, Quarters.TOP, screen.x - Quarters.LEFT - Quarters.RIGHT, screen.y * (1 - Quarters.HAND) - Quarters.TOP).grow_individual(16, 32, 16, 3)
+			var all := Rect2(screen / 2, Vector2.ZERO)
+			for part in board.parts:
+				for point in part:
+					all = all.expand(point)
+			_check(room.encloses(all) and maxf(all.size.y / room.size.y, all.size.x / room.size.x) > 0.93, "the table does not fill its room %s: %s in %s" % [about, all, room])
+			_check(board.outline._corners.size() == TableShape.of(players)._corners.size() and board.outline.starts().size() == players + 1, "the table has another outline " + about)
+			# The outline does not cross itself.
+			var ring := board.outline.ring(0)
+			ring.remove_at(ring.size() - 1)
+			_check(not Geometry2D.triangulate_polygon(ring).is_empty(), "the outline crosses itself " + about)
+			var whole := 0.0
+			for place in players:
+				whole += absf(FromAbove._size_of(board.parts[place]))
+				for other in place:
+					_check(Geometry2D.intersect_polygons(board.parts[place], board.parts[other]).is_empty(), "the parts of %d and %d lie on each other %s" % [place, other, about])
+				# The stone of everybody is at their part.
+				var stone := board.outline.seats[place] * Vector3(0, 0, Look.HALF - 0.1)
+				_check(board.place_at(_flat(stone) + board.outline.origin) == place, "the stone of player %d is not before them %s" % [place, about])
+				_check(Places._cut(board.cloth_of(place)).get_faces().size() > 300, "the part of player %d is not painted %s" % [place, about])
+			_check(whole * board.dot * board.dot > 0.8 * absf(FromAbove._size_of(ring)), "too much of the table belongs to nobody " + about)
+			var middles := board.cells.map(func(cell: Rect2) -> Vector2: return cell.get_center() - board.on_screen(board.middle()))
+			_check(middles[0].y > 0 and absf(middles[0].x) < screen.x * 0.08, "we are not at the bottom %s: %s" % [about, middles[0]])
+			var turns := middles.map(func(at: Vector2) -> float: return fposmod(at.angle() - middles[0].angle() + 0.001, TAU))
+			for place in range(1, players):
+				_check(turns[place] > turns[place - 1], "turns do not go around like a clock: %s %s" % [turns, about])
+			var layout := TableLayout.new(players, 1)
+			layout.facing = true
+			layout.shape = board
+			_test_strips(layout, board, about)
+			_check(layout.seat_on(Vector3(board.at(Vector2(60, 300)).x, 0, 0)) == -1, "the list of the steps belongs to somebody " + about)
+			for many: Array in [[0, 0, 0], [1, 2, 0], [0, 3, 3], [5, 4, 2], [9, 7, 4], [22, 12, 8]]:
+				layout.piles.assign(["library", "graveyard"] if many[0] == 5 else Quarters.PILES)
+				_test_part(layout, board, many, "%s, %s cards" % [about, many])
+
+
+## The name and the life of everybody have their place in their part, and a point there belongs to them.
+func _test_strips(layout: TableLayout, board: Quarters, about: String) -> void:
+	for seat in layout.players:
+		var cell := board.cells[layout.place_of(seat)]
+		var at_side: bool = board is FromAbove and (board as FromAbove)._at_side(layout.place_of(seat))
+		var wide := cell.size.x if at_side else Quarters.STRIP / board.shrinks[layout.place_of(seat)]
+		var strip: Array[Rect2] = []
+		if seat != 1:
+			strip.append(board.names[layout.place_of(seat)])
+		strip.append(Rect2(board.on_screen(_flat(layout.life(seat))), Vector2.ZERO).grow(30))
+		for i in strip.size():
+			_check(cell.encloses(strip[i]) and strip[i].end.x <= cell.position.x + wide and board._has_cloth(layout.place_of(seat), strip[i].grow(-4)), "part %d of the strip of seat %d is somewhere else %s: %s" % [i, seat, about, strip[i]])
+		_check(strip.size() < 2 or not strip[0].intersects(strip[1]), "the name and the life of seat %d lie on each other %s" % [seat, about])
+		for point: Vector2 in [board.names[layout.place_of(seat)].get_center() if board is FromAbove and seat != 1 else cell.get_center(), cell.get_center(), cell.position + cell.size * 0.05, cell.end - cell.size * 0.05].slice(0, 2 if board is FromAbove else 4):
+			var there := board.at(point)
+			_check(layout.seat_on(Vector3(there.x, 0, there.y)) == seat, "a point in the part of seat %d is not theirs %s" % [seat, about])
 
 
 func _test_part(layout: TableLayout, board: Quarters, many: Array, about: String) -> void:
@@ -1260,7 +1309,12 @@ func _test_part(layout: TableLayout, board: Quarters, many: Array, about: String
 	var large := Vector2(Card3D.WIDTH, Card3D.HEIGHT) * layout.size / board.dot
 	# Each of six has less room, and together they have more cards than anybody can read at once.
 	var crowded := layout.players > 4
-	_check(large.y >= ((78.0 if crowded else 80.0) if many[0] < 9 else (56.0 if crowded else 64.0) if many[0] < 20 else Quarters.LOWEST), "cards are too small to read %s: %s" % [about, large])
+	var real := board is FromAbove
+	# The real table leaves them less than a table that is made for the screen.
+	var enough := (78.0 if crowded else 80.0) if many[0] < 9 else (Quarters.LOWEST if crowded else 64.0) if many[0] < 20 else Quarters.LOWEST
+	if real:
+		enough = maxf(enough * (1.0 if layout.players == 2 else 0.7), Quarters.LOWEST)
+	_check(large.y >= enough, "cards are too small to read %s: %s" % [about, large])
 	for seat in layout.players:
 		var cell := board.cells[layout.place_of(seat)]
 		var all: Array = view.battlefield.filter(func(c: Dictionary) -> bool: return c.now.controller == seat)
@@ -1269,9 +1323,9 @@ func _test_part(layout: TableLayout, board: Quarters, many: Array, about: String
 		if seat != layout.me:
 			taken.append(board.names[layout.place_of(seat)])
 		for which in layout.piles:
-			var seen := _bounds(board, [layout.pile(seat, which)])
+			var seen: Rect2 = _bounds(board, [layout.pile(seat, which)])
 			_check(seen.size.is_equal_approx(large), "the %s of seat %d is not as large as other cards %s: %s" % [which, seat, about, seen.size])
-			_check(cell.encloses(seen), "the %s of seat %d is not in their part %s: %s in %s" % [which, seat, about, seen, cell])
+			_check(cell.encloses(seen) if not real else board._has_cloth(layout.place_of(seat), seen), "the %s of seat %d is not in their part %s: %s in %s" % [which, seat, about, seen, cell])
 			for other in taken:
 				_check(not seen.intersects(other), "the %s of seat %d lies on something else %s" % [which, seat, about])
 			taken.append(seen)
@@ -1279,7 +1333,7 @@ func _test_part(layout: TableLayout, board: Quarters, many: Array, about: String
 		for c: Dictionary in all:
 			var place: Transform3D = places[c.id].place
 			var seen := _bounds(board, [place])
-			_check(cell.grow(3).encloses(seen), "%s %d of seat %d is not in their part %s: %s in %s" % [c.now.types[0], c.id, seat, about, seen, cell])
+			_check(cell.grow(3).encloses(seen) if not real else board._has_cloth(layout.place_of(seat), seen.grow(-3)), "%s %d of seat %d is not in their part %s: %s in %s" % [c.now.types[0], c.id, seat, about, seen, cell])
 			_check(seen.size.is_equal_approx(Vector2(large.y, large.x) if c.tapped else large), "%s %d of seat %d is not as large as other cards %s: %s" % [c.now.types[0], c.id, seat, about, seen.size])
 			_check(taken.all(func(other: Rect2) -> bool: return not seen.grow(-3).intersects(other)), "%s %d of seat %d lies on a pile, the life or the name %s" % [c.now.types[0], c.id, seat, about])
 			var up := -place.basis.z.normalized()
@@ -1294,7 +1348,7 @@ func _test_part(layout: TableLayout, board: Quarters, many: Array, about: String
 					if other.id < c.id and other.attached_to == null:
 						var both := seen.intersection(_bounds(board, [places[other.id].place]))
 						var hidden := both.get_area() / large.x / large.y
-						_check(hidden < ((0.37 if crowded else 0.25) if many[0] < 9 else 0.62), "%d and %d of seat %d lie on each other %s: %s" % [other.id, c.id, seat, about, hidden])
+						_check(hidden < ((0.5 if real else 0.37 if crowded else 0.25) if many[0] < 9 else 0.68 if real else 0.62), "%d and %d of seat %d lie on each other %s: %s" % [other.id, c.id, seat, about, hidden])
 		if many[0] and many[1]:
 			_check(lowest.creature[1] < lowest.land[0] if board.turns[layout.place_of(seat)] == 0 else lowest.creature[0] > lowest.land[1], "the lands of seat %d are not at the outer edge %s: %s" % [seat, about, lowest])
 
@@ -1359,12 +1413,12 @@ func _test_wide_table() -> void:
 			for place in players:
 				var cell := board.cells[place]
 				for point: Vector2 in [cell.position, cell.end, Vector2(cell.position.x, cell.end.y), Vector2(cell.end.x, cell.position.y)]:
-					var at := board.at(point) - shape.origin
+					var at := board.at(point) - board.middle_of_table()
 					_check(shape.beside(at) < -0.01, "the cloth is too small for the part of player %d %s" % [place, about])
 				# The outer edge of a part has the colour of whoever it belongs to.
 				var outer := Vector2(cell.get_center().x, cell.position.y if board.turns[place] else cell.end.y)
 				var there := shape.seats[place] * Vector3(0, 0, shape.edge_before(shape.seats[place]))
-				_check(absf(there.x + shape.origin.x - board.at(outer).x) < 0.01 and absf(there.z + shape.origin.y - board.at(outer).y) < 0.08, "the stone of player %d is not before them %s: %s" % [place, about, there])
+				_check(absf(there.x + board.middle_of_table().x - board.at(outer).x) < 0.01 and absf(there.z + board.middle_of_table().y - board.at(outer).y) < 0.08, "the stone of player %d is not before them %s: %s" % [place, about, there])
 				var far := range(ring.size() - 1).map(func(i: int) -> float: return Geometry2D.get_closest_point_to_segment(Vector2(there.x, there.z), ring[i], ring[i + 1]).distance_to(Vector2(there.x, there.z)))
 				var side := far.find(far.min())
 				_check(starts[place] <= side and side < starts[place + 1], "the runes before player %d belong to somebody else %s" % [place, about])
@@ -1541,6 +1595,8 @@ func _test_own_places() -> void:
 			for view: String in [CameraRig.HOME, CameraRig.ABOVE, CameraRig.ESSENTIAL]:
 				if view == CameraRig.ESSENTIAL:
 					layout.shape = Quarters.new(players, root.get_visible_rect().size)
+				elif view == CameraRig.ABOVE:
+					layout.shape = FromAbove.new(players, root.get_visible_rect().size)
 				rig.usual = view
 				rig.go_usual(true)
 				var about := "with %d players at %s, view %s" % [players, size, view]
@@ -1549,7 +1605,7 @@ func _test_own_places() -> void:
 				var left := minf(camera.unproject_position(life - camera.global_basis.x * 0.075).x, camera.unproject_position(command * Vector3(-Card3D.WIDTH / 2, 0, Card3D.HEIGHT / 2)).x)
 				var screen := camera.get_viewport().get_visible_rect().size
 				var hand := screen.y - HandView.Fan.new(screen, 7).shows
-				_check(left > (Quarters.LEFT if view == CameraRig.ESSENTIAL else TableLayout.PLATE - 10), "%s, the steps cover our own life or commander: %d" % [about, left])
+				_check(left > (Quarters.LEFT if layout.is_flat() else TableLayout.PLATE - 10), "%s, the steps cover our own life or commander: %d" % [about, left])
 				_check(camera.unproject_position(life).y < hand, "%s, the hand covers our own life" % about)
 				# Nor does the text that says how much damage is coming, for whoever it is.
 				var words := AttackWords._new_label()
@@ -1564,9 +1620,12 @@ func _test_own_places() -> void:
 					if CameraRig.looks_down(view):
 						var total := camera.unproject_position(layout.life(seat))
 						_check(corner.y > total.y + 10 or other.y < total.y - 10, "%s, the coming damage of seat %d covers their life: %d to %d and %d" % [about, seat, corner.y, other.y, total.y])
-					if view == CameraRig.ESSENTIAL:
+					if layout.is_flat():
 						var name := (layout.shape as Quarters).names[seat]
-						_check(seat == 0 or other.y < name.position.y or corner.y > name.end.y, "%s, the coming damage of seat %d covers their name" % [about, seat])
+						# At the side it lies under the life, beside the name. The text of the name ends before its place does.
+						if view == CameraRig.ABOVE and players == 4:
+							name = name.grow_side(SIDE_RIGHT, -40)
+						_check(seat == 0 or not Rect2(corner, other - corner).intersects(name), "%s, the coming damage of seat %d covers their name: %s, %s" % [about, seat, Rect2(corner, other - corner), name])
 				words.free()
 	rig.free()
 
@@ -4702,8 +4761,8 @@ func _test_shown(main: Node) -> void:
 			_check(size.x >= 25 and size.x <= CardList.BESIDE and size.x <= room.x, "%d cards at the edge are %s large" % [count, size])
 
 
-## From above there is a plain board with everybody's numbers, and in the essential view a table that is made for the screen.
-## Nobody sits there. Afterwards we are back at our seat. A fight that is half planned stays so.
+## Both views from above have a table that is made for the screen, and nobody sits there. Afterwards we are back at our seat. A
+## fight that is half planned stays so.
 func _test_plain(main: Node) -> void:
 	var view: TableView = main.view
 	var rig: CameraRig = main.rig
@@ -4719,16 +4778,16 @@ func _test_plain(main: Node) -> void:
 		rig.go(rig._to.target, 0.0, rig._to.height, rig._to.distance, true, rig._to.fov, which)
 		_check(rig.view == which and view.plain and not world.visible and not world.can_process(), "%s: the room or the island can be seen, or moves" % which)
 		_check(layers.all(func(layer: CanvasLayer) -> bool: return not layer.visible), "%s: the edge of the picture is dark" % which)
-		var light := Plain.light() if which == CameraRig.ABOVE else WideTable.light(main.look)
-		_check(main._light.environment.background_color == light.background_color and main._light.environment.ambient_light_energy == light.ambient_light_energy and Quality.plain == (which == CameraRig.ABOVE), "%s: the light is that of the room" % which)
-		_check(which == CameraRig.ABOVE and not view._wide or view._wide and view._wide.visible == (which == CameraRig.ESSENTIAL) and view._wide.can_process() == view._wide.visible, "%s: the wrong table" % which)
-		_check(view._layout.is_flat() == (which == CameraRig.ESSENTIAL) and view._layout.size == view._layout.shape.size, "%s: the cards lie as in another view" % which)
-		if which == CameraRig.ESSENTIAL:
-			# Arrows of attackers go to the part of whoever they attack, and no further.
-			for seat in 4:
-				var from := view.life_point(view.game.seat)
-				var end: Vector3 = view._before({"player": seat}, func() -> Vector3: return from).call()
-				_check(view._layout.seat_on(end) == seat and (seat == view.game.seat or _flat(end).distance_to(_flat(from)) < _flat(view.life_point(seat)).distance_to(_flat(from))), "an attack on seat %d ends somewhere else" % seat)
+		var light := WideTable.light(main.look)
+		_check(main._light.environment.background_color == light.background_color and main._light.environment.ambient_light_energy == light.ambient_light_energy and Quality.readable, "%s: the light is that of the room" % which)
+		_check(view._tables[which].visible and view._tables.keys().all(func(one: String) -> bool: return view._tables[one].visible == (one == which) and view._tables[one].can_process() == (one == which)), "%s: the wrong table" % which)
+		_check((view._tables[which].board.land == null) == (which == CameraRig.ABOVE), "%s: an island too much, or none" % which)
+		_check(view._layout.is_flat() and (view._layout.shape is FromAbove) == (which == CameraRig.ABOVE) and view._layout.size == view._layout.shape.size, "%s: the cards lie as in another view" % which)
+		# Arrows of attackers go to the part of whoever they attack, and no further.
+		for seat in 4:
+			var from := view.life_point(view.game.seat)
+			var end: Vector3 = view._before({"player": seat}, func() -> Vector3: return from).call()
+			_check(view._layout.seat_on(end) == seat and (seat == view.game.seat or _flat(end).distance_to(_flat(from)) < _flat(view.life_point(seat)).distance_to(_flat(from))), "%s: an attack on seat %d ends somewhere else" % [which, seat])
 		for i in 3:
 			await physics_frame
 		view._process(0.01)
@@ -4737,7 +4796,7 @@ func _test_plain(main: Node) -> void:
 			_check(view._lives[seat].position.is_equal_approx(view._layout.life(seat)), "%s: the life total of seat %d lies somewhere else" % [which, seat])
 			_check(view._input.seat_at(rig.camera.unproject_position(view.life_point(seat))) == seat, "%s: the life total of seat %d cannot be clicked" % [which, seat])
 			_check(main.hud._plates[seat].wanted and main.hud._plates[seat].get_node("%Cards").visible, "%s: the cards of seat %d are not counted" % [which, seat])
-			_check(seat == view.game.seat or (main.hud._plates[seat].width > 0) == (which == CameraRig.ESSENTIAL), "%s: the name of seat %d has the wrong shape" % [which, seat])
+			_check(seat == view.game.seat or main.hud._plates[seat].width > 0, "%s: the name of seat %d has the wrong shape" % [which, seat])
 			for card: Card3D in view._hands[seat]:
 				_check(not card.visible or card.is_flying(), "%s: somebody holds cards" % which)
 			for name: String in ["library", "graveyard"]:
@@ -4750,9 +4809,9 @@ func _test_plain(main: Node) -> void:
 	main.game.fight._can.clear()
 	view.refresh([])
 	view._process(0.01)
-	_check(not view._wide.visible and not view._wide.can_process(), "the table of the essential view is still there")
+	_check(view._tables.values().all(func(one: WideTable) -> bool: return not one.visible and not one.can_process()), "a table of the views from above is still there")
 	_check(not view.plain and world.visible and world.can_process() and layers.all(func(layer: CanvasLayer) -> bool: return layer.visible), "the room does not come back")
-	_check(main._light.environment.background_color != Plain.GROUND and not Quality.plain, "the light of the room does not come back")
+	_check(main._light.environment.background_color != WideTable.light(main.look).background_color and not Quality.readable, "the light of the room does not come back")
 	_check(view._layout.facing, "from one's own seat, the cards of the others are upside down")
 	main._settings.toward_me = false
 	view.look_from(CameraRig.ABOVE)
@@ -4806,7 +4865,7 @@ func _test_feelings(main: Node) -> void:
 			var place := Rect2(bubble.position, bubble.size)
 			_check(screen.encloses(place), "%s: what seat %d shows is not on the screen: %s" % [which, seat, place])
 			if seat and which == CameraRig.ESSENTIAL:
-				_check(not place.intersects(view._quarters.names[view._layout.place_of(seat)]), "what seat %d shows covers their name" % seat)
+				_check(not place.intersects((view._layout.shape as Quarters).names[view._layout.place_of(seat)]), "what seat %d shows covers their name" % seat)
 			if not seat:
 				_check(place.grow(SpeechBubble.TIP + 1).intersects(hud._plates[0].get_global_rect()), "%s: what we show is far from our name: %s" % [which, place])
 			else:
