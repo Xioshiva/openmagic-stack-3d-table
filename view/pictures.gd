@@ -1,5 +1,5 @@
 class_name Pictures
-extends Node
+extends Scryfall
 ## Finds card pictures on Scryfall, for a whole deck before the game or for a card when it is first seen. Nothing is stored
 ## in this project; pictures are kept in the player's own cache folder, so that nobody asks for them twice.
 ## Their rules: show whole cards, with artist and copyright line. https://scryfall.com/docs/api
@@ -10,21 +10,11 @@ signal found(key: String, picture: Texture2D)
 signal broken(key: String)
 
 const API := "https://api.scryfall.com/cards"
-const HEADERS: PackedStringArray = ["User-Agent: card-table/1.0", "Accept: application/json", "Content-Type: application/json"]
-## Whether the table looks for pictures at all. Tests do not ask anybody.
-static var allowed := true
 ## Tests change it.
 static var folder := "user://pictures"
-## How long a picture is kept, in seconds.
-const KEPT := 90 * 24 * 60 * 60
 ## How many pictures come at the same time.
 const AT_ONCE := 4
-## How long to wait before asking again after nothing came, in seconds. Then it stays with text cards.
-const PAUSES := [5.0, 20.0, 60.0]
-
 var printings := {}
-## Whether the last question had no answer, because there is no connection or the service is busy.
-var troubled := false
 
 ## What to ask for next: {file, card, token}
 var _wanted: Array[Dictionary] = []
@@ -52,10 +42,6 @@ func _exit_tree() -> void:
 	for task in _tasks:
 		WorkerThreadPool.wait_for_task_completion(task)
 	_tasks.clear()
-
-
-static func _is_old(file: String) -> bool:
-	return Time.get_unix_time_from_system() - FileAccess.get_modified_time(file) > KEPT
 
 
 ## Looks for a picture. `card` is the engine's definition, `key` comes back with the picture. Returns whether it is in the
@@ -209,34 +195,6 @@ func _fetch(file: String, address: String) -> void:
 	else:
 		_give_up(file)
 	_one_done.emit()
-
-
-## What the service answers, or nothing. It says 404 when it does not know a card.
-func _ask(address: String, body := "") -> Dictionary:
-	var reply := await _request(address, body)
-	# They ask for a pause between questions.
-	await get_tree().create_timer(0.5).timeout
-	var out: Variant = JSON.parse_string((reply[1] as PackedByteArray).get_string_from_utf8()) if reply[0] == 200 else null
-	return out if out is Dictionary else {}
-
-
-## [status, body]. Tries again for a while when there is no connection or the service is busy.
-func _request(address: String, body := "") -> Array:
-	for tried in PAUSES.size() + 1:
-		var request := HTTPRequest.new()
-		request.timeout = 20
-		add_child(request)
-		var reply: Array = [HTTPRequest.RESULT_CANT_CONNECT, 0, [], PackedByteArray()]
-		if request.request(address, HEADERS, HTTPClient.METHOD_POST if body else HTTPClient.METHOD_GET, body) == OK:
-			reply = await request.request_completed
-		request.queue_free()
-		var busy: bool = reply[1] == 0 or reply[1] == 429 or reply[1] >= 500
-		troubled = reply[0] != HTTPRequest.RESULT_SUCCESS or busy
-		if not troubled:
-			return [reply[1], reply[3]]
-		if tried < PAUSES.size():
-			await get_tree().create_timer(PAUSES[tried]).timeout
-	return [0, PackedByteArray()]
 
 
 ## Turns the file into a picture on another thread, so that the table does not stop for it.

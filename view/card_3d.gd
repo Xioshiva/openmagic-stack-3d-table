@@ -26,6 +26,7 @@ static var _aura_paint: ShaderMaterial
 static var _edge_paint: ShaderMaterial
 static var _badge_font: Font
 static var _tap_sign: ImageTexture
+static var _tap_edition := 0
 static var _plate_paint: ShaderMaterial
 static var _shade_paint: ShaderMaterial
 
@@ -508,14 +509,15 @@ func shine(how: String) -> void:
 
 ## At the corner where a pile of equal cards leaves something to be seen of each.
 static func _sign_for_tapping() -> Sprite3D:
-	if not _tap_sign:
+	if not _tap_sign or _tap_edition != Signs.edition:
+		_tap_edition = Signs.edition
 		var image := Signs.picture("T")
 		image.generate_mipmaps()
 		_tap_sign = ImageTexture.create_from_image(image)
 	var out := Sprite3D.new()
 	out.texture = _tap_sign
 	out.axis = Vector3.AXIS_Y
-	out.pixel_size = 0.026 / Signs.SIZE
+	out.pixel_size = 0.026 / _tap_sign.get_width()
 	out.position = Vector3(WIDTH / 2 - 0.012, THICKNESS + 0.0018, -HEIGHT / 2 + 0.012)
 	out.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	out.render_priority = 2

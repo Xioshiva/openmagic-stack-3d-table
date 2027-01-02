@@ -158,6 +158,7 @@ func _run() -> void:
 	_test_cut_off()
 	_test_volumes()
 	_test_signs()
+	await _test_mana_symbols()
 	_test_saves()
 	_test_keys()
 	await _test_screens()
@@ -4201,6 +4202,80 @@ func _test_signs() -> void:
 	_check(Signs.text("{R}") == Signs.text("{R}") and Signs.text("{R}") != Signs.text("{G}"), "signs are mixed up")
 	_check(Signs.text("{not a sign}") == "{not a sign}", "changes other brackets")
 	_check(CardBook.worth("{2}{G}{G}") == 4 and CardBook.worth("{X}{R}") == 1 and CardBook.worth(null) == 0, "counts mana wrong")
+
+
+## Answers like Scryfall, with drawings that are made up here.
+class AnsweringSymbols extends ManaSymbols:
+	var asked := 0
+	## After so many answers there is no connection any more.
+	var ends := 1000
+	func _request(address: String, _body := "") -> Array:
+		asked += 1
+		var silent := asked > ends
+		await get_tree().process_frame
+		if silent:
+			return [0, PackedByteArray()]
+		if address == LIST:
+			var all := [["{R}", "R"], ["{W/U}", "WU"], ["{E}", "E"], ["{T}", "T"]].map(func(one: Array) -> Dictionary: return {"symbol": one[0], "svg_uri": PLACE + "card-symbols/%s.svg" % one[1], "funny": false})
+			return [200, JSON.stringify({"data": all + [{"symbol": "{HW}", "svg_uri": PLACE + "HW.svg", "funny": true}, {"symbol": "{X}", "svg_uri": "https://example.com/X.svg", "funny": false}]}).to_utf8_buffer()]
+		if address.ends_with("T.svg"):
+			return [404, PackedByteArray()]
+		# The sign for energy has no circle.
+		var circle := "" if address.ends_with("E.svg") else "<circle fill='#ff0000' cx='50' cy='50' r='50'/>"
+		return [200, ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>%s<path d='M40 30h20v40h-20z' fill='#000'/></svg>" % circle).to_utf8_buffer()]
+
+
+## The official signs take the place of ours, with real cards and when all of them have come.
+func _test_mana_symbols() -> void:
+	var usual := Pictures.folder
+	Pictures.folder = "user://test-pictures"
+	var clean := func() -> void:
+		for file in DirAccess.get_files_at(ManaSymbols.folder()) if DirAccess.dir_exists_absolute(ManaSymbols.folder()) else PackedStringArray():
+			DirAccess.remove_absolute(ManaSymbols.folder().path_join(file))
+		DirAccess.remove_absolute(ManaSymbols.folder())
+	clean.call()
+	var came := [0]
+	var symbols := AnsweringSymbols.new()
+	symbols.ends = 3
+	symbols.came.connect(func() -> void: came[0] += 1)
+	root.add_child(symbols)
+	while symbols._busy:
+		await process_frame
+	_check(came == [0] and ManaSymbols.files().is_empty(), "shows only a part of the signs: %s" % ManaSymbols.files())
+	symbols.ends = 1000
+	symbols.want()
+	while symbols._busy:
+		await process_frame
+	var files := ManaSymbols.files()
+	_check(came == [1] and files.size() == 3 and files.has_all(["R", "W/U", "E"]), "other signs than there are: %s" % files)
+	var asked := symbols.asked
+	symbols.want()
+	_check(not symbols._busy and symbols.asked == asked, "asks twice")
+	symbols.free()
+
+	var text := Signs.text("{R}{U/W}{E}{T}")
+	var ours := Signs.picture("R")
+	var tap := Signs.picture("T").get_data()
+	var mark := Signs.mark("R", 32)
+	var edition := Signs.edition
+	Signs.use(files)
+	Signs.use(files)
+	_check(Signs.edition == edition + 1 and Signs.text("{R}{U/W}{E}{T}") == text, "what was written has to be written again")
+	_check(Signs.picture("R").get_pixel(20, 64).is_equal_approx(Color.RED) and Signs.picture("R").get_pixel(64, 64).get_luminance() < 0.1, "it is not the official sign")
+	_check(Signs.picture("U/W").get_pixel(20, 64).is_equal_approx(Color.RED) and Signs.picture("W/U").get_data() == Signs.picture("U/W").get_data(), "the other way round it is another sign")
+	_check(Signs.picture("E").get_pixel(20, 64).is_equal_approx(Signs.PAINTS.E) and Signs.picture("E").get_pixel(64, 64).get_luminance() < 0.1, "the sign for energy has nothing behind it")
+	_check(Signs.picture("T").get_data() == tap, "a sign that did not come is not ours")
+	var official := Signs.mark("R", 32)
+	_check(official.get_size() == Vector2i(32, 32) and official.get_pixel(16, 16).r > 0.9 and official.get_pixel(16, 3).r > 0.9 and official.get_pixel(2, 16).r < 0.1 and official.get_pixel(0, 0).r < 0.1, "the shape on a marble is wrong")
+	FileAccess.open(files.R, FileAccess.WRITE).store_string("no drawing")
+	_check(Signs.picture("R").get_data() == ours.get_data() and Signs.mark("R", 32).get_data() == mark.get_data(), "a broken file shows nothing")
+	DirAccess.remove_absolute(files.R)
+	_check(ManaSymbols.files().is_empty(), "a file is missing")
+	Signs.use({})
+	_check(Signs.picture("E").get_size() == Vector2i(Signs.SIZE, Signs.SIZE), "the made-up cards keep the official signs")
+	clean.call()
+	DirAccess.remove_absolute(Pictures.folder)
+	Pictures.folder = usual
 
 
 func _test_saves() -> void:

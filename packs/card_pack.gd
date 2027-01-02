@@ -50,7 +50,7 @@ class StarterPack extends CardPack3D:
 class RealPack extends CardPack3D:
 	func _init() -> void:
 		name = "Real Magic cards, with pictures"
-		credit = "Card names and pictures belong to Wizards of the Coast. Pictures come from Scryfall. This is an unofficial fan project, not approved by either."
+		credit = "Card names, pictures and mana symbols belong to Wizards of the Coast. Pictures and symbols come from Scryfall. This is an unofficial fan project, not approved by either."
 		has_pictures = true
 		printings = Decks.PRINTINGS
 

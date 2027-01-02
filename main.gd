@@ -53,6 +53,7 @@ var _idle: Attention
 var _faces: CardFaces
 var _pack: CardPack3D
 var _book: CardBook
+var _symbols: ManaSymbols
 ## What StartScreen said when this game began.
 var _played := {}
 var _saved_turn := -1
@@ -75,6 +76,10 @@ func _ready() -> void:
 	if "--check" in OS.get_cmdline_user_args():
 		remember = false
 		Pictures.allowed = false
+	if Pictures.allowed:
+		_symbols = ManaSymbols.new()
+		_symbols.came.connect(_use_symbols)
+		add_child(_symbols)
 	_read_settings()
 	_mark_running()
 	_sounds.set_volumes(_settings)
@@ -312,7 +317,13 @@ func faces_of(pack: CardPack3D) -> CardFaces:
 		_faces.pictures.printings = pack.printings
 		_faces.add_child(_faces.pictures)
 	add_child(_faces)
+	_use_symbols()
 	return _faces
+
+
+## Real cards have the official signs for mana, as soon as they are here. The made-up ones have our own.
+func _use_symbols() -> void:
+	Signs.use(ManaSymbols.files() if _pack and _pack.has_pictures and Pictures.allowed else {})
 
 
 func _has_opening() -> bool:
@@ -456,6 +467,8 @@ func play(wish: Dictionary, short := false) -> void:
 	seat_people(sitting, chairs)
 
 	faces_of(wish.pack)
+	if _symbols and _pack.has_pictures:
+		_symbols.want()
 	if _faces.pictures and wish.has("setup"):
 		_faces.pictures.expect(_book.all_in(wish.setup.seats.map(func(one: Dictionary) -> Dictionary: return one.deck)))
 	_played = wish
