@@ -21,6 +21,10 @@ var _key := ""
 var _code := ""
 ## The address and the key of the server that the client reached last.
 var _reached := []
+## The deck that the player was ready with, as the server got it.
+var _ready_with := ""
+## What the room was like before its last change, to say what that means for the player.
+var _before := {}
 
 
 func _init(for_start: StartScreen, with_client: OnlineClient) -> void:
@@ -37,17 +41,23 @@ func _init(for_start: StartScreen, with_client: OnlineClient) -> void:
 
 
 func _ready() -> void:
-	client.room_changed.connect(func(_room: Dictionary) -> void: _fill())
+	client.room_changed.connect(_take_room)
 	client.status_changed.connect(func(_now: OnlineClient.Status) -> void: _fill())
 	client.said.connect(func(_seat: int, _who: String, _text: String) -> void: _fill())
 	client.ended.connect(func(_why: String, message: String) -> void: _complain(message))
 	start.changed.connect(_send_figure)
 	start.changed.connect(_send_format)
+	start.deck_changed.connect(_check_deck)
+	if _am_ready():
+		# The start screen was made anew meanwhile, with the same choices.
+		_ready_with = start.own_deck()
+	_before = client.room
 	_fill()
 
 
 func _complain(text: String) -> void:
-	_problem.text = text
+	# Servers begin with a small letter.
+	_problem.text = text.left(1).to_upper() + text.substr(1)
 	_problem.visible = text != ""
 
 
@@ -56,7 +66,7 @@ func _fill() -> void:
 		old.queue_free()
 	var seated := client.status == OnlineClient.Status.SEATED and not client.room.is_empty()
 	start.play_in(_format_of_room() if seated else "", not seated or client.room.host == client.seat, CardPack3D.of_server(client.welcome) if seated else -1)
-	start.name_room(client.room.room if seated else "")
+	start.name_room(client.room.room if seated else "", client.room.seats[client.seat].name if seated else "")
 	_write.visible = client.status == OnlineClient.Status.SEATED
 	match client.status:
 		OnlineClient.Status.SEATED:
@@ -99,7 +109,7 @@ func _show_ways_in() -> void:
 	var kept := OnlineSeat.kept()
 	if kept:
 		_add_line([Style.button("Back to room %s" % kept.room.left(12), func() -> void:
-			_busy_with(func() -> Dictionary: return await client.come_back(kept)))])
+			_busy_with(func() -> Dictionary: return _in_words(await client.come_back(kept), kept.address)))])
 
 
 func _field(what: String, text: String, changed: Callable) -> LineEdit:
@@ -117,9 +127,19 @@ func _go(way: Callable) -> void:
 		if client.status != OnlineClient.Status.READY or _reached != server:
 			var answer := await client.open(server[0], server[1])
 			if answer.type == "error":
-				return answer
+				return _in_words(answer, server[0])
 			_reached = server
 		return await way.call())
+
+
+## Nobody was there. So nothing was lost, and the player needs to know what to look at.
+static func _in_words(answer: Dictionary, address: String) -> Dictionary:
+	if answer.get("code") != "lost":
+		return answer
+	var where := OnlineClient.address_of(address).get_slice("://", 1).trim_suffix("/play")
+	var why := "No server is running on this computer. Open \"Start server\" first." if where.get_slice(":", 0) in ["localhost", "127.0.0.1"] else \
+		"Nobody answers at %s. Is the address right, and is the server running? \"Start server\" only lets in the computer that it runs on. For others, the host opens \"Start server for my home network\"." % where
+	return answer.merged({"message": why}, true)
 
 
 ## One thing after the other, and every error in words.
@@ -166,11 +186,13 @@ func _show_room() -> void:
 				parts.append(Style.button("Free the seat", func() -> void: _ask({"type": "free", "seat": i})))
 		_add_line(parts)
 	var is_ready: bool = me.get("ready", false)
-	var ready := Style.button("Not ready after all" if is_ready else "I am ready", func() -> void: _be_ready(not is_ready), not host)
-	_add_line([ready] + ([Style.button("Begin", func() -> void: _ask({"type": "start"}), true)] if host else []))
+	var ready := Style.button("Not ready after all" if is_ready else "I am ready", func() -> void: _be_ready(not is_ready), not host and not is_ready)
+	_add_line([ready] + ([Style.button("Begin", _begin, true)] if host else []))
 	if host:
 		_add_line([VoiceKeyButton.new(client)])
-	_add_line([Style.button("Leave the room", client.leave)])
+	_add_line([Style.button("Leave the room", func() -> void:
+		_complain("")
+		client.leave())])
 	for line in client.chat.slice(-3):
 		_add_line([Style.label("%s: %s" % [line.who, line.text], 14)])
 
@@ -203,15 +225,62 @@ func _words_for(one: Dictionary, at: int) -> String:
 	return words + (", ready" if one.ready else "") + ("" if one.connected else ", not connected")
 
 
+func _am_ready() -> bool:
+	return client.status == OnlineClient.Status.SEATED and not client.room.is_empty() and client.room.seats[client.seat].get("ready", false)
+
+
 func _be_ready(now: bool) -> void:
+	_busy_with(func() -> Dictionary: return await _say_ready() if now else await client.ask({"type": "ready", "ready": false}))
+
+
+func _say_ready() -> Dictionary:
+	var list := start.own_deck()
+	var answer := await client.ask({"type": "deck", "list": list, "name": start.deck_name()})
+	if answer.type == "error":
+		return answer
+	_ready_with = list
+	# The others' decks are not known before they play them.
+	start.expect_own_deck()
+	return await client.ask({"type": "ready", "ready": true})
+
+
+## Whoever begins is ready, with the deck that they see at the left.
+func _begin() -> void:
 	_busy_with(func() -> Dictionary:
-		if now:
-			var answer := await client.ask({"type": "deck", "list": start.own_deck(), "name": start.deck_name()})
-			if answer.type == "error":
-				return answer
-			# The others' decks are not known before they play them.
-			start.expect_own_deck()
-		return await client.ask({"type": "ready", "ready": now}))
+		var answer := {"type": "done"} if _am_ready() else await _say_ready()
+		return answer if answer.type == "error" else await client.ask({"type": "start"}))
+
+
+## The game has the deck that the player was ready with. With another one they are not ready, so that nobody begins with
+## cards that they did not want any more.
+func _check_deck() -> void:
+	if not _am_ready() or _ready_with == start.own_deck() or client.room.phase == "playing":
+		return
+	client.tell({"type": "ready", "ready": false})
+	if client.room.host != client.seat:
+		_complain("You chose another deck. Say again that you are ready.")
+
+
+func _take_room(room: Dictionary) -> void:
+	if _before.get("room") == room.room and _before.phase == room.phase and room.phase != "playing":
+		_tell_rules(room)
+	_before = room
+	_fill()
+	_check_deck()
+
+
+## With other rules, the server takes back that everybody was ready, and says nothing about it.
+func _tell_rules(room: Dictionary) -> void:
+	var other := ["format", "clock", "best_of"].filter(func(one: String) -> bool: return _before.options.get(one) != room.options.get(one))
+	if not other:
+		return
+	if room.host == client.seat:
+		if range(_before.seats.size()).any(func(i: int) -> bool: return i != room.host and _before.seats[i].get("ready", false)):
+			_complain("The rules changed, so the others have to say again that they are ready.")
+		return
+	var who: String = room.seats[room.host].name
+	var news := "%s chose %s. Look at your deck." % [who, start.format_called(room.options.format, {"name": "another format"}).name] if "format" in other else "%s changed the rules." % who
+	_complain(news + (" Say again that you are ready." if _before.seats[_before.you].get("ready", false) else ""))
 
 
 ## The player chose another character at the left.

@@ -89,6 +89,7 @@ func _test() -> void:
 	if not await _until(func() -> bool: return _main.start != null, "the start screen", 60):
 		return
 	_main._settings.delay = 0.0
+	await _be_a_guest()
 	if not await _sit_down() or not await _begin(5):
 		return
 	await _send_the_hand_back()
@@ -124,6 +125,60 @@ func _check_places(what: Control) -> void:
 	for one: Control in [what] + what.find_children("*", "Control", true, false):
 		if one.is_visible_in_tree():
 			_check(screen.encloses(one.get_global_rect()), "%s is on the screen: %s of %s" % [one, one.get_global_rect(), screen])
+
+
+func _said() -> String:
+	return _main.start.find_children("*", "OnlinePanel", true, false)[0]._problem.text
+
+
+## Ann comes into a room of the other one: what the host and the player change there counts, and the player hears of it.
+func _be_a_guest() -> void:
+	var start: StartScreen = _main.start
+	var address := "127.0.0.1:%d" % _port
+	start.wish.merge({"name": "Ann", "who": 1, "format": "open", "pack": 0, "deck": StartScreen.OWN, "list": DECK, "server": "127.0.0.1:1"}, true)
+	start._fill()
+	_press("With others")
+	await create_timer(0.5).timeout
+	_press("Make a new room")
+	await _answered()
+	_check("No server is running on this computer" in _said(), "nobody is at this address: " + _said())
+	_check("Nobody answers at 192.168.1.20:7777." in OnlinePanel._in_words({"type": "error", "code": "lost"}, "192.168.1.20").message, "and another computer has another reason")
+	await _other.open(address)
+	await _other.create("Ben", {"format": "open"})
+	await _until(func() -> bool: return not _other.room.is_empty(), "Ben's room")
+	start.wish.server = address
+	var panel: OnlinePanel = start.find_children("*", "OnlinePanel", true, false)[0]
+	panel._code = _other.room.room.to_lower()
+	_press("Sit down there")
+	if not await _until(func() -> bool: return not _main.online.room.is_empty(), "a seat in Ben's room"):
+		return
+	await _answered()
+	_check(not start.get_node("%YourName").editable, "the name stays as long as Ann sits there")
+	var mine := func() -> Dictionary: return _other.room.seats[1]
+	_press("I am ready")
+	await _until(func() -> bool: return mine.call().ready and mine.call().deck.cards == 60, "ready with 60 cards")
+	await _answered()
+	var list: TextEdit = start.get_node("%OwnList")
+	list.text = DECK + "\n1 Plains"
+	list.text_changed.emit()
+	await _until(func() -> bool: return not mine.call().ready, "with another deck, Ann is not ready any more")
+	_check("Say again that you are ready" in _said(), "and is told: " + _said())
+	await process_frame
+	_press("I am ready")
+	await _until(func() -> bool: return mine.call().ready and mine.call().deck.cards == 61, "ready with the new deck")
+	await _answered()
+	_check(_said() == "", "nothing is left to say: " + _said())
+	await _other.ask({"type": "options", "options": {"format": "commander"}})
+	await _until(func() -> bool: return "Ben chose" in _said(), "what the host changed")
+	_check(not mine.call().ready and "Say again that you are ready" in _said() and start.wish.format == "commander", "and what it means: " + _said())
+	await _other.ask({"type": "options", "options": {"clock": {"free_s": 20, "reserve_s": 60}}})
+	await _until(func() -> bool: return _said() == "Ben changed the rules.", "a time limit")
+	_press("Leave the room")
+	await _until(func() -> bool: return not _main.online.is_open(), "Ann left")
+	_check(start.get_node("%YourName").editable and _said() == "", "and can take another name: " + _said())
+	_other.leave()
+	await _until(func() -> bool: return not _other.is_open(), "Ben left")
+	start._close_side()
 
 
 func _sit_down() -> bool:
@@ -212,11 +267,9 @@ func _begin(players: int) -> bool:
 	await _until(func() -> bool: return 6 - _free_seats() == players, "the last bot")
 	_other.tell({"type": "ready", "ready": true})
 	await _answered()
-	_press("I am ready")
-	if not await _until(func() -> bool: return _main.online.room.seats[0].ready and _main.online.room.seats[1].ready, "both are ready"):
-		printerr(_main.start.find_children("*", "OnlinePanel", true, false)[0]._problem.text)
+	if not await _until(func() -> bool: return _main.online.room.seats[1].ready, "the other one is ready"):
 		return false
-	await _answered()
+	_check(not _main.online.room.seats[0].ready, "whoever begins does not have to say that they are ready")
 	var game: int = _main.online.room.game + 1
 	_press("Begin")
 	if not await _until(func() -> bool: return _main.start == null and _main.game is OnlineGame and _other.update.get("game") == game, "the game"):
