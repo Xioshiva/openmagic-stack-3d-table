@@ -153,8 +153,13 @@ static func _question(game: TableGame, me: int) -> String:
 			return _block_question(game, me)
 		"form_bands":
 			return "Do some attack as a band? Whoever blocks one of them blocks them all. Click a creature, or drag it onto another one."
+		"mulligan", "to_bottom" when game.mulligan.is_on():
+			return mulligan_question(game.mulligan)
 		"mulligan":
-			return "Keep this hand?"
+			var cost := game.mulligan.need
+			if not cost and game.mulligan.next_is_free:
+				return "Keep this hand? Your first mulligan is free."
+			return "Keep this hand? %s." % ("One of its cards then goes to the bottom of %s library" % your if cost == 1 else "%s of its cards then go to the bottom of %s library" % [counted_word(cost), your]) if cost else "Keep this hand?"
 		"choose":
 			var card := game.permanent(TableGame.details_of(decision).get("source", -1))
 			if card and "battle" in card.now.types and card.get("protector") == null:
@@ -170,6 +175,18 @@ static func _question(game: TableGame, me: int) -> String:
 			# The engine names all the cards, but they are on the screen.
 			return game.with_names(decision.question).get_slice(": ", 0).trim_suffix("?") + "?"
 	return Signs.text(game.with_names(decision.question).trim_prefix("For %s: " % game.state.names[me]))
+
+
+static func mulligan_question(plan: MulliganPlan) -> String:
+	if plan.need == 1:
+		return "Click the card that goes to the bottom of your library." if plan.chosen.is_empty() else "Click the card again to take it back, or another one instead."
+	var lowest := " The last one ends up lowest."
+	return "%d of %d cards for the bottom of your library. Click a card to choose it, and again to take it back.%s" % [plan.chosen.size(), plan.need, lowest]
+
+
+## "Two", for the beginning of a sentence.
+static func counted_word(number: int) -> String:
+	return ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven"][number] if number < 8 else str(number)
 
 
 ## What the player does who puts cards back, in few words.

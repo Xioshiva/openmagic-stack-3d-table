@@ -13,6 +13,8 @@ const FOV := 42.0
 const WIDE := 16.0 / 9
 ## How far the view moves aside so that the question in the corner does not lie on our own cards.
 const ASIDE := 0.16
+## And how far down, so that one's own life total and lands stay above the hand.
+const DOWN := 0.13
 
 ## The mouse is free for the camera only while this is on.
 var active := true
@@ -81,7 +83,7 @@ func _go_to(there: Dictionary, at_once: bool) -> void:
 
 
 func home() -> Dictionary:
-	return {"target": Vector3(_aside(), Look.TABLE_HEIGHT + 0.1, shape.ahead), "turn": 0.0, "height": 0.65, "distance": shape.distance, "fov": FOV}
+	return {"target": Vector3(_aside(), Look.TABLE_HEIGHT + 0.1, shape.ahead + DOWN), "turn": 0.0, "height": 0.65, "distance": shape.distance, "fov": FOV}
 
 
 func _shape() -> float:

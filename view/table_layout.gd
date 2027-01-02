@@ -306,32 +306,6 @@ static func _placed(way: Basis, turns: int, big: float, at: Vector3, count: int)
 const PLATE := 236.0
 const QUESTION := 322.0
 
-## A fan of `count` cards in front of the camera, for one's own hand. `down` from 0 to 1 makes room to
-## see the table; `raised` is for the card under the mouse.
-static func hand(camera: Camera3D, index: float, count: int, raised: bool, down := 0.0) -> Transform3D:
-	const DISTANCE := 0.8
-	const SCALE := 0.92
-	var screen := camera.get_viewport().get_visible_rect().size
-	var half := DISTANCE * tan(deg_to_rad(camera.fov) / 2)
-	var wide := half * screen.aspect()
-	var card := Card3D.WIDTH * SCALE
-	# Between the name and the question, and in the middle of the screen if it fits.
-	var left := -wide * (1 - 2 * PLATE / screen.x)
-	var right := maxf(wide * (1 - 2 * QUESTION / screen.x), left + card * 2.5)
-	var spacing := minf(minf(0.079, 0.8 / maxf(count, 1)), (right - left - card) / maxf(count - 1, 1))
-	var reach := (spacing * (count - 1) + card) / 2
-	var middle := clampf(0.0, left + reach, maxf(left + reach, right - reach))
-	var from_middle := index - (count - 1) / 2.0
-	var lean := from_middle * minf(0.035, 0.3 / maxf(count, 1))
-	var at := Vector3(middle + from_middle * spacing, -half + 0.026 - down * 0.028 - absf(from_middle * lean) * 0.09, -DISTANCE + index * 0.0014)
-	var scale := SCALE
-	if raised:
-		at += Vector3(0, 0.088, 0.05)
-		scale = 1.25
-		lean = 0
-	var facing_us := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
-	return camera.global_transform * Transform3D((Basis(Vector3.BACK, -lean) * facing_us).scaled(Vector3.ONE * scale), at)
-
 
 ## How large the cards are that others hold.
 const HELD := 0.7
