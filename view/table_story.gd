@@ -385,7 +385,8 @@ func _show_keywords(about: Dictionary, wait: float) -> void:
 		var later := KeywordMoments.POISONED if by and by.powers & CardPowers.DEATHTOUCH else 0.0
 		view.moments.withstand(target, by.goal.origin if by else target.goal.origin + Vector3.FORWARD, wait + later)
 		_stir(target, CardPowers.INDESTRUCTIBLE, wait + later)
-	if not by or not by.powers:
+	# What was hit can be gone already, and then there is no place for any of this.
+	if not by or not by.powers or not target and not about.to.has("player"):
 		return
 	if by.powers & CardPowers.DEATHTOUCH and target and target.data and "creature" in target.data.now.types and view.effects.strong:
 		view.moments.poison(target, wait)

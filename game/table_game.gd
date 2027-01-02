@@ -53,18 +53,29 @@ var order: OrderPlan:
 	get:
 		_order.follow(state.decision if my_turn_to_choose() else null, state.get("view", {}), state.get("revision", -1))
 		return _order
+## What the player puts on the bottom of the library after a mulligan, while they are asked for that.
+var mulligan: MulliganPlan:
+	get:
+		var cost := 0
+		if state.decision != null and my_turn_to_choose():
+			var taken: int = details_of(state.decision).get("taken", tally[whose()].mulligans)
+			cost = MulliganPlan.cost_of(taken, setup.seats.size(), setup.get("format", ""))
+			_mulligan.next_is_free = MulliganPlan.cost_of(taken + 1, setup.seats.size(), setup.get("format", "")) == 0
+		_mulligan.follow(state.decision if my_turn_to_choose() else null, state.get("view", {}), state.get("revision", -1), cost)
+		return _mulligan
 ## Whoever shows the game can ask for a longer pause after an event, so that there is time to
 ## read it. Counts in pauses of the usual length.
 var hold := 0.0
 ## No pauses any more, for whoever does not want to watch the rest.
 var rush := false
-## What each seat did so far: {spells, damage: taken, out: why it lost}.
+## What each seat did so far: {spells, damage: taken, mulligans, out: why it lost}.
 var tally: Array[Dictionary] = []
 ## The turn of the whole table: it is over when everybody has had theirs. The engine counts the turn of each player.
 var table_turn := 0
 
 var _fight := FightPlan.new()
 var _order := OrderPlan.new()
+var _mulligan := MulliganPlan.new()
 ## Who began a turn since the whole table began one, in this order.
 var _had_turn: Array[int] = []
 ## The same two of the games around this one, while a game within the game is played.
@@ -79,7 +90,7 @@ func _init(with_engine: RefCounted, with_setup: Dictionary, old_times: Variant =
 	setup = with_setup
 	journal = Journal.new(engine, old_times, old_seen)
 	for i in setup.seats.size():
-		tally.append({"spells": 0, "damage": 0, "out": ""})
+		tally.append({"spells": 0, "damage": 0, "mulligans": 0, "out": ""})
 	ask({"type": "look"}, false)
 
 
@@ -334,6 +345,8 @@ func _count(event: Dictionary) -> void:
 		"damage":
 			if event.to.has("player"):
 				tally[event.to.player].damage += event.amount
+		"mulligan":
+			tally[event.player].mulligans += 1
 		"player_lost":
 			tally[event.player].out = event.reason
 
@@ -341,6 +354,8 @@ func _count(event: Dictionary) -> void:
 func _begin_turns() -> void:
 	table_turn = 0
 	_had_turn = []
+	for one in tally:
+		one.mulligans = 0
 
 
 func choose(option: Dictionary) -> void:
@@ -437,6 +452,23 @@ func confirm_order() -> void:
 		for i in range(top.size() - 1, 0, -1):
 			if not await _put_next(top[i], "order_top", me):
 				break
+	await run()
+
+
+## Tells the engine that the hand is kept, and which cards go to the bottom for it. If it asks for more than that, the
+## player goes on from there.
+func end_mulligan() -> void:
+	var plan := mulligan
+	if not plan.is_done():
+		return
+	var me := whose()
+	var away := plan.chosen.duplicate()
+	var well := true
+	if plan.can_go_back:
+		var keep: Variant = _find(state.decision.options, "keep")
+		well = keep != null and await _take(keep)
+	for id: int in away:
+		well = well and await _put_next(id, "to_bottom", me)
 	await run()
 
 

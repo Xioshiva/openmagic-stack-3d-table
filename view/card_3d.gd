@@ -56,6 +56,15 @@ var pointed_at := false:
 				signs.point(now)
 var glow := "none"
 var faded := false
+## In one's own hand, which lies on the screen: the camera of HandView sees it then, and not the one over the table.
+var on_screen := false:
+	set(now):
+		if on_screen != now:
+			on_screen = now
+			for part: GeometryInstance3D in [_body, _glow, _badge, _notes, _badge_plate, _notes_plate]:
+				part.layers = HandView.LAYER if now else 1
+			# It is nowhere near the lamp that seems to shine on it.
+			_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if now else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 var _body: MeshInstance3D
 var _glow: MeshInstance3D
@@ -203,7 +212,7 @@ static func enlarged(size: float, far: float) -> float:
 
 ## Turns the words to where we look from, however the card lies, and keeps their plates inside its corner.
 func turn_words() -> void:
-	if not (_badge.text or _notes.text) or global_basis.y.normalized().y < 0.95:
+	if on_screen or not (_badge.text or _notes.text) or global_basis.y.normalized().y < 0.95:
 		return
 	var size := global_basis.x.length()
 	var upright := (Basis(Vector3.UP, facing) * Basis(Vector3.RIGHT, -PI / 2)).scaled(Vector3.ONE * size)
@@ -370,6 +379,12 @@ func write_again() -> void:
 		write.callv([data] + _write_like)
 
 
+## Writes this on a card in the hand, or nothing any more.
+func mark(words: String) -> void:
+	_show_words("", Color.WHITE, words, false)
+	_notes.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, THICKNESS + 0.0016, -0.012))
+
+
 ## Every step of the game comes here for every card, and letters are slow to build. So only what is new is written.
 func _show_words(strength: String, color: Color, notes: String, sick: bool) -> void:
 	var now := [strength, color, notes, sick, TableLayout.is_wide(data)]
@@ -499,9 +514,22 @@ func is_flying() -> bool:
 	return _flight < 1
 
 
+## At the end of a flight, or not on one.
+func arrives() -> bool:
+	return _flight > 0.75
+
+
+## Moves along with what it belongs to, which has moved and turned by this. `larger` is how much it grew.
+func carry(by: Transform3D, turned: Basis, larger: float) -> void:
+	if is_flying():
+		return
+	_place = Transform3D((turned * _place.basis).scaled(Vector3.ONE * larger), by * _place.origin)
+	global_transform = _place
+
+
 ## Lies on the table or on a pile, not in a hand.
 func lies() -> bool:
-	return absf(goal.basis.y.normalized().y) > 0.95
+	return not on_screen and absf(goal.basis.y.normalized().y) > 0.95
 
 
 ## Strikes at something and comes back. A flight waits for it. What flies rises and comes down on it. Returns the
