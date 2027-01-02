@@ -116,8 +116,9 @@ func environment() -> Environment:
 
 
 ## What the game is played on, for so many players. The cloth is at TABLE_HEIGHT, and TableShape says how far it reaches.
-func table(players := 4) -> Board:
-	var out := Board.new(cloth_material(), players)
+## `shape` is another one than the usual for that number, for the essential view.
+func table(players := 4, shape: TableShape = null) -> Board:
+	var out := Board.new(cloth_material(), shape if shape else TableShape.of(players))
 	out.around.show_back(card_back())
 	return out
 
