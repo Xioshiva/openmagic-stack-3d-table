@@ -16,6 +16,7 @@ const EMBLEM := Rect2(32, 88, 448, 300)
 static var _serif := Style.serif()
 static var _digits := Style.numbers()
 static var _signs := {}  # "R": its picture
+static var _edition := 0
 static var _finder: RegEx
 
 var card := {}
@@ -137,6 +138,9 @@ func _paragraph(font: Font, text: String, width: float, font_size: int, signs: D
 
 
 static func _sign(what: String) -> Texture2D:
+	if _edition != Signs.edition:
+		_edition = Signs.edition
+		_signs.clear()
 	if not _signs.has(what):
 		var image := Signs.picture(what)
 		image.generate_mipmaps()

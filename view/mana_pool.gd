@@ -80,6 +80,8 @@ var _size := 1.0
 var _sparks := Effects.new()
 
 static var _paints := {}
+## Which Signs they show.
+static var _edition := 0
 
 
 ## One marble, and where it is on its way.
@@ -267,8 +269,11 @@ func _write(one: Marble, count: int) -> void:
 	one.flash = 1.0
 
 
-## Draws all signs for the marbles, once.
+## Draws all signs for the marbles, once, and again if Signs has others now.
 static func prepare() -> void:
+	if _edition != Signs.edition:
+		_edition = Signs.edition
+		_paints.clear()
 	for kind in KINDS.size():
 		_paint(kind)
 
@@ -284,11 +289,7 @@ static func _paint(kind: int) -> ShaderMaterial:
 ## Only the shape of a sign, white on black.
 static func _sign(sign: String) -> ImageTexture:
 	const WIDE := 128
-	var out := Image.create_empty(WIDE, WIDE, false, Image.FORMAT_L8)
-	for y in WIDE:
-		for x in WIDE:
-			var at := Vector2(x + 0.5, WIDE - y - 0.5) / WIDE * 2 - Vector2.ONE
-			out.set_pixel(x, y, Color.BLACK.lerp(Color.WHITE, clampf(Signs._shape(sign, at * 1.04), 0, 1)))
+	var out := Signs.mark(sign, WIDE)
 	out.generate_mipmaps()
 	return ImageTexture.create_from_image(out)
 

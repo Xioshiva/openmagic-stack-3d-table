@@ -337,7 +337,9 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `sounds/` | Every sound as a file, made from free recordings | Put your own files there, name some under `sounds` in your look, or change the recipe, see [its README](sounds/README.md) |
 | `view/sounds.gd` | Plays them, lets many that come at once run after each other, and gives every button its click | Change `IN_LINE` and `HUSHED` |
 | `view/music.gd` | Makes up quiet music while it plays | Change the chords, or leave it out in `sounds.gd` |
-| `view/signs.gd` | Draws own signs for mana, as letters of a font | Change the shapes |
+| `view/signs.gd` | The signs for mana, as letters of a font: our own, or others that somebody gives it | Change the shapes, or give it your own drawings with `Signs.use` |
+| `view/mana_symbols.gd` | Gets the official signs for mana from Scryfall, once, and keeps them beside the card pictures | Leave it out for our own signs |
+| `view/scryfall.gd` | Asks Scryfall, with the pauses that it wants | Reuse it for anything else from there |
 | `view/portraits.gd` | Round pictures of the characters, from a picture of each face | Take them with `looks/take_portraits.gd`, see [the README of looks](looks/README.md) |
 | `view/table_layout.gd` | Where cards lie, and how big they are | Change how rows are laid; the zones are in `looks/table_shape.gd` |
 | `view/hand_view.gd` | Your own hand on the screen, seen by a camera of its own | Change its sizes, at the top |
