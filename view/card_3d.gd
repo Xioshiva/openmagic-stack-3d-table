@@ -15,10 +15,10 @@ const GLOW := {
 }
 
 ## How far the glow reaches beyond the card.
-const HALO := 0.02
+const HALO := 0.03
 
 static var _mesh: ArrayMesh
-static var _halo_mesh: PlaneMesh
+static var _halo_mesh: ArrayMesh
 static var _halo_paint: ShaderMaterial
 static var _edge_paint: ShaderMaterial
 static var _badge_font: Font
@@ -110,8 +110,7 @@ var _blow_high := 0.0
 func _init() -> void:
 	if not _mesh:
 		_mesh = _rounded(WIDTH, HEIGHT, 0.005, true)
-		_halo_mesh = PlaneMesh.new()
-		_halo_mesh.size = Vector2(WIDTH, HEIGHT) + Vector2.ONE * HALO * 2
+		_halo_mesh = _halo()
 		_halo_paint = _paint_of(HALO_CODE)
 		_edge_paint = _paint_of(EDGE_CODE)
 		number_font()
@@ -127,7 +126,6 @@ func _init() -> void:
 	_glow = MeshInstance3D.new()
 	_glow.mesh = _halo_mesh
 	_glow.material_override = _halo_paint
-	_glow.position.y = -0.0004
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_glow.hide()
 	add_child(_glow)
@@ -226,23 +224,42 @@ static func _paint_of(code: String) -> ShaderMaterial:
 	return out
 
 
-## A line around the card and light that fades away from it. It breathes slowly.
+## Two sheets: one below the card that reaches beyond it, and one on its face, where other cards in a hand do not hide all
+## of its edge.
+static func _halo() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for sheet: Array in [[-0.0004, HALO], [THICKNESS + 0.0004, 0.0]]:
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var at: Vector2 = corner * (Vector2(WIDTH, HEIGHT) / 2 + Vector2.ONE * sheet[1])
+			tool.set_normal(Vector3.UP)
+			tool.add_vertex(Vector3(at.x, sheet[0], at.y))
+	return tool.commit()
+
+
+## A line around the card, half on its edge and half beside it, and light that fades away from it. It breathes slowly.
+## Line and light are at least so many pixels wide, however far away the card is, or nobody could see them from above.
 const HALO_CODE := "
 shader_type spatial;
 render_mode unshaded, shadows_disabled, depth_draw_never;
 instance uniform vec4 color : source_color = vec4(1.0);
 instance uniform float pace = 2.2;
 varying vec2 at;
-void vertex() { at = VERTEX.xz; }
+varying float on_face;
+void vertex() { at = VERTEX.xz; on_face = step(0.0, VERTEX.y); }
 void fragment() {
 	vec2 beyond = abs(at) - vec2(0.05, 0.07) + 0.006;
 	float far = length(max(beyond, 0.0)) + min(max(beyond.x, beyond.y), 0.0) - 0.006;
 	float soft = max(fwidth(far), 0.0002);
-	float line = smoothstep(0.0022 + soft, 0.0022 - soft, far);
-	float light = pow(clamp(1.0 - far / 0.02, 0.0, 1.0), 2.4);
-	float breath = 0.82 + 0.18 * sin(TIME * pace + dot(NODE_POSITION_WORLD.xz, vec2(3.0)));
-	ALBEDO = color.rgb * mix(1.15, 1.7, line) * breath;
-	ALPHA = clamp(max(line, light * 0.75 * breath), 0.0, 1.0) * color.a;
+	float wide = clamp(soft * 3.0, 0.0024, 0.009);
+	float line = smoothstep(wide + soft, wide - soft, far);
+	float reach = clamp(soft * 16.0, 0.016, 0.03);
+	float light = pow(clamp(1.0 - (far - wide) / (reach - wide), 0.0, 1.0), 1.7);
+	float inner = clamp(soft * 2.0, 0.0028, 0.0055);
+	float edge = smoothstep(-inner - soft, -inner + soft, far) * smoothstep(soft, -soft, far);
+	float breath = 0.88 + 0.12 * sin(TIME * pace + dot(NODE_POSITION_WORLD.xz, vec2(3.0)));
+	ALBEDO = color.rgb * mix(1.15, 1.7, max(line, on_face)) * breath;
+	ALPHA = clamp(mix(max(line, light * 0.8 * breath), edge, on_face), 0.0, 1.0) * color.a;
 }"
 
 ## Paper, in as many layers as there are cards on the pile.
