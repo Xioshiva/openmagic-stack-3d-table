@@ -7,6 +7,7 @@ const DECK := "24 Plains\n12 Soul's Attendant\n12 Mentor of the Meek\n12 Soul Wa
 
 var _checks := 0
 var _failed := false
+var _errors := preload("res://test/script_errors.gd").watch()
 var _port: int
 ## Everything that the table writes goes here.
 var _folder := "user://test-online"
@@ -55,6 +56,7 @@ func _run() -> void:
 		await _test()
 		OS.kill(_server)
 		_clean(_folder)
+	_check(_errors.count() == 0, "%d errors in scripts, which are told above" % _errors.count())
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
 
@@ -383,12 +385,14 @@ func _hear_from_a_bot(person: TableCharacter) -> void:
 		bot.tell({"type": "voice", "seat": 1, "level": 0.9})
 		await create_timer(0.1).timeout
 	_check(person.spoken.length() > 0.2 and _main.hud._plates[1].speaking, "the bot says who speaks: %s" % person.spoken)
-	_check(person._mouth.scale.y > 0.2, "a mouth opens: %s" % person._mouth.scale)
+	# Characters with bones have another mouth.
+	if person._mouth:
+		_check(person._mouth.scale.y > 0.2, "a mouth opens: %s" % person._mouth.scale)
 	bot.close()
 	bot.queue_free()
 	_check(await _other.voice_key() == "", "only the host gets a key")
 	await create_timer(1.5).timeout
-	_check(person.spoken.length() < 0.05 and person._mouth.scale.y < 0.2, "and is silent: %s" % person.spoken)
+	_check(person.spoken.length() < 0.05 and (not person._mouth or person._mouth.scale.y < 0.2), "and is silent: %s" % person.spoken)
 
 
 func _go_and_come_back() -> void:

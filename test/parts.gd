@@ -4,6 +4,7 @@ extends SceneTree
 
 var _checks := 0
 var _failed := false
+var _errors := preload("res://test/script_errors.gd").watch()
 
 
 ## Stands in for the engine: answers everything with the same state.
@@ -178,6 +179,7 @@ func _run() -> void:
 	await _test_abilities()
 	await _test_saved_decks()
 	await _test_deck_import()
+	_check(_errors.count() == 0, "%d errors in scripts, which are told above" % _errors.count())
 	print("failed" if _failed else "ok: %d checks" % _checks)
 	quit(1 if _failed else 0)
 
