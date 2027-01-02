@@ -1,9 +1,9 @@
-The card table, for Windows and Linux
-=====================================
+Tapped Out Isle, for Windows and Linux
+======================================
 
 Unpack the whole folder first. Then open, in this folder:
 
-  On Windows:  CardTable.exe
+  On Windows:  TappedOutIsle.exe
   On Linux:    start-on-linux.sh
 
 Nothing has to be installed.

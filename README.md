@@ -42,11 +42,11 @@ For friends, there is one zip that works on Windows and on Linux:
 
 ```sh
 pip install ziglang cargo-zigbuild
-python tools/for_friends.py GODOT CardTable-for-friends.zip
+python tools/for_friends.py GODOT TappedOutIsle-for-friends.zip
 ```
 
 GODOT is the program of the editor, with its export templates for both systems. It builds the engine for both, packs both programs with the
-one `CardTable.pck` that they share, and lets the one for your own system play a game first. Only files that git knows get into it, so your own
+one `TappedOutIsle.pck` that they share, and lets the one for your own system play a game first. Only files that git knows get into it, so your own
 looks stay out. `tools/friends/` has the text for your friends. It was tried on Linux; on Windows it has not run yet.
 
 ## Playing
