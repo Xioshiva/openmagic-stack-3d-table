@@ -336,6 +336,7 @@ func resume(saved: Dictionary) -> void:
 		_curtain.visible = false
 		start.show_problem(Saves.why_not(engine.problem))
 		return
+	Saves.count_anew(saved, CardBook.new(engine))
 	saved.pack = packs[0]
 	_close_start()
 	play(saved, true)

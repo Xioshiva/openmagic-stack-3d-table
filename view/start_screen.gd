@@ -748,7 +748,22 @@ func _begin_first() -> void:
 	if not await _pictures_first(seats.map(func(one: Dictionary) -> Dictionary: return one.deck)):
 		(%First as Button).disabled = false
 		return
-	begun.emit({"setup": {"format": "sixty_card", "seed": randi(), "seats": seats}, "pack": pack, "sitting": sitting, "guide": true})
+	var setup := {"format": "sixty_card", "seed": randi(), "seats": seats}
+	setup.seed = good_start(engine, setup)
+	begun.emit({"setup": setup, "pack": pack, "sitting": sitting, "guide": true})
+
+
+## The first number from the one in `setup` on with which the player in seat 0 begins, with three lands and a creature
+## that they can cast in their second turn.
+static func good_start(with: RefCounted, setup: Dictionary) -> int:
+	for number: int in range(setup.seed, setup.seed + 100):
+		if not with.start(setup.merged({"seed": number}, true)):
+			break
+		var view: Dictionary = with.handle(0, {"type": "look", "seen": 0}).get("view", {})
+		if view.get("active") == 0 and view.hand.filter(func(c: Dictionary) -> bool: return "land" in c.now.types).size() == 3 \
+				and view.hand.any(func(c: Dictionary) -> bool: return "creature" in c.now.types and c.now.mana_value <= 2):
+			return number
+	return setup.seed
 
 
 ## This name, or the same with a number if somebody has it already.

@@ -48,8 +48,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 
 ## Playing
 
-- New to this? **First game** on the start screen deals two decks of easy cards, and a hint above the question says what you can
-  do and why, the first times that it comes up.
+- New to this? **First game** on the start screen deals two decks of easy cards and a first hand that is good to keep. A hint
+  above the question says what you can do and why, the first times that it comes up, and when to save an instant for later.
 - The **Format** on the start screen comes first: Commander, Standard, Modern and the other formats of real cards, with their
   sets and lists of banned cards. It decides how large a deck is, how many copies of a card and how much life, and
   which ready decks are offered to you and the bots. **My own list** takes any list, one card per line. In a format
@@ -91,7 +91,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   it fits. The names at the top lead to the others. **B** does the same for the player under the mouse, 4 to 8 for the others
   as the clock goes, and the button **Cards** for whoever you looked at last. Cards that you can use or choose now can be
   clicked there too, with the question and its buttons below. In a fight, whoever attacks you stands beside your own cards, so
-  that you can block without going back.
+  that you can block without going back, and **B** and the button show **Both sides**: the creatures of everybody in the fight,
+  yours below those of the others.
 - Under the large picture of a card you read what its short words mean, such as flying or scry. Whoever knows them can switch off
   **Explain words on cards** in the options.
 - In a fight, whoever's turn it is, the game waits for you at every step in which you can use something: before anybody attacks,

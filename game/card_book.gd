@@ -34,6 +34,12 @@ func find(name: String) -> int:
 	return _names.find(name)
 
 
+## What the card with this name is now, if it was `before` with an engine that may have had other cards.
+func number_now(name: String, before: int) -> int:
+	var at := before if definition(before).get("name") == name else find(name)
+	return at if at >= 0 else before
+
+
 ## The definition of the card with this name, or {}.
 func called(name: String) -> Dictionary:
 	var at := find(name)

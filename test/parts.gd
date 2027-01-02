@@ -438,6 +438,16 @@ func _test_pictures() -> void:
 	var book := CardBook.new(engine)
 	_check(book.definition(CardBook.BUILT_IN).types == ["creature"] and book.definition(CardBook.BUILT_IN + 2).power == 2, "a face-down card is a 2/2")
 	_check(not book.definition(CardBook.BUILT_IN + 3).types and not book.definition(0xfffffff).has("power"), "an emblem or the monarch is no creature")
+	# What a saved game kept, from an engine with other cards before these.
+	var shock := book.find("Shock")
+	var delver := book.find("Delver of Secrets")
+	var kept := {"seen": {5: ["Shock", shock - 3, 0], 6: ["Shock", shock, 1], 7: ["Delver of Secrets", delver + 2, 0], 8: ["", null, 1], 9: ["No such card", 4, 0], 10: "x", 11: [3]}, "biggest": {"name": "Delver of Secrets", "card": delver - 1}}
+	Saves.count_anew(kept, book)
+	_check(kept == {"seen": {5: ["Shock", shock, 0], 6: ["Shock", shock, 1], 7: ["Delver of Secrets", delver, 0], 8: ["", null, 1], 9: ["No such card", 4, 0], 10: "x", 11: [3]}, "biggest": {"name": "Delver of Secrets", "card": delver}}, "takes other cards for those of a saved game: %s" % [kept])
+	for nothing: Dictionary in [{}, {"seen": null, "biggest": 3}, {"seen": {}, "biggest": {}}]:
+		var as_it_was := nothing.duplicate(true)
+		Saves.count_anew(nothing, book)
+		_check(nothing == as_it_was, "makes something of nothing: %s" % [nothing])
 	var deck: Dictionary = engine.parse_deck("4 Krenko, Mob Boss\n4 Shock\n4 Delver of Secrets\n48 Mountain")
 	var all := book.all_in([deck, deck])
 	_check(all.map(func(one: Array) -> Array: return [one[0].name, one[1]]) == [["Krenko, Mob Boss", false], ["Shock", false], ["Delver of Secrets", false], ["Insectile Aberration", false], ["Mountain", false], ["Goblin", true]], "the cards, their other sides and their tokens: %s" % [all.map(func(one: Array) -> String: return one[0].name)])
@@ -3201,34 +3211,53 @@ func _test_guide() -> void:
 	var at := func(step: String, active: int, kind: Variant, choices: Array, mine := [], stack := []) -> TableGame:
 		var game := _game(step, active, kind, choices, stack)
 		game.state.view.battlefield = mine
+		game.state.view.hand = [_permanent(5, 0, "land"), _permanent(6, 0, "creature"), _permanent(7, 0, "instant"), _permanent(8, 0, "sorcery")]
 		return game
 	var bear := _permanent(1, 0, "creature")
 	bear.now.keywords = []
 	var new_bear := bear.merged({"sick": true}, true)
 	var spell := {"name": "Zap", "controller": 1}
-	for one: Array in [[at.call("upkeep", 0, {"mulligan": {"taken": 0}}, ["keep", "mulligan"]), "mulligan"],
+	for one: Array in [[at.call("upkeep", 0, {"mulligan": {"taken": 0}}, ["keep", "mulligan"]), "bad_hand"],
 		[at.call("precombat_main", 0, "priority", ["pass", {"play_land": 5}, {"cast": 6}]), "land"],
-		[at.call("precombat_main", 0, "priority", ["pass", {"cast": 6}], [bear]), "cast"],
+		[at.call("precombat_main", 0, "priority", ["pass", {"cast": 6}, {"cast": 7}, {"cast": 8}], [bear]), "creature"],
+		[at.call("precombat_main", 0, "priority", ["pass", {"cast": 7}, {"cast": 8}], [bear]), "cast"],
+		[at.call("precombat_main", 0, "priority", ["pass", {"cast": 7}], [bear]), "later"],
+		[at.call("postcombat_main", 0, "priority", ["pass", {"cast": 7}], [bear]), "later"],
+		[at.call("declare_blockers", 0, "priority", ["pass", {"cast": 7}], [bear]), "trick"],
+		[at.call("declare_blockers", 1, "priority", ["pass", {"cast": 7}], [bear]), "trick"],
+		[at.call("precombat_main", 1, "priority", ["pass", {"cast": 7}], [], [spell]), "answer"],
 		[at.call("precombat_main", 0, "priority", ["pass"], [new_bear]), "rest"],
 		[at.call("precombat_main", 0, "priority", ["pass"], [new_bear, bear]), "fight"],
 		[at.call("precombat_main", 0, "priority", ["pass"]), "look"],
 		[at.call("postcombat_main", 0, "priority", ["pass"]), "end"],
 		[at.call("end", 1, "priority", ["pass", {"cast": 6}]), "theirs"],
-		[at.call("precombat_main", 1, "priority", ["pass"], [], [spell]), "answer"],
+		[at.call("precombat_main", 1, "priority", ["pass"], [], [spell]), "coming"],
 		[at.call("declare_attackers", 0, "declare_attackers", ["done"]), "attack"],
 		[at.call("declare_blockers", 1, "declare_blockers", ["done"]), "block"],
 		[at.call("precombat_main", 0, {"choose_target": {"source": 5, "index": 0}}, [{"object": 1}]), "target"]]:
 		var said := Guide.new().hint(one[0])
-		_check(said != "" and not "%" in said and said.begins_with(Guide.HINTS[one[1]].get_slice("%s", 0)), "another hint than %s: %s" % [one[1], said])
+		_check(said != "" and not "{" in said and said.begins_with(Guide.HINTS[one[1]].get_slice("{", 0)), "another hint than %s: %s" % [one[1], said])
+	# Two to four lands are a good start.
+	for lands in 8:
+		var hand: TableGame = at.call("upkeep", 0, {"mulligan": {"taken": 0}}, ["keep", "mulligan"])
+		hand.state.view.hand = range(7).map(func(i: int) -> Dictionary: return _permanent(i, 0, "land" if i < lands else "creature"))
+		_check(("keep this hand" in Guide.new().hint(hand)) == (lands in [2, 3, 4]), "a wrong hint for a hand with %d lands: %s" % [lands, Guide.new().hint(hand)])
 	var guide := Guide.new()
 	var game: TableGame = at.call("precombat_main", 0, "priority", ["pass", {"play_land": 5}])
 	var heard := []
 	for turn: int in [1, 1, 3, 5, 7, 9]:
 		game.state.view.turn = turn
 		heard.append(guide.hint(game).left(12))
-	var land: String = Guide.HINTS.land.left(12)
-	var look: String = Guide.HINTS.look.left(12)
-	_check(heard == [land, land, land, look, look, ""], "a hint does not come twice and then stay away: %s" % [heard])
+	var land: String = Guide.HINTS.land.left(6)
+	var look: String = Guide.HINTS.look.left(6)
+	_check(heard.map(func(said: String) -> String: return said.left(6)) == [land, land, Guide.AGAIN.land.left(6), look, look, ""], "a hint does not come twice and then stay away: %s" % [heard])
+	# But nobody should learn to waste an instant.
+	game = at.call("precombat_main", 0, "priority", ["pass", {"cast": 7}])
+	for turn: int in [1, 3, 5, 7, 9]:
+		game.state.view.turn = turn
+		_check("Card 7" in guide.hint(game), "in turn %d, nobody says to keep an instant: %s" % [turn, guide.hint(game)])
+	for name: String in Guide.AGAIN.keys() + Guide.KEYS.keys() + Guide.ALWAYS:
+		_check(Guide.HINTS.has(name), "there is no hint %s" % name)
 
 	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
 	engine.use_real_cards()
@@ -3248,6 +3277,8 @@ func _test_guide() -> void:
 		start._begin_first()
 		_check(begun[-1].guide and begun[-1].sitting[0] == who and begun[-1].sitting[1] != who and begun[-1].setup.seats[0].name != begun[-1].setup.seats[1].name, "the wrong players for a first game: %s" % [begun[-1].sitting])
 		_check(engine.start(begun[-1].setup), "the first game does not begin: %s" % engine.problem)
+		var first := TableGame.new(engine, begun[-1].setup)
+		_check("keep this hand" in Guide.new().hint(first) and first.state.view.active == 0, "the first game begins badly: %s" % Guide.new().hint(first))
 	start.free()
 
 
@@ -3287,6 +3318,27 @@ func _test_board_page() -> void:
 	var said := BoardPage.parts_of(game, 1).map(func(part: Array) -> Array: return [part[0], part[1].map(func(one: Array) -> Array: return [one[0].id, one[1], one[2], one[3]])])
 	_check(said == [["Creatures", [[1, 2, [], ""], [4, 1, [], ""], [3, 1, ["On Card 4"], ""], [5, 1, ["Attacks Ann"], ""]]], ["Lands", [[6, 1, [], ""]]], ["Graveyard", [[21, 2, [], "graveyard"]]]], "sorts a player's cards wrongly: %s" % [said])
 	_check(BoardPage.parts_of(game, 0) == [["Creatures", [[board[6], 1, ["Blocks Card 5"], ""]]]], "and those of the other")
+	var both := BoardPage.sides_of(game)
+	_check(both == [1, 0], "the player's own side comes last: %s" % [both])
+	var fighters := func() -> Array: return BoardPage.fight_of(game, BoardPage.sides_of(game)).map(func(part: Array) -> Array: return [part[0], part[1].map(func(one: Array) -> int: return one[0].id)])
+	_check(fighters.call() == [["Bo", [5, 1, 4, 3]], ["Ann", [7]]], "wrong cards for a fight: %s" % [fighters.call()])
+	board[5].now.types = ["planeswalker"]
+	game.state.view.combat.append({"attacker": 7, "defender": {"object": 6}, "blockers": []})
+	_check(fighters.call() == [["Bo", [5, 6, 1, 4, 3]], ["Ann", [7]]], "what is attacked belongs to the fight: %s" % [fighters.call()])
+	board[5].now.types = ["land"]
+	game.state.view.combat.pop_back()
+	# With more players, a fight between two others does not matter for the player's own.
+	var three := _game("declare_blockers", 1, "priority", ["pass"])
+	three.state.view.merge({"battlefield": board + [_permanent(8, 2, "creature")], "players": [seat.call(0), seat.call(1), seat.call(2)]}, true)
+	for one: Array in [[[], []], [[[5, 0]], [1, 0]], [[[5, 2]], [1, 2]], [[[5, 2], [5, 0]], [1, 0]], [[[7, 1], [7, 2]], [1, 2, 0]], [[[8, 1]], [2, 1]]]:
+		three.state.view.combat = one[0].map(func(a: Array) -> Dictionary: return {"attacker": a[0], "defender": {"player": a[1]}, "blockers": []})
+		var found := BoardPage.sides_of(three)
+		_check(found == one[1], "wrong sides of the fight %s: %s" % [one[0], found])
+		for who in 3:
+			_check(BoardPage.whom(three, who) == (BoardPage.FIGHT if who in one[1] else who), "the key shows the wrong cards at seat %d in %s" % [who, one[0]])
+	for room: Vector2 in [Vector2(1180, 700), Vector2(900, 800)]:
+		var plan := BoardPage.lay_out([3, 2], room, [0, 1])
+		_check(plan.places[0][0].x == 0 and plan.places[1][0].x == 0 and plan.places[1][0].y >= plan.places[0][-1].y + plan.size.y, "both sides share a line: %s" % [plan])
 	_check(BoardPage.told(game, 1) == "7 cards in hand   ·   52 cards in the library   ·   1 poison", "what is told of a player: " + BoardPage.told(game, 1))
 
 	var page: BoardPage = load("res://view/board_page.tscn").instantiate()
@@ -3307,6 +3359,8 @@ func _test_board_page() -> void:
 	_check(page.pile == "graveyard" and buttons.call().size() == 2, "the graveyard opens")
 	page.back()
 	_check(page.pile == "" and buttons.call().size() == 6 and happened == [1], "and closes again")
+	page._go_to(1)
+	_check(page.seat == BoardPage.FIGHT and buttons.call().size() == 5, "both sides of the fight: %d cards of %d" % [buttons.call().size(), page.seat])
 	page._go_to(1)
 	_check(page.seat == 0 and buttons.call().size() == 1, "the cards of the next player")
 	game.state.view.battlefield = []

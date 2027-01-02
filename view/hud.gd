@@ -1068,15 +1068,19 @@ func open_journal() -> void:
 	Polish.appear(page)
 
 
-## A closer look at the cards of one player. Without a seat, of whoever was looked at the last time, or of the next player.
+## A closer look at the cards of one player. Without a seat, at both sides of a fight if there is one, or else at whoever was
+## looked at the last time, or the next player.
 func open_board(seat := -1) -> void:
 	if not _fight:
 		return
 	close_menu()
 	var count: int = _fight.state.view.players.size()
+	var both := seat < 0 and BoardPage.in_fight(_fight)
 	if seat < 0:
 		seat = _looked_at
-	if seat < 0 or seat >= count:
+	if both:
+		seat = BoardPage.FIGHT
+	elif seat < 0 or seat >= count:
 		seat = posmod(_fight.seat + 1, count)
 		for i in range(1, count):
 			if not _fight.state.view.players[posmod(_fight.seat + i, count)].lost:
