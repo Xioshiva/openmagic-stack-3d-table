@@ -16,6 +16,8 @@ const ARRIVES := 8.0
 const ASIDE := 64.0
 ## How many seconds the cards still lie there that somebody put down who is out, if the others play on.
 const LIES := 3.5
+## From above somebody only makes a face, see Mood, at what matters to them this much, from 0 to 1.
+const LOUD := 0.6
 const LIFE_TOKEN := preload("res://view/life_token.tscn")
 
 ## Everything has another place on the table now.
@@ -81,6 +83,8 @@ var _input := TableInput.new(self)
 ## What will be tapped for the spell that the player is about to cast.
 var payment_marks := PaymentMarks.new(self)
 var _story := TableStory.new(self)
+## Large spells and commanders.
+var spectacle := Spectacle.new(self)
 ## The hand that lies before us.
 var hand := HandView.new(self)
 ## Whether we look from above, where nobody sits and everything lies so that we can read it.
@@ -136,6 +140,7 @@ func _ready() -> void:
 	add_child(_input)
 	add_child(payment_marks)
 	add_child(_story)
+	add_child(spectacle)
 	add_child(hand)
 	add_child(TargetSigns.new(self, _input))
 	add_child(TurnRope.new(self))
@@ -173,7 +178,9 @@ func _ready() -> void:
 	game.emoted.connect(_story.show_emote)
 	hud.views.mark(rig.view)
 	rig.view_changed.connect(hud.views.mark)
-	rig.view_changed.connect(func(_view: String) -> void: _lay_out())
+	rig.view_changed.connect(func(_view: String) -> void:
+		spectacle.stop()
+		_lay_out())
 	get_viewport().size_changed.connect(_lay_out)
 	refresh([])
 
@@ -317,6 +324,7 @@ func use_settings() -> void:
 	var had_letters := Zzz.are_shown
 	_choose_effects()
 	_lay_out()
+	_show_lands()
 	if had_letters != Zzz.are_shown:
 		for card: Card3D in cards.values():
 			card.write_again()
@@ -325,6 +333,8 @@ func use_settings() -> void:
 ## Whether blows, sparks and a shaking view show what happens, or only numbers and words.
 func _choose_effects() -> void:
 	effects.strong = game.settings.get("effects", true)
+	spectacle.large_spells = game.settings.get("large_spells", true)
+	spectacle.entrances = game.settings.get("entrances", true)
 	Zzz.show_all(effects.strong)
 	KeywordSigns.use(Quality.now.keywords, effects.strong)
 
@@ -391,6 +401,15 @@ func _show_turn() -> void:
 		colors.append(Places.OUT if plain and game.state.view.players[seat].lost else color_of(seat))
 		_lives[seat].active = seat == game.state.view.active
 	_places.show_for(_layout, colors, _kinds_of_piles(), game.state.view.active)
+	_show_lands()
+
+
+## What grows on the island for the lands of everybody, from us on.
+func _show_lands() -> void:
+	var lands: Array[Dictionary] = []
+	if game.settings.get("lands_grow", true):
+		lands = Growth.lands_of(game.state.view)
+	get_tree().call_group("board", "show_lands", lands.slice(game.seat) + lands.slice(0, game.seat))
 
 
 ## The piles that this game has. Every one takes room from other cards, so exile is there as soon as somebody has a card
@@ -522,10 +541,15 @@ static func _same_cards(now: Array, before: Array) -> bool:
 
 ## The part of the screen that a card covers now.
 func seen_box(card: Card3D) -> Rect2:
-	var out := Rect2(rig.camera.unproject_position(card.global_position), Vector2.ZERO)
+	return _box_at(card.global_transform)
+
+
+## The same for a card that lies there.
+func _box_at(place: Transform3D) -> Rect2:
+	var out := Rect2(rig.camera.unproject_position(place.origin), Vector2.ZERO)
 	for x: float in [-0.5, 0.5]:
 		for z: float in [-0.5, 0.5]:
-			out = out.expand(rig.camera.unproject_position(card.global_transform * Vector3(x * Card3D.WIDTH, 0, z * Card3D.HEIGHT)))
+			out = out.expand(rig.camera.unproject_position(place * Vector3(x * Card3D.WIDTH, 0, z * Card3D.HEIGHT)))
 	return out
 
 
@@ -544,6 +568,18 @@ func keeps(but: Card3D) -> Array[Array]:
 		var card: Card3D = cards[id]
 		if card != but and card.visible and not rig.camera.is_position_behind(card.global_position):
 			out.append([seen_box(card), 4.0 if id in matters or card.has_meta("stack") else 0.7])
+	return out
+
+
+## The same for words that stand there for a moment: they cover no card at all if there is any other room, neither where it
+## is nor where it is on its way to.
+func keeps_all() -> Array[Array]:
+	var out: Array[Array] = []
+	for one in keeps(null):
+		out.append([one[0], maxf(one[1], 3.0)])
+	for card: Card3D in cards.values():
+		if card.visible and not card.goal.origin.is_equal_approx(card.global_position) and not rig.camera.is_position_behind(card.goal.origin):
+			out.append([_box_at(card.goal), 3.0])
 	return out
 
 
@@ -1080,6 +1116,16 @@ func head_of(seat: int) -> Rect2:
 	return Rect2(middle, Vector2.ZERO).grow(0.7 * (middle.y - camera.unproject_position(top).y))
 
 
+## Somebody shows what they think of what happened, see Reactions. Where nobody sits, only what matters most shows, as a face.
+func react(seat: int, what: String, power: float) -> void:
+	if not game.settings.get("reactions", true):
+		return
+	if people[seat].is_visible_in_tree():
+		people[seat].react(what)
+	elif plain and seat != game.seat and power >= LOUD and not game.state.view.players[seat].lost:
+		hud.show_mood(seat, what, head_of.bind(seat))
+
+
 ## Where the picture of somebody weeps on the screen whose character cannot be seen: in the middle of their part of the
 ## table from above, and at one's own seat at its far edge, beyond the cards. Null if the character is there.
 func mourned_at(seat: int) -> Variant:
@@ -1128,6 +1174,8 @@ func _must_look() -> bool:
 
 func _exit_tree() -> void:
 	Calm.want(false)
+	# The island goes on without this game.
+	get_tree().call_group("board", "show_lands", [])
 
 
 func _process(delta: float) -> void:
@@ -1329,6 +1377,11 @@ func usable_cards() -> Array:
 			return a.has_meta("hand")
 		return rig.camera.unproject_position(a.goal.origin).x < rig.camera.unproject_position(b.goal.origin).x)
 	return out
+
+
+## The point of the cloth over which the stack is.
+func stack_point() -> Vector3:
+	return _layout.stack_point()
 
 
 func pile_place(seat: int, which: String) -> Transform3D:

@@ -198,6 +198,18 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - Everybody's character holds as many cards as they have in hand, and only their backs can be seen. Yours too, when you look from
   another seat. The others look into them now and then and pull one up while they think.
 - The dice are for your hands only: grab one and throw it. The worlds and the dragon are for that too: click them.
+- The island grows with the game: beside every player stands a fir for each of their forests, a small volcano for each mountain,
+  a palm in a pool for each island, wheat for each plains, a dead tree in a bog for each swamp, and old stones for other
+  lands. What goes away sinks into the ground. The view from above shows none of it.
+- Characters react to what happens: they knock on their chest when their large creature is there, strike the table when
+  they lose one, start back from a great blow, clap a hand to their forehead when their spell is countered, and lean over the
+  table to see a new commander. In the two views from above, a small face shows beside a name at the strongest moments.
+- Large spells run over the whole table. From a mana value of 6 on, a circle of signs turns under the spell while it waits.
+  When it happens, a wave runs out from it, and what it destroys breaks as the wave gets there: fire tears the cloth
+  open, water runs in rings, darkness covers it, light falls in rays and vines grow. So does any other spell that destroys,
+  hurts, makes or draws a lot at once. If it is countered, the circle breaks. All of it lies on the cloth, under the cards and the life totals.
+- A commander has an entrance: its tray lights up when it is called, it drops from higher up than other creatures, crowns
+  open around it on the cloth, and its name shows for two seconds, with how often it has come.
 - Everybody's life is a fire in a bowl, in their colour. It burns lower the less life they have, flares up when that
   changes, and is out when they are.
 - While you have to decide, and during a fight, everything around the table moves slower and shines less, so that the cards
@@ -248,7 +260,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   are shown (also on L), whether everyone's cards face you (they do at first), how often you are asked, the pace and the size of your hand, and lists all keys, by
   the names that they have on your keyboard. **Audio** has the volume of everything, the music, the effects and the room,
   and whether the table is heard while you use another window.
-- **Graphics** has the full screen, blows, sparks and the shaking view, and three levels. You can change each part
+- **Graphics** has the full screen, blows, sparks and the shaking view, a switch each for the characters' reactions, the waves of
+  large spells, the entrance of commanders and what grows for the lands, and three levels. You can change each part
   yourself: how large the table is drawn before it is stretched to the window, smooth edges, fur, shadows, light, scenery,
   keywords on cards, and pictures a second. The first start is on Low. If the program or the computer stopped without closing the table, the next start is on Low too, and
   says so. While you use another window, the table draws 30 pictures a second.
@@ -305,6 +318,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `realms/realm.gd` | A world between two players: `volcano.gd`, `lagoon.gd`, `crystals.gd`, `heavens.gd` and `grove.gd` | Extend `Realm` and name it in `board.gd` |
 | `realms/around.gd` | What flies around the island: a ring of cards and stardust, `whale.gd`, `airship.gd`, the small islands of `islet.gd`, northern lights, constellations and the circle on the floor | Change `way`, `CARDS` and `FIGURES`, or leave it out in `board.gd` |
 | `realms/calm.gd` | Makes all of this slower and darker while the player has to look at the cards | Change `PACE` and `LIGHT`. Make the shaders of your own world with `Calm.shader` |
+| `realms/growth.gd` | What stands on the island for every land in play | Change `kind_of`, `LARGE` and `MOST`, or the shapes at its end |
 | `realms/dragon.gd`, `realms/garden.gd` | The dragon, and what grows on the island | Change its way and colours, or leave them out in `board.gd` |
 | `looks/cloth.gd` | Velvet with a woven pattern and a border of gold thread | Change the shapes in its shader |
 | `packs/` | Cards and ready decks | Extend `CardPack3D` and add it to `all` |
@@ -318,6 +332,9 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/table_layout.gd` | Where cards lie, and how big they are | Change how rows are laid; the zones are in `looks/table_shape.gd` |
 | `view/hand_view.gd` | Your own hand on the screen, seen by a camera of its own | Change its sizes, at the top |
 | `view/table_story.gd` | Sounds, blows, sparks, faces and words for what happens | Change what an event does |
+| `view/spectacle.gd`, `looks/surge.gd` | Large spells: which are large, the circle and the wave on the cloth | Change `LARGE` and `MUCH`, how long the game waits for them in `WAITS`, or the patterns in `surge.gd` |
+| `view/entrance.gd`, `view/herald.gd` | The entrance of commanders: crowns on the cloth and the name | Change their sizes and times at the top, and `DROPS` in `spectacle.gd` |
+| `view/reactions.gd`, `view/mood.gd` | What events mean to everybody at the table, and the small face for the views from above | Change `judge`, `LEAST` and `LASTS`. What characters do is in `REACTIONS` in `looks/table_character.gd` and `HABITS` in `looks/idle.gd`; a new one needs a face `mood_….svg` in `view/ui` |
 | `view/attention.gd` | What every character looks at, each with a mind of their own | Change how likely each thing is, or call `notice` when something happens |
 | `view/opening.gd` | How a game begins: the island rises, everybody is shown and the cards are dealt | Change its times, or set `openings` in `main.gd` to `NEVER` |
 | `view/curtain.gd` | The night sky that hides what is not ready yet, and burns away | Change its shader |

@@ -578,11 +578,7 @@ func open_hand(seat: int, index: int, count: int) -> Transform3D:
 ## where `make_room` found room for it.
 func stack(camera: Camera3D, index: int, count: int, wide := false) -> Transform3D:
 	var eye := camera.global_transform
-	var middle := Vector3(0.56 if players == 2 else 0.0, Look.TABLE_HEIGHT, 0)
-	if is_flat():
-		var board := shape as Quarters
-		var at := board.at(_stack_at) if _stack_for and _stack_for[0] == board else board.middle()
-		middle = Vector3(at.x, Look.TABLE_HEIGHT, at.y)
+	var middle := stack_point()
 	middle += (eye.origin - middle).normalized() * 0.34
 	# How high the picture is there, in metres.
 	var high := 2 * tan(deg_to_rad(camera.fov) / 2) * (middle - eye.origin).dot(-eye.basis.z)
@@ -597,6 +593,15 @@ func stack(camera: Camera3D, index: int, count: int, wide := false) -> Transform
 		from_middle = index - (count - 1) / 2.0 * (1 + signf(eye.basis.x.x))
 	var turned := eye.basis * Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN) * Basis(Vector3.UP, -PI / 2 * int(wide))
 	return Transform3D(turned.scaled_local(Vector3.ONE * high * stack_high / Card3D.HEIGHT), middle + eye.basis * Vector3(from_middle * step, 0, index * 0.006))
+
+
+## The point of the cloth over which the stack is.
+func stack_point() -> Vector3:
+	if not is_flat():
+		return Vector3(0.56 if players == 2 else 0.0, Look.TABLE_HEIGHT, 0)
+	var board := shape as Quarters
+	var at := board.at(_stack_at) if _stack_for and _stack_for[0] == board else board.middle()
+	return Vector3(at.x, Look.TABLE_HEIGHT, at.y)
 
 
 ## In the views from above: looks for the place where so many cards on the stack cover the fewest cards, which lie as in

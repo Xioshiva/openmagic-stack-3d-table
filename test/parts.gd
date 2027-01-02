@@ -139,6 +139,9 @@ func _run() -> void:
 	await _test_result()
 	_test_highlights()
 	_test_emotes()
+	_test_reactions()
+	await _test_large_spells()
+	await _test_growth()
 	_test_fuse()
 	await _test_powers()
 	await _test_bursts()
@@ -910,6 +913,7 @@ func _test_keyword_moments(view: TableView, me: int, heard: Array[String]) -> vo
 	view.game.settings.effects = true
 	view.use_settings()
 	await _test_more_moments(view, ids, me)
+	await _test_spectacle(view, me)
 
 
 ## What these events begin: how many moments on the table, and how many on the two cards. All of it is gone afterwards.
@@ -925,6 +929,47 @@ func _begins(view: TableView, events: Array) -> Array:
 		await create_timer(0.05).timeout
 	_check(view.moments.get_child_count() == 0 and of_cards.call() == 0, "nothing of it stays")
 	return out
+
+
+## A commander comes, a large spell is cast, waits and happens, at the real table, with and without what the player wants to see.
+func _test_spectacle(view: TableView, me: int) -> void:
+	var game := view.game
+	var board: Board = view.get_tree().get_nodes_in_group("board").filter(func(one: Board) -> bool: return one.is_visible_in_tree())[0]
+	var creature: Card3D = view.cards.values().filter(func(card: Card3D) -> bool: return "creature" in card.data.now.types and card.data.get("zone", "battlefield") == "battlefield")[0]
+	var tell := func(events: Array) -> void: view.spectacle.tell(events.map(func(e: Dictionary) -> Dictionary: return {"event": e, "text": ""}))
+	# Whatever lies on the table, somebody has a land.
+	var land := _permanent(9002, me, "land")
+	land.now.subtypes = ["Forest"]
+	game.state.view.battlefield.append(land)
+	for on: bool in [true, false]:
+		for key: String in ["large_spells", "entrances", "lands_grow"]:
+			game.settings[key] = on
+		view.use_settings()
+		_check(view.spectacle.large_spells == on and view.spectacle.entrances == on, "the options say what is shown")
+		_check(board.growth._shown.any(func(one: Dictionary) -> bool: return not one.is_empty()) == on, "something grows only if it is wanted: %s" % on)
+		game.hold = 0.0
+		view.spectacle._spells[9001] = {"colors": ["R"], "power": 0.8, "commander": false}
+		tell.call([{"type": "resolved", "item": 9001}])
+		_check((board.surge._wave != null and board.surge._wave.visible) == on and (game.hold > 0) == on, "a wave runs only if it is wanted: %s" % on)
+		view.spectacle.stop()
+		creature.data.commander = true
+		tell.call([{"type": "moved", "old": null, "new": creature.data.id, "card": 0, "owner": me, "from": "stack", "to": "battlefield"}])
+		_check((view.spectacle.entrance.get_child_count() > 0) == on, "a commander has an entrance only if it is wanted: %s" % on)
+		creature.data.erase("commander")
+		view.spectacle.stop()
+		await process_frame
+	game.state.view.battlefield.erase(land)
+	for key: String in ["large_spells", "entrances", "lands_grow"]:
+		game.settings[key] = true
+	view.use_settings()
+	for on: bool in [true, false]:
+		game.settings.reactions = on
+		var them := view.people[1 - me]
+		them.idle.habit = ""
+		view.react(1 - me, "amazed", 0.9)
+		_check((them.idle.habit == "gasp" if them.is_visible_in_tree() else view.hud._moods.has(1 - me)) == on, "somebody reacts only if that is wanted: %s" % on)
+		view.hud._moods.clear()
+	game.settings.reactions = true
 
 
 func _test_more_moments(view: TableView, ids: Array, me: int) -> void:
@@ -2394,6 +2439,164 @@ func _test_highlights() -> void:
 
 
 ## Every feeling has its words, its face, its sound and something that a character does, and nobody can show too many.
+## What everybody does because of what happens in the game.
+func _test_reactions() -> void:
+	for what: String in TableCharacter.REACTIONS:
+		var does: Array = TableCharacter.REACTIONS[what]
+		_check(Idle.HABITS.has(does[1]) and (not does[0] or does[0] in TableCharacter.FEELINGS), "no character does anything when it is %s" % what)
+		_check(Style.drawing("mood_" + what) != null, "%s has no face" % what)
+	for habit: String in ["boast", "flinch", "pound", "scheme", "peer", "wipe", "shrug"]:
+		_check(Idle.HABITS[habit][0] == 0, "somebody does %s without a reason" % habit)
+
+	var cards := {}
+	for one: Array in [[1, 0, 7], [2, 1, 1], [3, 1, 2], [4, 2, 2], [5, 2, 3], [6, 1, 3], [7, 0, 2]]:
+		cards[one[0]] = _permanent(one[0], one[1], "creature")
+		cards[one[0]].now.power = one[2]
+	cards[7].commander = true
+	cards[9] = _permanent(9, 0, "land")
+	var view := {"stack": [], "combat": [], "players": [20, 20, 20, 0].map(func(life: int) -> Dictionary: return {"life": life, "lost": life == 0})}
+	var judged := func(events: Array, whose := {}) -> Dictionary:
+		var all := Reactions.judge(events.map(func(e: Dictionary) -> Dictionary: return {"event": e}), view, func(id: Variant) -> Variant: return cards.get(id), whose)
+		_check(all.values().all(func(one: Dictionary) -> bool: return TableCharacter.REACTIONS.has(one.what) and one.power >= Reactions.LEAST and one.power <= 1 and one.wait < Reactions.LASTS), "a reaction that nobody can do: %s" % all)
+		_check(not all.has(3), "somebody who is out reacts")
+		var out := {}
+		for seat: int in all:
+			out[seat] = all[seat].what
+		return out
+	var moved := func(id: int, from: String, to: String) -> Dictionary:
+		return {"type": "moved", "old": id, "new": id, "card": id, "owner": 0, "from": from, "to": to}
+	_check(judged.call([]) == {} and judged.call([{"type": "drew", "player": 0, "card": null}, moved.call(2, "stack", "battlefield"), moved.call(9, "hand", "battlefield")]) == {}, "everybody jumps up at a small thing")
+	_check(judged.call([moved.call(1, "stack", "battlefield")]) == {0: "proud", 1: "amazed", 2: "amazed"}, "a large creature is there")
+	_check(judged.call([moved.call(7, "stack", "battlefield")]) == {0: "proud", 1: "curious", 2: "curious"}, "a commander is there")
+	_check(judged.call([{"type": "countered", "item": 50}, {"type": "resolved", "item": 51}], {50: 0, 51: 1}) == {0: "foiled", 1: "gleeful"}, "a spell is countered")
+	_check(judged.call([{"type": "did_not_resolve", "item": 50}], {50: 2}) == {2: "puzzled"}, "a spell has no target any more")
+	_check(judged.call([{"type": "countered", "item": 50}]) == {}, "nobody knows whose spell it was")
+	var wiped: Array = [2, 3, 6, 4, 5].map(func(id: int) -> Dictionary: return moved.call(id, "battlefield", "graveyard"))
+	_check(judged.call(wiped + [{"type": "resolved", "item": 50}], {50: 0}) == {0: "gleeful", 1: "amazed", 2: "amazed"}, "the battlefield is empty: %s" % judged.call(wiped + [{"type": "resolved", "item": 50}], {50: 0}))
+	_check(judged.call([moved.call(1, "battlefield", "graveyard")]) == {0: "cross"} and judged.call([moved.call(2, "battlefield", "graveyard")]) == {}, "only a large creature is missed")
+	_check(judged.call([moved.call(1, "battlefield", "graveyard"), {"type": "resolved", "item": 50}], {50: 0}) == {}, "somebody is cross about what they did themselves")
+	# What is left is the life after it: the blow was half of what there was.
+	view.players[1].life = 7
+	var blow := [{"type": "damage", "source": 1, "to": {"player": 1}, "amount": 7, "combat": true}, {"type": "life_lost", "player": 1, "amount": 7}]
+	_check(judged.call(blow) == {0: "cheers", 1: "hurt", 2: "amazed"}, "a great blow")
+	view.players[1].life = 39
+	blow = [{"type": "damage", "source": 1, "to": {"player": 1}, "amount": 1, "combat": true}, {"type": "life_lost", "player": 1, "amount": 1}]
+	_check(judged.call(blow) == {}, "a small one")
+	_check(judged.call([{"type": "damage", "source": 99, "to": {"player": 2}, "amount": 12, "combat": false}]).get(2) == "hurt", "a blow from something that is gone")
+	view.players[1].life = 8
+	view.combat = [{"attacker": 1, "defender": {"player": 1}}, {"attacker": 5, "defender": {"player": 2}}, {"attacker": 99, "defender": {"object": 3}}]
+	_check(judged.call([{"type": "attackers_declared", "player": 0, "attackers": [1, 5, 99]}]) == {1: "hurt"}, "an attack that nearly ends it")
+	_check(judged.call([{"type": "life_gained", "player": 2, "amount": 8}]) == {2: "relieved"}, "much life")
+	_check(judged.call([1, 2, 3, 4].map(func(_i: int) -> Dictionary: return {"type": "token_created", "token": 2, "card": 2, "controller": 1})).get(1) == "proud", "a crowd of tokens")
+	_check(judged.call([{"type": "player_lost", "player": 3}]) == {0: "amazed", 1: "amazed", 2: "amazed"}, "somebody is out")
+
+	var table := Reactions.new()
+	var happens := func(seat: int, power: float, now: int) -> bool:
+		return table.calmly({seat: {"what": "proud", "power": power, "wait": 0.5}}, now).has(seat)
+	_check(happens.call(0, 0.5, 1000) and not happens.call(0, 0.55, 2000), "somebody starts anew before they are done")
+	_check(happens.call(1, 0.5, 2000) and happens.call(0, 0.9, 2100) and not happens.call(0, 0.9, 4000) and happens.call(0, 0.4, 9000), "what matters more has to wait, or nothing does")
+	# Whose a spell was is still known after it has left the stack.
+	view.stack = [{"id": 50}]
+	var card_of := func(_id: Variant) -> Variant: return null
+	_check(table.to([{"event": {"type": "spell_cast", "player": 2, "spell": 50, "card": 1, "targets": []}}], view, card_of, 20000) == {}, "a spell alone is nothing")
+	view.stack = []
+	_check(table.to([{"event": {"type": "countered", "item": 50}}], view, card_of, 21000).get(2, {}).get("what") == "foiled" and table._whose.is_empty(), "whose spell it was is forgotten")
+
+	for name: Rect2 in [Rect2(10, 10, 200, 60), Rect2(1100, 600, 170, 60), Rect2(500, 300, 100, 40)]:
+		var at := Rect2(Mood.place(name, Vector2(1280, 720)), Vector2.ONE * Mood.WIDE)
+		_check(name.position.x < Mood.WIDE or at.end.x <= name.position.x + Mood.OVER, "the face covers the name: %s, %s" % [name, at])
+		_check(Rect2(0, 0, 1280, 720).encloses(at), "the face leaves the screen: %s, %s" % [name, at])
+
+
+## What is a large spell, and that nothing of its light stays on the cloth.
+func _test_large_spells() -> void:
+	for one: Array in [["{1}{R}", 0, 0.0], ["{4}{G}", 0, 0.0], ["{8}{R}", 0, 0.9], ["{X}{R}{R}", 2, 0.0], ["{X}{R}{R}", 9, 1.0]]:
+		_check(is_equal_approx(Spectacle.size_of({"mana_cost": one[0]}, one[1]), one[2]), "%s with %d is large: %s" % [one[0], one[1], Spectacle.size_of({"mana_cost": one[0]}, one[1])])
+	_check(Spectacle.size_of({}) == 0.0 and Spectacle.size_of({"mana_cost": "{4}{U}{U}"}) > 0, "what has no cost is large, or six mana are not")
+	var many := func(count: int, event: Dictionary) -> float:
+		return Spectacle.impact(range(count).map(func(_i: int) -> Dictionary: return {"event": event}))
+	var gone := {"type": "moved", "old": 1, "new": 2, "from": "battlefield", "to": "graveyard"}
+	_check(many.call(0, gone) == 0 and many.call(1, gone) < Spectacle.MUCH and many.call(2, gone) < Spectacle.MUCH and many.call(4, gone) > Spectacle.MUCH and many.call(40, gone) == 1, "how many go")
+	_check(many.call(1, {"type": "damage", "amount": 9, "combat": false}) > Spectacle.MUCH and many.call(5, {"type": "damage", "amount": 9, "combat": true}) == 0, "a fight is no large spell")
+	_check(Surge.arrives(0) == 0 and Surge.arrives(1.0) < Surge.arrives(1.2) and Surge.arrives(99) < Surge.ALL, "the wave comes at the wrong time")
+
+	var surge := Surge.new(TableShape.of(4))
+	var entrance := Entrance.new()
+	root.add_child(surge)
+	root.add_child(entrance)
+	surge.scatter()
+	surge.leave()
+	_check(surge.get_child_count() == 0, "a circle breaks that was never there")
+	surge.gather(Vector3.ZERO, ["R", "G"], 1.0)
+	entrance.arrive(Transform3D.IDENTITY, Color.RED, 0.0)
+	await create_timer(0.1).timeout
+	_check(surge._circle.visible and surge._shown > 0 and entrance.get_child_count() == 1, "nothing opens")
+	surge.burst(Vector3.ZERO, [], 0.5, true)
+	_check(surge._wave.visible and surge._wave.position.y < Look.TABLE_HEIGHT + 0.002, "no wave runs, or it covers the cards")
+	surge.stop()
+	entrance.stop()
+	await process_frame
+	_check(not surge._circle.visible and not surge._wave.visible and entrance.get_child_count() == 0, "light stays on the cloth")
+	surge.gather(Vector3.ZERO, ["U"], 0.5)
+	surge.scatter()
+	await create_timer(0.2).timeout
+	surge.queue_free()
+	entrance.queue_free()
+	await process_frame
+
+
+## What grows on the island for the lands in play.
+func _test_growth() -> void:
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var book := CardBook.new(engine)
+	for one: Array in [
+		["Forest", Growth.FOREST], ["Snow-Covered Mountain", Growth.MOUNTAIN], ["Plains", Growth.PLAINS], ["Swamp", Growth.SWAMP], ["Island", Growth.ISLE],
+		["Wastes", Growth.OTHER], ["Library of Alexandria", Growth.OTHER], ["Command Tower", Growth.OTHER],
+	]:
+		_check(Growth.kind_of(CardBook.as_card(book.definition(book.find(one[0])), 1)) == one[1], "something else grows for %s" % one[0])
+	var shared := CardBook.as_card(book.definition(book.find("Temple of Mystery")), 1)
+	_check(Growth.kind_of(shared) in [Growth.FOREST, Growth.ISLE] and Growth.kind_of(shared) == Growth.kind_of(shared), "a land for two colors is neither: %s" % shared)
+
+	var lands := [_permanent(1, 0, "land"), _permanent(2, 1, "land"), _permanent(3, 1, "creature"), _permanent(4, 1, "land")]
+	for card: Dictionary in lands:
+		card.now.subtypes = ["Forest"]
+	lands[3].phased_out = true
+	_check(Growth.lands_of({"players": [{}, {}, {}], "battlefield": lands}) == [{1: Growth.FOREST}, {2: Growth.FOREST}, {}], "the lands of everybody")
+
+	for players in range(2, TableShape.MOST + 1):
+		var board := Board.new(StandardMaterial3D.new(), TableShape.of(players))
+		var growth: Growth = board.growth
+		root.add_child(board)
+		var all: Array[Vector2] = []
+		for place in players:
+			_check(growth._places[place].size() >= 4, "%d players: only %d plants have room at %d" % [players, growth._places[place].size(), place])
+			for spot: Transform3D in growth._places[place]:
+				var at := Vector2(spot.origin.x, spot.origin.z)
+				_check(board.shape.beside(at) > 0.03, "%d players: something grows on the cloth at %s" % [players, at])
+				_check(at.length() < growth.land.reach(at.angle()), "%d players: something grows in the air at %s" % [players, at])
+				all.append(at)
+		var wanted := []
+		for place in players:
+			wanted.append({place * 100: Growth.FOREST, place * 100 + 1: Growth.MOUNTAIN})
+		growth.show_lands(wanted, true)
+		_check(growth.get_child_count() == players * 2, "every land has its plant")
+		var first: Node = growth._plants[0][0][2]
+		wanted[0].erase(1)
+		wanted[1][100] = Growth.SWAMP
+		growth.show_lands(wanted, true)
+		await process_frame
+		_check(growth.get_child_count() == players * 2 - 1 and growth._plants[0][0][2] == first and growth._plants[1][100][0] == Growth.SWAMP, "one is gone, one is another, and the others stay")
+		for i in 60:
+			wanted[0][1000 + i] = Growth.PLAINS
+		growth.show_lands(wanted, true)
+		_check(growth._plants[0].size() == growth._places[0].size(), "there are more than have room")
+		growth.show_lands([], true)
+		await process_frame
+		_check(growth.get_child_count() == 0, "and without lands nothing stays")
+		board.free()
+
+
 func _test_emotes() -> void:
 	var left := Emotes.new()
 	_check([1, 2, 3, 4].map(func(_i: int) -> bool: return left.take(1000000)) == [true, true, true, false], "more or fewer than three emotes at once")
@@ -4055,7 +4258,7 @@ func _test_keys() -> void:
 		_check(e.is_action_pressed(one[0]), "%s is on its key" % one[0])
 
 
-const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "quality": "high", "graphics": {}, "toward_me": true, "begins_with": "essential", "calm": true, "full": false, "microphone": false}
+const OPTIONS := {"stops": "useful", "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.5, "master": 1.0, "background": true, "sound": 1.0, "room": 1.0, "music": 1.0, "effects": true, "reactions": true, "large_spells": true, "entrances": true, "lands_grow": true, "quality": "high", "graphics": {}, "toward_me": true, "begins_with": "essential", "calm": true, "full": false, "microphone": false}
 
 
 ## Every part of a screen has to be inside of it, whatever its shape. What scrolls may be longer.

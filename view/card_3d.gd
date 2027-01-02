@@ -120,6 +120,8 @@ var _tag: StackTag
 var _bump := 0.0
 var _hop := 0.03
 var _raise := 0.0
+## Whether everybody waited for it, see `enter`. Then it comes down hard, whatever it weighs.
+var _grand := false
 ## How hard it comes down, from 0 to 1, and how much it still trembles from that.
 var _weight := 0.0
 var _tremble := 0.0
@@ -542,6 +544,8 @@ func bump(high := 0.03) -> void:
 
 ## How heavy it is, from 0 to 1: a creature by its power, everything else is only paper. What flies comes down softly.
 func weight() -> float:
+	if _grand:
+		return GRAND
 	var power: Variant = data.now.power if data else null
 	var out := clampf(0.12 + 0.88 * (power - 1) / 7.0, 0.12, 1.0) if power != null else 0.0
 	return out * 0.35 if powers & CardPowers.FLYING else out
@@ -573,6 +577,7 @@ func fly(wait := 0.0) -> void:
 	_from = _place
 	_flight = 0.0
 	_wait = wait
+	_grand = false
 	_seconds = clampf(0.2 + far * 0.24, 0.24, 0.5)
 	_bow = clampf(far * 0.16, 0.02, 0.13)
 	# A creature hangs over its place for a moment, and then drops.
@@ -580,6 +585,19 @@ func fly(wait := 0.0) -> void:
 	if _weight > 0:
 		_seconds = clampf(0.34 + far * 0.2, 0.36, 0.52) + 0.14 * _weight
 		_bow = 0.07 + 0.09 * _weight
+
+
+## A flight that it has just begun becomes an entrance, which takes so many seconds: it rises over its place, higher than
+## anything else, and hangs there for a moment.
+func enter(seconds: float) -> void:
+	if not is_flying():
+		_from = _place
+		_flight = 0.0
+		set_process(true)
+	_grand = true
+	_weight = GRAND
+	_seconds = seconds
+	_bow = 0.24
 
 
 func is_flying() -> bool:
@@ -623,6 +641,9 @@ func hold(seconds: float) -> void:
 		_wait = maxf(_wait, seconds)
 
 
+## Which part of the flight of something heavy is over when it drops, and how heavy somebody is for whom all have waited.
+const HANGS := 0.74
+const GRAND := 0.85
 ## How long a blow takes, and which part of it is over when it hits.
 const BLOW := 0.55
 const HIT := 0.4
@@ -694,7 +715,6 @@ func _move(delta: float) -> bool:
 
 ## The flight of something heavy: up over its place, where it seems bigger, and down with speed.
 func _drop() -> void:
-	const HANGS := 0.74
 	var over := minf(_flight / HANGS, 1)
 	_place = _from.interpolate_with(goal, smoothstep(0, 1, over))
 	var up := 1 - pow(1 - over, 3)
