@@ -22,9 +22,7 @@ const TURNS := 1.6
 const CLOSEST := 0.3
 ## The usual shape of a window.
 const WIDE := 16.0 / 9
-## How far the view moves aside so that the question in the corner does not lie on our own cards.
-const ASIDE := 0.16
-## And how far down, so that one's own life total and lands stay above the hand.
+## How far the view moves down, so that one's own life total and lands stay above the hand.
 const DOWN := 0.13
 
 ## The mouse is free for the camera only while this is on.
@@ -102,9 +100,9 @@ func _shape() -> float:
 	return get_viewport().get_visible_rect().size.aspect() if is_inside_tree() else WIDE
 
 
-## Wide windows have room for the question beside the table, high ones below it.
+## How far the view moves aside, see TableShape. Wide windows have room for the question beside the table, high ones below it.
 func _aside() -> float:
-	return ASIDE * smoothstep(1.3, 1.5, _shape()) * (1 - smoothstep(WIDE, 2.1, _shape()))
+	return shape.aside * smoothstep(1.3, 1.5, _shape()) * (1 - smoothstep(WIDE, 2.1, _shape()))
 
 
 ## Straight from above.

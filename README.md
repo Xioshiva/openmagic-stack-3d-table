@@ -169,6 +169,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   everybody are equally large, also those on a library or a graveyard, and as large as they fit. Attackers stay where they
   are, and an arrow goes to the part of whoever they attack, where the damage stands below the life. The part of whoever's
   turn it is shines, and that of a player who is out turns grey.
+- From your seat you look over the real table with the island, the characters and the room around it. Each player's cards are
+  as large as their own part of the cloth allows, however many the others have. The library, the graveyard, the exile (once
+  somebody has a card there) and the life total lie along the edges of it, and attackers meet in the middle.
 - The view from above shows the real table, with the shape that it has for this number of players, without the island, the
   characters and the room. It is as large as your screen allows, and everybody has the part of the cloth at which they sit:
   you are at the foot. The cards lie in rows as in the essential view, and each row goes as far as the cloth does there.

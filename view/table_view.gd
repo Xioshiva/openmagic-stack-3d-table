@@ -393,13 +393,13 @@ func _show_turn() -> void:
 	_places.show_for(_layout, colors, _kinds_of_piles(), game.state.view.active)
 
 
-## The piles that this game has. In the essential view, where every pile takes room from other cards, exile is there as soon
-## as somebody has a card in it.
+## The piles that this game has. Every one takes room from other cards, so exile is there as soon as somebody has a card
+## in it.
 func _kinds_of_piles() -> Array[String]:
 	var out: Array[String] = ["library", "graveyard"]
 	if game.state.view.players.any(func(p: Dictionary) -> bool: return p.get("commanders") or _command(p) or p.get("attractions_left")):
 		out.push_front("command")
-	if not _layout.is_flat() or game.state.view.exile:
+	if game.state.view.exile:
 		out.append("exile")
 	return out
 

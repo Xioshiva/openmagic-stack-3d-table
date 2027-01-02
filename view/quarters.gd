@@ -47,9 +47,8 @@ const PILES: Array[String] = ["command", "library", "graveyard", "exile"]
 
 ## The same for this table.
 var easy := EASY
-## The size of the screen, and how many metres one pixel is. It is `zoom` times as large as the one that is `shown_on`.
+## The size of the screen. One pixel is `dot` metres there. It is `zoom` times as large as the one that is `shown_on`.
 var screen: Vector2
-var dot: float
 var shown_on: Vector2
 var zoom: float
 ## How far the camera leans here, in degrees, and where it is, see `pose`.
@@ -63,16 +62,6 @@ var names: Array[Rect2] = []
 
 ## How much smaller things are on the screen at the outer edge of each part.
 var shrinks: Array[float] = []
-
-
-## Where cards of one size lie in the part of one player. The first line is at the outer edge.
-class Lines:
-	## How high the middle of the cards is on the screen, and where the room beside the piles begins and ends.
-	var high: Array[float] = []
-	var from: Array[float] = []
-	var to: Array[float] = []
-	## The middle of each pile.
-	var piles: Array[Vector2] = []
 
 
 func _init(how_many: int, on_screen: Vector2, leans := LEAN) -> void:
@@ -190,6 +179,14 @@ func most_lines(place: int, high: float) -> int:
 ## In which order so many lines are tried for the cards of a player, which are of so many kinds: rather all than few.
 func line_counts(place: int, high: float, _kinds: int) -> Array:
 	return range(maxi(most_lines(place, high), 1), 0, -1)
+
+
+func front_is_free() -> bool:
+	return true
+
+
+func has_to_show(_high: float) -> float:
+	return 1
 
 
 ## Whether the table reaches there. Here all parts have four corners.

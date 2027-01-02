@@ -19,18 +19,30 @@ var name := ""
 ## Each seat's own space, from ours on, and how far it is turned around the table.
 var seats: Array[Transform3D] = []
 var turns: Array[float] = []
-## In each seat's own space: where permanents lie, and where those stand who attack this player. With two players,
+## Cards lie so far inside the edge of a field, and so far from the next line of cards.
+const MARGIN := 0.014
+const BETWEEN := 0.012
+## See `has_to_show`.
+const SHOWS := 0.6
+
+## In each seat's own space: the field where permanents lie, and where those stand who attack this player. With two players,
 ## nobody needs a place to attack from.
 var fields: Array[Rect2] = []
 var middles: Array[Rect2] = []
 ## The same while nobody else is attacked, with room for two rows.
 var alone: Array[Rect2] = []
+## Parts of a field where no permanent may lie, because a pile or the life total is there. See TableLayout.
+var taken: Array[Array] = []
+## Whether the cards of a player look towards the middle of the table. Then what is attached to them looks out behind them.
+var away: Array[bool] = []
 ## In each seat's own space, the middle of each pile and of the life total.
 var piles: Array[Dictionary] = []
 ## Of a card on a pile, and the largest and the smallest on the battlefield.
-var size := 1.15
-var most := 1.75
+var size := 1.3
+var most := 2.4
 var least := 1.0
+## How many metres one unit of `lines` is.
+var dot := 1.0
 ## Where the middle of each world is, by its number, and the order in which they lie around the table. See Island.
 var worlds: Array[Vector2] = []
 var order: Array[int] = []
@@ -41,6 +53,8 @@ var step := Vector2(0.01, 0.011)
 ## How far away the camera is at home, and how far from the middle towards us it looks.
 var distance := 2.55
 var ahead := 0.07
+## How far it looks to the right there, so that the question in the corner of the screen does not lie on our own cards.
+var aside := 0.16
 ## All of it fits into a window of this shape. A narrower one shows more above and below it instead.
 var wide := 16.0 / 9
 ## Whether there is only the cloth with its rim, and no island around it.
@@ -52,6 +66,16 @@ var _corners: Array[Bend] = []
 var _edge := PackedFloat32Array()
 var _line := Curve2D.new()
 static var _made := {}
+
+
+## Where cards of one size lie in the part of one player. The first line is at the outer edge.
+class Lines:
+	## Where the middle of the cards is, and where the room beside the piles begins and ends.
+	var high: Array[float] = []
+	var from: Array[float] = []
+	var to: Array[float] = []
+	## The middle of each pile, if they lie on the same lines.
+	var piles: Array[Vector2] = []
 
 
 ## A corner of the outline. The cloth is round there.
@@ -101,14 +125,13 @@ func _hourglass() -> void:
 	_round(right + _mirrored(right.slice(1)) + _turned(right, PI) + _turned(_mirrored(right.slice(1)), PI))
 	for turn: float in [0.0, PI]:
 		_sit(turn, 1.0)
-	_lay(Rect2(-0.78, 0.1, 1.56, 0.7), Rect2(), Rect2(),
-		{"library": Vector2(0.95, 0.87), "graveyard": Vector2(0.95, 0.64), "exile": Vector2(0.95, 0.41), "command": Vector2(-0.67, 0.89), "life": Vector2(-0.48, 0.89)},
-		{"library": Vector2(0.95, 0.87), "graveyard": Vector2(0.95, 0.64), "exile": Vector2(0.95, 0.41), "command": Vector2(-0.95, 0.87), "life": Vector2(0, 0.905)})
-	# At the left of the screen is the list of the steps, so our commander and our life lie between our cards and the edge.
-	fields[0] = Rect2(-0.78, 0.1, 1.56, 0.684)
-	size = 1.5
-	most = 2.1
+	size = 1.7
+	most = 2.8
 	least = 1.25
+	# On each side of the cards there is room for a column, and both have to be seen beside what the screen shows there.
+	aside = 0.06
+	var own := _column(0.965, [1.0, 0.99, 0.95]).merged({"command": Vector2(-0.95, 0.345), "life": Vector2(-0.93, 0.68)})
+	_lay(Rect2(-0.83, 0.06, 1.66, 0.91), Rect2(), Rect2(), own, own)
 	_found([Vector2(1.5, 0.4), Vector2(-1.5, 0.4), Vector2(-1.5, -0.4), Vector2(1.5, -0.4)])
 	for i in 4:
 		free.append(Vector2(-0.42 - i * 0.055, 0.025 * (i % 2 * 2 - 1)))
@@ -122,8 +145,9 @@ func _clover() -> void:
 		all += _turned([[0.80, 0.462, 0.13, true], [0.86, 1.02, 0.36], [-0.86, 1.02, 0.36]], i * TAU / 3)
 		_sit(-i * TAU / 3, 1.0)
 	_round(all)
-	var own := {"library": Vector2(0.2, 0.905), "graveyard": Vector2(0.36, 0.905), "exile": Vector2(0.52, 0.905), "command": Vector2(-0.48, 0.905), "life": Vector2(-0.3, 0.905)}
-	_lay(Rect2(-0.64, 0.385, 1.28, 0.415), Rect2(-0.2, 0.12, 0.54, 0.25), Rect2(-0.42, 0.07, 0.84, 0.3), own, own.merged({"command": Vector2(-0.24, 0.905), "life": Vector2(0, 0.905)}, true))
+	size = 1.1
+	var own := _column(0.895, [0.655, 0.655, 0.655]).merged({"command": Vector2(-0.57, 0.85), "life": Vector2(-0.74, 0.64)})
+	_lay(Rect2(-0.655, 0.385, 1.215, 0.57), Rect2(-0.2, 0.12, 0.54, 0.24), Rect2(-0.42, -0.06, 0.84, 0.42), own, own)
 	_found([Vector2(1.42, 0.42), Vector2(-1.42, 0.42), Vector2(-0.44, -1.42), Vector2(0.44, -1.42)])
 	free = [Vector2(-0.3, 0.31), Vector2(0.43, 0.33), Vector2(0.0, -0.62), Vector2(0.0, -0.7)]
 	distance = 2.6
@@ -139,11 +163,13 @@ func _compass() -> void:
 	_round(all)
 	# Everyone has a strip that reaches into the corner on their right, like a pinwheel. The others' piles lie along
 	# their own edge, so that both corners in front of us are ours.
-	_lay(Rect2(-0.33, 0.33, 1.09, 0.47), Rect2(-0.1, 0.1, 0.415, 0.215), Rect2(-0.315, 0.015, 0.63, 0.3),
-		{"library": Vector2(0.91, 0.88), "graveyard": Vector2(0.91, 0.7), "exile": Vector2(0.91, 0.52), "command": Vector2(-0.7, 0.87), "life": Vector2(-0.52, 0.87)},
-		{"library": Vector2(0.21, 0.905), "graveyard": Vector2(0.39, 0.905), "exile": Vector2(0.57, 0.905), "command": Vector2(-0.21, 0.905), "life": Vector2(0, 0.905)})
+	var theirs := _column(0.965, [0.903, 0.903, 0.903]).merged({"command": Vector2(-0.01, 0.865), "life": Vector2(-0.185, 0.88)})
+	_lay(Rect2(-0.275, 0.285, 1.075, 0.685), Rect2(-0.09, 0.09, 0.36, 0.185), Rect2(-0.27, -0.27, 0.54, 0.545),
+		_column(0.965, [0.905, 0.905, 0.905]).merged({"command": Vector2(-0.68, 0.912), "life": Vector2(-0.47, 0.9)}), theirs)
+	# In front of whoever sits at our left, the corner has our own life total.
+	piles[1] = theirs.merged(_column(0.95, [0.69, 0.69, 0.69]), true)
 	_found([Vector2(1.33, 1.33), Vector2(-1.33, 1.33), Vector2(-1.33, -1.33), Vector2(1.33, -1.33)])
-	free = [Vector2(0.88, -0.99), Vector2(0.99, -0.88), Vector2(-0.88, -0.99), Vector2(-0.99, -0.88)]
+	free = [Vector2(1.03, -1.04), Vector2(1.02, -0.88), Vector2(-1.03, -1.04), Vector2(-1.02, -0.88)]
 
 
 ## Five petals, and a fifth world between the two players across from us.
@@ -155,17 +181,18 @@ func _flower() -> void:
 		all += _turned([[0.541, 0.728, 0.035, true], [0.775, 1.13, 0.14], [0.055, 1.19, 1.2], [-0.625, 1.13, 0.16]], i * TAU / 5)
 		_sit(-i * TAU / 5, 1.15, ASIDE)
 	_round(all)
-	var own := {"library": Vector2(0.05, 0.89), "graveyard": Vector2(0.19, 0.89), "exile": Vector2(0.33, 0.89), "command": Vector2(-0.36, 0.89), "life": Vector2(-0.19, 0.9)}
-	_lay(Rect2(-0.465, 0.4, 0.89, 0.4), Rect2(-0.27, 0.24, 0.54, 0.145), Rect2(-0.5, 0.085, 0.78, 0.3), own, own)
 	size = 1.05
+	var own := _column(0.965, [0.335, 0.335, 0.335]).merged({"command": Vector2(-0.38, 0.88), "life": Vector2(-0.57, 0.84)})
+	_lay(Rect2(-0.465, 0.4, 0.89, 0.58), Rect2(-0.27, 0.24, 0.54, 0.145), Rect2(-0.42, -0.02, 0.72, 0.405), own, own)
 	least = 0.95
 	_found([54, 126, 198, 342, 270].map(func(a: int) -> Vector2: return Vector2.from_angle(deg_to_rad(a)) * 1.66))
 	for i in range(1, 5):
-		free.append(Vector2(-0.44, 0.96).rotated(i * TAU / 5))
-	distance = 3.05
+		free.append(Vector2(0.62, 0.99).rotated(i * TAU / 5))
+	distance = 2.8
 	beside_you = 0.34
-	wide = 1.86
-	ahead = 0.05
+	wide = 1.8
+	ahead = 0.15
+	aside = 0.06
 
 
 ## We sit at its foot, and the three across from us between its points.
@@ -176,28 +203,31 @@ func _crown() -> void:
 	_round(right + _mirrored(right) + _mirrored(side, false) + _reversed(side))
 	for one: Array in [[0.0, 0.0, 1.0], [-90.0, -1.4, 0.42], [-162.0, -1.035, -0.9], [180.0, 0.0, -1.11], [162.0, 1.035, -0.9], [90.0, 1.4, 0.42]]:
 		_sit_at(deg_to_rad(one[0]), Vector2(one[1], one[2]))
-	_lay(Rect2(-0.43, 0.36, 0.86, 0.44), Rect2(-0.3, 0.2, 0.6, 0.145), Rect2(-0.3, 0.045, 0.6, 0.3),
-		{"library": Vector2(0.24, 0.905), "graveyard": Vector2(0.4, 0.905), "exile": Vector2(0.56, 0.905), "command": Vector2(-0.48, 0.905), "life": Vector2(-0.3, 0.905)},
-		{"library": Vector2(0.06, 0.905), "graveyard": Vector2(0.21, 0.905), "exile": Vector2(0.36, 0.905), "command": Vector2(-0.36, 0.905), "life": Vector2(-0.2, 0.905)})
-	fields[0] = Rect2(-0.66, 0.34, 1.32, 0.46)
-	middles[0] = Rect2(-0.3, 0.17, 0.6, 0.155)
-	middles[1] = Rect2(-0.56, 0.2, 0.44, 0.145)
-	middles[2] = Rect2(-0.42, 0.2, 0.44, 0.145)
-	middles[4] = Rect2(-0.02, 0.2, 0.44, 0.145)
-	middles[5] = Rect2(0.12, 0.2, 0.44, 0.145)
+	size = 1.1
+	var theirs := _column(0.955, [0.325, 0.325, 0.325]).merged({"command": Vector2(-0.16, 0.87), "life": Vector2(-0.33, 0.88)})
+	_lay(Rect2(-0.415, 0.28, 0.825, 0.69), Rect2(-0.3, 0.12, 0.6, 0.145), Rect2(-0.3, -0.13, 0.6, 0.395),
+		_column(0.955, [0.595, 0.595, 0.595]).merged({"command": Vector2(-0.52, 0.87), "life": Vector2(-0.683, 0.9)}), theirs)
+	# The middle of this table is large, so our own field reaches far into it.
+	piles[1] = theirs.merged(_column(0.955, [0.29, 0.29, 0.29]), true)
+	fields[0] = Rect2(-0.6, 0.2, 1.28, 0.77)
+	fields[1] = Rect2(-0.45, 0.28, 0.84, 0.69)
+	fields[5] = Rect2(-0.43, 0.28, 0.84, 0.69)
+	middles[0] = Rect2(-0.3, 0.045, 0.6, 0.145)
+	middles[1] = Rect2(-0.53, 0.12, 0.3, 0.145)
+	middles[2] = Rect2(-0.47, 0.12, 0.33, 0.145)
+	middles[4] = Rect2(0.14, 0.12, 0.33, 0.145)
+	middles[5] = Rect2(0.23, 0.12, 0.3, 0.145)
 	for i in 6:
-		alone[i] = Rect2(middles[i].position.x, middles[i].end.y - 0.3, middles[i].size.x, 0.3)
-	alone[0] = Rect2(-0.6, 0.025, 1.2, 0.3)
-	alone[2] = Rect2(-0.42, 0.065, 0.44, 0.28)
-	alone[4] = Rect2(-0.02, 0.065, 0.44, 0.28)
-	size = 1.05
+		alone[i] = Rect2(middles[i].position.x, -0.13, middles[i].size.x, 0.395)
+	alone[0] = Rect2(-0.55, -0.23, 1.1, 0.42)
 	least = 0.95
 	_found([Vector2(1.35, 1.38), Vector2(-1.35, 1.38), Vector2(-1.84, -0.47), Vector2(1.84, -0.47)])
 	free = [Vector2(-0.58, -1.18), Vector2(0.58, -1.18), Vector2(-1.5, -0.86), Vector2(1.5, -0.86)]
-	distance = 3.3
+	distance = 2.8
 	beside_you = 0.3
-	wide = 2.06
-	ahead = 0.05
+	wide = 2.12
+	ahead = -0.01
+	aside = -0.05
 
 
 func _sit(turn: float, far: float, aside := 0.0) -> void:
@@ -217,7 +247,19 @@ func _lay(field: Rect2, middle: Rect2, wide: Rect2, own: Dictionary, theirs: Dic
 		fields.append(field)
 		middles.append(middle)
 		alone.append(wide)
+		taken.append([])
+		away.append(false)
 		piles.append(own if i == 0 else theirs)
+
+
+## Places for the library, the graveyard and the exile above each other, whose lower end is at `low`. Each has its own X,
+## because the edge of the cloth is not straight.
+func _column(low: float, x: Array) -> Dictionary:
+	var high := Card3D.HEIGHT * size
+	var out := {}
+	for i in x.size():
+		out[["library", "graveyard", "exile"][i]] = Vector2(x[i], low - high / 2 - i * (high + 0.016))
+	return out
 
 
 ## Places for the worlds, by their number.
@@ -243,6 +285,61 @@ static func _reversed(corners: Array) -> Array:
 static func _mirrored(corners: Array, turn_around := true) -> Array:
 	var out := corners.map(func(c: Array) -> Array: return [-c[0]] + c.slice(1))
 	return _reversed(out) if turn_around else out
+
+
+# ---- Lines of cards ----
+
+## In which order so many lines are tried for cards that are so high, which are of so many kinds. Here creatures always have
+## the line in front for themselves, and there are rather few lines than many.
+func line_counts(place: int, high: float, _kinds: int) -> Array:
+	return range(2, floori((fields[place].size.y - 2 * MARGIN + BETWEEN) / (high + BETWEEN) + 0.001) + 1)
+
+
+## Whether other cards may lie in front while there are no creatures.
+func front_is_free() -> bool:
+	return false
+
+
+## How much of each card has to show at least in a row that has no creatures, when they are so high. Large cards do not lie on
+## each other, and others rather do that a little than be even smaller.
+func has_to_show(high: float) -> float:
+	return lerpf(SHOWS, 1, clampf(inverse_lerp(least, most, high * dot / Card3D.HEIGHT), 0, 1))
+
+
+## The lines for cards that are so high, or null if there is no room, in the own space of this player. What is attached to
+## them looks out beyond them by so much on each line.
+func lines(place: int, high: float, above: PackedFloat32Array, _many: int) -> Lines:
+	var field := fields[place].grow(-MARGIN)
+	var count := above.size()
+	var apart := field.size.y - count * high
+	for one in above:
+		apart -= one
+	apart /= maxi(count - 1, 1)
+	if apart < (BETWEEN - 0.0001 if count > 1 else 0.0):
+		return null
+	var out := Lines.new()
+	var at := field.end.y
+	for one in above:
+		if away[place]:
+			at -= one
+		var line := Rect2(field.position.x, at - high, field.size.x, high)
+		out.high.append(at - high / 2)
+		out.from.append(line.position.x)
+		out.to.append(line.end.x)
+		for part: Rect2 in taken[place]:
+			if not part.grow_individual(0, BETWEEN / 2, 0, BETWEEN / 2).intersects(line):
+				continue
+			if part.get_center().x < field.get_center().x:
+				out.from[-1] = maxf(out.from[-1], part.end.x + BETWEEN)
+			else:
+				out.to[-1] = minf(out.to[-1], part.position.x - BETWEEN)
+		at -= high + apart + (0.0 if away[place] else one)
+	return out
+
+
+## A point of `lines` in the own space of a player.
+func in_space(_place: int, point: Vector2) -> Vector2:
+	return point
 
 
 # ---- The outline ----

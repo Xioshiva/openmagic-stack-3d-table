@@ -1156,10 +1156,13 @@ func _test_layout() -> void:
 					for which: String in ["library", "graveyard", "exile", "command"]:
 						var pile := _corners(layout.pile(seat, which))
 						_check(_is_on(layout.shape, pile, 0.0), "the %s of seat %d hangs over the edge with %d players" % [which, seat, players])
-						for other: int in players:
-							_check(not _meet(areas[other], pile), "cards of seat %d lie on the %s of seat %d: %s" % [other, which, seat, about])
+						for c: Dictionary in view.battlefield:
+							_check(not _meet(_corners(places[c.id].place), pile), "a card of seat %d lies on the %s of seat %d: %s" % [c.now.controller, which, seat, about])
+					var life := layout.life(seat)
+					_check(view.battlefield.all(func(c: Dictionary) -> bool: return not _meet(_corners(places[c.id].place), _around(life, 0.05))), "a card lies on the life total of seat %d: %s" % [seat, about])
 				if each <= 4:
 					_check(places[0].place.basis.get_scale().x >= layout.shape.least * 0.999, "cards are too small: " + about)
+	_test_room()
 	_test_battles()
 	# Equal cards lie on one pile, and only the top one says how many there are.
 	var same: Array = range(5).map(func(i: int) -> Dictionary:
@@ -1169,6 +1172,45 @@ func _test_layout() -> void:
 	var counts: Array = TableLayout.new(2, 0).battlefield({"battlefield": same, "combat": []}).values().map(func(p: Dictionary) -> int: return p.count)
 	counts.sort()
 	_check(counts == [0, 0, 0, 0, 5], "a pile of equal cards is counted wrong: %s" % [counts])
+
+
+## The corners of a square around a point of the table.
+static func _around(at: Vector3, far: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(at.x - far, at.z - far), Vector2(at.x + far, at.z - far), Vector2(at.x + far, at.z + far), Vector2(at.x - far, at.z + far)])
+
+
+## From one's own seat, the cards use the field of their player: what there is of each kind decides how large they are.
+func _test_room() -> void:
+	var laid := func(players: int, creatures: int, lands: int, piles: Array = Quarters.PILES) -> Dictionary:
+		var layout := TableLayout.new(players, 0)
+		layout.facing = true
+		layout.piles.assign(piles)
+		var view := {"battlefield": [], "combat": []}
+		for seat: int in players:
+			for i in creatures:
+				view.battlefield.append(_permanent(seat * 1000 + i, seat, "creature"))
+			for i in lands:
+				view.battlefield.append(_permanent(seat * 1000 + 500 + i, seat, "land"))
+		return layout.battlefield(view)
+	var size := func(of: Dictionary, id: int) -> float: return of[id].place.basis.get_scale().x
+	var depth := func(of: Dictionary, id: int) -> float: return of[id].place.origin.z
+	for players in range(2, TableShape.MOST + 1):
+		var few: Dictionary = laid.call(players, 2, 2)
+		var many: Dictionary = laid.call(players, 12, 8)
+		var about := "with %d players" % players
+		_check(size.call(few, 0) > size.call(many, 0) * 1.3, "few cards are not larger than many " + about)
+		_check(is_equal_approx(size.call(many, 0), size.call(many, 500)), "a player's cards are not equally large " + about)
+		_check(depth.call(few, 0) < depth.call(few, 500) - 0.1, "creatures do not lie in front of lands " + about)
+		_check(absf(depth.call(many, 0) - depth.call(many, 9)) > 0.1, "many creatures do not lie in two rows " + about)
+		# With many lands, those may lie on each other a little. Creatures never do, as long as there is room for them in rows.
+		for one: Dictionary in [few, laid.call(players, 5, 8)]:
+			var creatures := one.keys().filter(func(id: int) -> bool: return id % 1000 < 500)
+			for a: int in creatures:
+				for b: int in creatures:
+					_check(a <= b or not _meet(_corners(one[a].place), _corners(one[b].place)), "creatures %d and %d lie on each other %s" % [b, a, about])
+		# A pile that nobody needs leaves its room to the cards.
+		_check(size.call(laid.call(players, 5, 4, ["library", "graveyard"]), 0) >= size.call(laid.call(players, 5, 4), 0) - 0.001, "cards are smaller with fewer piles " + about)
+	_check(size.call(laid.call(2, 5, 5), 0) > 2.3, "the table for two is hardly used")
 
 
 ## Every number of players has a table of its own, and everything has its place on it.
@@ -1193,8 +1235,24 @@ func _test_shapes() -> void:
 			for other in place:
 				_check(chair.origin.distance_to(shape.chair(other).origin) > 0.85, "%d and %d sit on each other %s" % [other, place, about])
 			_check(_is_on(shape, _rect(shape.seats[place], shape.fields[place])), "a field hangs over the edge " + about)
+			for other in place:
+				_check(not _meet(_rect(shape.seats[place], shape.fields[place]), _rect(shape.seats[other], shape.fields[other])), "the fields of %d and %d meet %s" % [other, place, about])
 			if players > 2:
 				_check(_is_on(shape, _rect(shape.seats[place], shape.alone[place])) and shape.alone[place].grow(0.001).encloses(shape.middles[place]), "the place for attackers is wrong " + about)
+		# Every pile lies on its own player's side, and none on another one.
+		for facing: bool in [true, false]:
+			var layout := TableLayout.new(players, 0)
+			layout.facing = facing
+			var piles := {}
+			for seat in players:
+				for which in Quarters.PILES:
+					piles["%s of %d" % [which, seat]] = _corners(layout.pile(seat, which))
+				piles["life of %d" % seat] = _around(layout.life(seat), 0.045)
+			for one: String in piles:
+				for seat in players:
+					_check(one.ends_with(str(seat)) or not _meet(piles[one], _rect(shape.seats[seat], shape.fields[seat])), "the %s lies on the field of %d %s" % [one, seat, about])
+				for other: String in piles:
+					_check(one == other or not _meet(piles[one], piles[other]), "the %s lies on the %s %s" % [one, other, about])
 		_check(shape.worlds.size() == (5 if players == 5 else 4) and shape.order.size() == shape.worlds.size(), "a world is missing " + about)
 		for spot in shape.free:
 			_check(shape.beside(spot) < -0.03, "the dice fall off " + about)
