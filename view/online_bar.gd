@@ -38,6 +38,7 @@ func _init(for_game: OnlineGame, microphone: Microphone) -> void:
 	lines.add_child(_chat)
 	add_child(ChatLine.new(game.client))
 	add_child(MicrophoneButton.new(microphone))
+	add_child(VoiceKeyButton.new(game.client))
 	add_child(_bots)
 
 

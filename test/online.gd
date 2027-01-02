@@ -318,13 +318,37 @@ func _speak() -> void:
 	_check(person.spoken.length() > 0.2 and _main.hud._plates[1].speaking, "the other one speaks: %s" % person.spoken)
 	_check(_main.view.people[0].spoken == Vector3.ZERO, "and nobody else")
 	_other.tell({"type": "voice", "level": 0})
-	_other.tell({"type": "say", "text": "Hello [i]"})
 	await create_timer(0.8).timeout
 	_check(person.spoken.length() < 0.05 and not _main.hud._plates[1].speaking, "and is silent: %s" % person.spoken)
+	await _hear_from_a_bot(person)
+	_other.tell({"type": "say", "text": "Hello [i]"})
+	await create_timer(0.8).timeout
 	_check_places(_main.hud.get_node("Root/Corner"))
 	var bar: OnlineBar = _main.find_children("*", "OnlineBar", true, false)[0]
 	_check(bar._chat.visible and bar._chat.text.ends_with("Player 1: Hello [i]"), "what was written: " + bar._chat.text)
 	_check(bar._note.is_visible_in_tree() and bar._note.get_global_rect().encloses(bar._chat.get_global_rect()), "and that there is a dark box behind it")
+
+
+## The host's bot in a voice chat says who speaks. It comes in with the key that the host copies.
+func _hear_from_a_bot(person: TableCharacter) -> void:
+	_press("Copy the key for Discord")
+	await create_timer(0.3).timeout
+	_press("Copied")
+	var key: String = await _main.online.voice_key()
+	var bot := OnlineClient.new()
+	root.add_child(bot)
+	await bot.open("ws://127.0.0.1:%d" % _port)
+	_check((await bot.ask({"type": "attach", "room": _main.online.room.room, "key": key})).type == "done", "a bot can listen")
+	for i in 6:
+		bot.tell({"type": "voice", "seat": 1, "level": 0.9})
+		await create_timer(0.1).timeout
+	_check(person.spoken.length() > 0.2 and _main.hud._plates[1].speaking, "the bot says who speaks: %s" % person.spoken)
+	_check(person._mouth.scale.y > 0.2, "a mouth opens: %s" % person._mouth.scale)
+	bot.close()
+	bot.queue_free()
+	_check(await _other.voice_key() == "", "only the host gets a key")
+	await create_timer(1.5).timeout
+	_check(person.spoken.length() < 0.05 and person._mouth.scale.y < 0.2, "and is silent: %s" % person.spoken)
 
 
 func _go_and_come_back() -> void:

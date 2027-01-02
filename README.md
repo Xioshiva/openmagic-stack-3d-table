@@ -181,6 +181,9 @@ they are ready, and the host begins.
 - **The microphone** makes your character's mouth move when you speak. Nobody hears you: only how loud you are leaves the
   computer, as a number. It is off at the beginning of every game until you turn it on, unless you choose otherwise in the
   options, under Audio.
+- **Copy the key for Discord** is there for the host, in the room and in the corner during a game. Whoever runs the Discord bot of
+  openmagic-stack-online types `/listen` in Discord and pastes it there. Then the mouths follow the voices in that voice channel, and
+  nobody needs the microphone of the table. Each press makes a new key, so the bot needs `/listen` again after it.
 - The server keeps the game. If your connection breaks, the table gets it back by itself. You can also leave, or close the
   program, and go on later with **Back to room**. What is needed for that is in `online_seat.json` in the program's folder for
   user files: whoever has this file can play in your place, so give it to nobody. It is there only while a game goes on.
@@ -255,7 +258,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/stops.gd` | The steps where the player wants to be asked | |
 | `game/answers.gd` | What the player always answers to a triggered ability | |
 | `online/` | The connection to a game server, a `TableGame` that the server plays, and mouths that follow a voice | Change it in `clients/godot/online` of openmagic-stack-online, and copy it here |
-| `view/online_panel.gd`, `view/online_bar.gd` | The way into a room, and what stands in the corner during a game with others | Change them, or take the button `Online` out of `start_screen.tscn` |
+| `view/online_panel.gd`, `view/online_bar.gd`, `view/voice_key_button.gd` | The way into a room, and what stands in the corner during a game with others | Change them, or take the button `Online` out of `start_screen.tscn` |
 | `game/table_game.gd` | Runs a game: messages, bots, when to ask the player | Reuse it; it knows nothing about the screen |
 | `engine/` | The engine as the Godot class `RulesEngine`. A card that did not change is the same dictionary in the next answer, so `is_same` tells what to draw anew | Reuse it in any Godot project |
 | `main.gd` | Connects the parts | |

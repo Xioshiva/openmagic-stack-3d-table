@@ -158,6 +158,8 @@ func _show_room() -> void:
 	var is_ready: bool = me.get("ready", false)
 	var ready := Style.button("Not ready after all" if is_ready else "I am ready", func() -> void: _be_ready(not is_ready), not host)
 	_add_line([ready] + ([Style.button("Begin", func() -> void: _ask({"type": "start"}), true)] if host else []))
+	if host:
+		_add_line([VoiceKeyButton.new(client)])
 	_add_line([Style.button("Leave the room", client.leave)])
 	for line in client.chat.slice(-3):
 		_add_line([Style.label("%s: %s" % [line.who, line.text], 14)])
