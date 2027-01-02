@@ -326,6 +326,7 @@ func begin(wish: Dictionary) -> void:
 		_curtain.visible = false
 		start.show_problem(engine.problem)
 		return
+	_stand_up()
 	_close_start()
 	play(wish)
 
@@ -345,11 +346,18 @@ func resume(saved: Dictionary) -> void:
 		return
 	Saves.count_anew(saved, CardBook.new(engine))
 	saved.pack = packs[0]
+	_stand_up()
 	_close_start()
 	play(saved, true)
 
 
 # ---- A game on a server ----
+
+## The player plays alone for now. The seat in the room stays theirs, but nobody there can begin without them meanwhile.
+func _stand_up() -> void:
+	if online.status == OnlineClient.Status.SEATED:
+		online.tell({"type": "ready", "ready": false})
+
 
 func _on_online_update(update: Dictionary) -> void:
 	_join_game()

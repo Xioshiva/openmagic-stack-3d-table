@@ -10,6 +10,8 @@ signal picked
 var wanted := false
 ## Whether this player is speaking now. Then the name is there as well.
 var speaking := false
+## Whether one's own cards lie over its place now. Then it is not there, so that one can read them.
+var covered := false
 ## Only so wide, with more lines instead, or 0 for as wide as its words are.
 var width := 0.0:
 	set(now):
@@ -115,7 +117,7 @@ func _show_facts(words: String) -> void:
 ## `asked` is for whoever points at the player: it shows the cards in hand and library. The life is on the fire in front
 ## of the player, so it is here only while that is `unseen`. `named` is for a player who can be chosen.
 func tell(asked: bool, unseen := false, named := false) -> void:
-	var on: bool = asked or unseen or named or speaking or %Facts.text != ""
+	var on: bool = not covered and (asked or unseen or named or speaking or %Facts.text != "")
 	if on and (%Cards.visible != asked or %Life.visible != unseen):
 		%Cards.visible = asked
 		%Life.visible = unseen

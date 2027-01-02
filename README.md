@@ -293,6 +293,9 @@ told you, or make a room and tell its code to the others. Your name, your charac
 you chose at the left. In a room, its format counts for everybody, and the host can change it at the left. Everybody says when
 they are ready, and the host begins.
 
+After a game you still sit in the room, also if you go back to the start: **Leave the room** gives the seat to somebody else. As long as
+you sit there, the button **With others** has the code of the room instead. You can play alone meanwhile, and the others cannot begin without you.
+
 - The game is the same as on your own computer, with all your settings, stops and answers to triggers. The server knows
   the rules and everybody's cards, and tells you only what you may see.
 - At the top right you write to the others, turn on your microphone, and see the time that is left if there is a limit. If

@@ -68,6 +68,8 @@ const SEEN := 0.9
 const WAITING := 4
 ## The second one in the essential view, where it has its place over the steps.
 const SHOWCASE_LEFT := Vector2(172, 241)
+## And no less high than this with many words below it.
+const LEAST_LEFT := 110.0
 const AT_EDGE := 8.0
 ## Where the steps and their marks end.
 const BESIDE_STEPS := 178.0
@@ -487,8 +489,9 @@ func covered_at_right() -> float:
 
 
 ## Puts every name above or beside its character, and one's own into the corner. `aims` is where everything is that can
-## be chosen for an ability now. `board` is for the essential view, where every player has a place for their name.
-func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aims := PackedVector2Array(), board: Quarters = null) -> void:
+## be chosen for an ability now. `board` is for the essential view, where every player has a place for their name. `hand` is
+## where one's own cards are while they are up, or nothing.
+func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aims := PackedVector2Array(), board: Quarters = null, hand := Rect2()) -> void:
 	if _essential != (board != null):
 		_essential = board != null
 		_write_last_lines()
@@ -500,7 +503,9 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aim
 	var taken: Array[Rect2] = [corner, Rect2(0, 0, _last_lines.position.x + _last_lines.size.x + 8, _last_lines.position.y + _last_lines.size.y + 6)]
 	for seat in _plates.size():
 		var plate := _plates[seat]
-		if not plate.visible:
+		if not board or not hand or seat == own:
+			plate.covered = false
+		if not plate.visible and not plate.covered:
 			continue
 		plate.width = Quarters.PLATE / board.zoom if board and seat != own else 0.0
 		if seat == own:
@@ -513,6 +518,7 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aim
 			var outer := Vector2(room.position.x, room.position.y if board.turns[place] else room.end.y)
 			var there := board.at(outer)
 			plate.position = camera.unproject_position(Vector3(there.x, Look.TABLE_HEIGHT, there.y)) - (Vector2.ZERO if board.turns[place] else Vector2(0, plate.size.y))
+			plate.covered = hand.intersects(plate.get_rect())
 			continue
 		var top := people[seat].top()
 		var at := camera.unproject_position(top) - Vector2(plate.size.x / 2, plate.size.y)
@@ -540,11 +546,21 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aim
 		# At the left, over the steps of the turn, nobody has cards.
 		_showcase.position = Vector2(AT_EDGE, _above_steps())
 		_showcase.pivot_offset = Vector2.ZERO
+		_keep_above_steps()
 	if _preview_of and _preview_box.visible:
 		_place_beside()
 	if _tray and _beside:
 		_tray.position = Vector2(AT_EDGE, _above_steps())
 		_tray.visible = not (board and _showcase.visible)
+
+
+## Many words about a play take room from its picture, and not from the steps of the turn, which one wants to read just then.
+func _keep_above_steps() -> void:
+	var over := _showcase.position.y + _showcase.size.y + 4 - _turn.global_position.y
+	var high := _showcase_card.custom_minimum_size.y
+	if over > 0 and high > LEAST_LEFT:
+		_showcase_card.custom_minimum_size.y = maxf(LEAST_LEFT, high - over)
+		_showcase.reset_size()
 
 
 ## Where a large picture at the right goes, which ends at `right` if it can. What stands in the corner may be long in a

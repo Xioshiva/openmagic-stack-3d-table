@@ -64,6 +64,8 @@ var _bot_rows: Array[Array] = []
 var _import: DeckImport
 ## Finds cards for that list, while it is open.
 var _finder: CardFinder
+## Playing with others. It stays when the side is closed, because a room goes on meanwhile and may end.
+var _others: OnlinePanel
 ## The host of a room chooses the format for everybody in it.
 var _format_is_fixed := false
 ## And its server has the cards, as a position in `_packs`. Otherwise -1.
@@ -173,6 +175,8 @@ func _ready() -> void:
 	(%Options as Button).pressed.connect(_show_options)
 	(%Quit as Button).pressed.connect(quit_wanted.emit)
 	(%SideClose as Button).pressed.connect(_close_side)
+	for one: Control in [$Root, $Root/Panel, _side]:
+		one.resized.connect(_place_side)
 	_fill()
 	# The keyboard and a gamepad start here. The mark shows once they are used.
 	_start.grab_focus(true)
@@ -560,27 +564,42 @@ func _open_side(title: String, what: Control, from: Button) -> void:
 	var again: bool = _side.visible and (%SideTitle as Label).text == title
 	_close_side()
 	if again:
-		what.queue_free()
+		if what != _others:
+			what.queue_free()
 		return
 	(%SideTitle as Label).text = title
-	%SideClose.get_parent().get_parent().add_child(what)
+	if not what.get_parent():
+		%SideClose.get_parent().get_parent().add_child(what)
+	what.show()
 	_side.set_meta("shows", what)
 	_side.set_meta("from", from)
 	_side.show()
-	_side.reset_size()
-	# The panel gets wider with a scroll bar.
-	var panel: Control = $Root/Panel
-	_side.position.x = maxf(minf(panel.position.x + panel.size.x + 16, ($Root as Control).size.x - _side.size.x - 16), 0)
+	_place_side()
 	Polish.appear(_side)
 	Style.let_focus(what)
 	(%SideClose as Button).grab_focus(true)
+
+
+## Beside the panel, which gets wider with a scroll bar. Without a height of its own, the side is always as high as what is
+## in it now. Lines that wrap ask for far too much until they know how wide they are, so no earlier height may stay.
+func _place_side() -> void:
+	var panel: Control = $Root/Panel
+	var left := maxf(minf(panel.position.x + panel.size.x + 16, ($Root as Control).size.x - _side.get_combined_minimum_size().x - 16), 0)
+	_side.offset_left = left
+	_side.offset_right = left
+	_side.offset_top = 0
+	_side.offset_bottom = 0
 
 
 func _close_side() -> void:
 	if not _side.visible:
 		return
 	_side.hide()
-	(_side.get_meta("shows") as Node).queue_free()
+	var shown: Control = _side.get_meta("shows")
+	if shown == _others:
+		shown.hide()
+	else:
+		shown.queue_free()
 	(_side.get_meta("from") as Button).grab_focus(true)
 
 
@@ -652,7 +671,16 @@ func _show_saved() -> void:
 
 
 func show_online() -> void:
-	_open_side("Play with others", OnlinePanel.new(self, online), %Online)
+	if not _others:
+		_others = OnlinePanel.new(self, online)
+	_open_side("Play with others", _others, %Online)
+
+
+## The button for playing with others says that the player sits in this room, also while the side is closed.
+func name_room(code: String) -> void:
+	(%Online as Button).text = "Room %s" % code.left(12) if code else "With others"
+	(%Online as Button).tooltip_text = "You sit in this room until you leave it there" if code else ""
+	Style.mark(%Online, Style.GOLD, code != "")
 
 
 ## What the other players get to know: the name and the character, and the decks as texts.
