@@ -87,9 +87,11 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   for mana, and T pressed twice taps everything that gives mana for nothing, except creatures. Z takes back
   the last land that you tapped, until you do anything else. Mana is lost when a step ends, so the game waits for you while
   you could still use some, and the button says what you would lose.
-- **B** or the button **Cards** shows everything that one player has on the table, flat, upright and as large as it fits: first the
-  player under the mouse, and the names at the top or the keys for the seats lead to the others. Cards that you can use or
-  choose now can be clicked there too.
+- Click the name or the life of a player for a closer look: everything that they have on the table, flat, upright and as large as
+  it fits. The names at the top lead to the others. **B** does the same for the player under the mouse, 4 to 8 for the others
+  as the clock goes, and the button **Cards** for whoever you looked at last. Cards that you can use or choose now can be
+  clicked there too, with the question and its buttons below. In a fight, whoever attacks you stands beside your own cards, so
+  that you can block without going back.
 - Under the large picture of a card you read what its short words mean, such as flying or scry. Whoever knows them can switch off
   **Explain words on cards** in the options.
 - In a fight, whoever's turn it is, the game waits for you at every step in which you can use something: before anybody attacks,
@@ -150,10 +152,10 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   **Confirm** or Space. Other cards that go back in any order work the same way.
 - When a spell shows you cards, such as somebody's hand, the game waits until you press **Done**.
 - Hold Q or E to turn the view, or the right mouse button, which also tilts it. The middle one or W A S D move it, and the
-  wheel goes closer. A game begins with the view from above, and **Options** can change that to your seat or the essential
-  view. The small menu at the top right folds open to all views, and marks the one you have. Keys do the same: 1 is your
-  seat, 2 the view from above, 3 the essential view, 4 to 8 the other seats. Changing the view changes nothing else: what
-  you have begun, such as an attack, goes on.
+  wheel goes closer. There are three views: the essential one, with which a game begins, the one from above and the one from
+  your seat. **Options** can change with which one you begin. The small menu at the top right folds open to them, and marks
+  the one you have. Keys do the same: 1 is your seat, 2 the view from above, 3 the essential view. Changing the view changes
+  nothing else: what you have begun, such as an attack, goes on.
 - The essential view has a table of its own, which is as wide as your screen, with the island and its worlds around it and
   nobody in the way. Everybody has an equal part of it, like four who each take a quarter of a square table: you at the
   bottom left, and the others as the clock goes, as many as there are. In each part the lands lie at the outer edge and the
@@ -305,6 +307,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/attention.gd` | What every character looks at, each with a mind of their own | Change how likely each thing is, or call `notice` when something happens |
 | `view/opening.gd` | How a game begins: the island rises, everybody is shown and the cards are dealt | Change its times, or set `openings` in `main.gd` to `NEVER` |
 | `view/curtain.gd` | The night sky that hides what is not ready yet, and burns away | Change its shader |
+| `view/last_picture.gd` | The old view, which fades away over the new one | Change how long it takes |
 | `looks/arm.gd` | Bends an arm of a skeleton to a point, never further than a wrist goes, and closes its fingers around cards | Reuse it with any skeleton that has the bones in [the README of looks](looks/README.md) |
 | `looks/idle.gd` | What characters do who hold no cards or wait: how their hands lie, and habits such as stretching, scratching or nodding off | Add to `POSES` and `HABITS`, or set `rest` in your look |
 | `looks/tears.gd` | Tears that fall from the eyes of whoever is out of the game | Change their size and how they fall, or `give_up` in `table_character.gd` for the rest of it |
@@ -323,7 +326,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/shortcuts.gd` | The keys for passing, taking back, showing the steps and the journal | Change them under Input Map, or leave it out in `main.gd` |
 | `view/stop_marks.gd` | The marks for stops and the switch for full control | Leave out `offer_stops` in `main.gd` |
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
-| `view/view_menu.gd` | The menu that folds open to the views of the table | Add one in `offer`, and what it does to `look_from` in `table_view.gd` |
+| `view/view_menu.gd` | The menu that folds open to the views of the table | Add one in `_ready`, and what it does to `look_from` in `table_view.gd` |
 | `view/zzz.gd` | Letters that rise from creatures with summoning sickness | Change its shader, or leave it out in `card_3d.gd` |
 | `view/card_powers.gd` | Which keywords the table shows with signs and effects, read from what the engine says about a card, and in which steps they matter | Add one to `BITS`, and to `FOR_FIGHTS` if it is for fights |
 | `view/keyword_signs.gd` | The signs at the edge of a card, its wings, and the mist, light and cracks around it, all drawn by one shader | Add a colour, a shape in `icon` and, if it has any, something in `around` for each new one, or leave it out in `card_3d.gd` |
@@ -343,7 +346,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/gained.gd` | What a card has now beyond what is printed on it, in words | Change the words, or leave it out in `table_view.gd`, `board_page.gd` and `Wording.all_about` |
 | `game/keywords.gd` | What the short words on cards mean | Put the words of your own cards there, or leave it out with `Hud._explain` |
 | `game/guide.gd` | The hints of the first game | Change them in `HINTS` |
-| `view/board_page.gd` | One player's cards, flat and large | |
+| `view/board_page.gd` | A closer look at one player: their cards, flat and large, and the question below | |
 | `view/card_finder.gd`, `packs/deck_builder.gd` | The window to find cards for a deck, and what a click does to the deck. The engine does the searching | Leave out the button `Find` in `start_screen.tscn` |
 | `game/stops.gd` | The steps where the player wants to be asked | |
 | `game/answers.gd` | What the player always answers to a triggered ability | |

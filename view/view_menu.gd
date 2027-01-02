@@ -5,8 +5,6 @@ extends VBoxContainer
 
 signal wanted(view: String)
 
-## All cards of one player over the whole screen, which is no place for the camera. See BoardPage.
-const FLAT := "flat"
 ## How long it takes to fold, in seconds.
 const FOLDS := 0.16
 ## What stands on the button while the player has moved the camera by hand.
@@ -45,21 +43,9 @@ func _init() -> void:
 
 func _ready() -> void:
 	Style.sign(_head, "more", 15)
-
-
-## The views of a table where these players sit. `own` is the seat of whoever looks.
-func offer(names: Array, own: int) -> void:
-	for old in _list.get_children():
-		old.free()
-	_rows.clear()
-	_words.clear()
 	_add(CameraRig.ESSENTIAL, "Essential", "view_essential")
 	_add(CameraRig.ABOVE, "From above", "view_above")
 	_add(CameraRig.HOME, "From my seat", "view_home")
-	for i in range(1, names.size()):
-		var seat := posmod(own + i, names.size())
-		_add(str(seat), "At %s" % names[seat], "view_seat_%d" % i)
-	_add(FLAT, "Flat cards", "cards_large")
 
 
 func _add(view: String, words: String, action: String) -> void:

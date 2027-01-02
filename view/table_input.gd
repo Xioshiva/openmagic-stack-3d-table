@@ -254,8 +254,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		view.look_from(CameraRig.ESSENTIAL)
 	else:
 		for i in range(1, view.people.size()):
-			if event.is_action_pressed("view_seat_%d" % i):
-				view.look_from(str(posmod(view.game.seat + i, view.people.size())))
+			if event.is_action_pressed("cards_of_%d" % i):
+				view.hud.open_board(posmod(view.game.seat + i, view.people.size()))
 
 
 ## A letting go of the mouse is a click, a card that is played, or an arrow that found its target.

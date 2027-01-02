@@ -17,7 +17,7 @@ const HINTS := {
 	"answer": "What the other player does waits in the middle, so that you can answer with an instant first. If you don't want to, let it happen.",
 	"theirs": "It is the turn of the other player, but instants can be cast at any time. %s goes on until something happens.",
 	"end": "After the fight you can still play a land and cast cards. Then end your turn with the button. At its end you may keep seven cards.",
-	"look": "Point at a card to read it. %s shows all cards of a player in large, and with the right mouse button you turn the view. The options list all keys.",
+	"look": "Point at a card to read it. Click the name or the life of a player, or press %s, to see all their cards up close. At the top right you choose from where you look. The options list all keys.",
 }
 ## The keys in them.
 const KEYS := {"theirs": "pass_on", "look": "cards_large"}
