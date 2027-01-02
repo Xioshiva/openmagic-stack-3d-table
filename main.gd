@@ -477,6 +477,7 @@ func play(wish: Dictionary, short := false) -> void:
 	rig.usual = _settings.view
 	if _has_opening():
 		var opening := Opening.new(view, rig, _board, _light.environment, _sounds, short)
+		opening.deep = look.deep()
 		opening.done.connect(_run)
 		add_child(opening)
 		_curtain.open()
