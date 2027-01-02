@@ -113,6 +113,7 @@ func _run() -> void:
 	_test_shapes()
 	_test_quarters()
 	_test_from_above()
+	_test_room_for_stack()
 	_test_small_screens()
 	_test_island()
 	_test_wide_table()
@@ -120,6 +121,8 @@ func _run() -> void:
 	_test_tapped()
 	_test_attackers()
 	_test_names()
+	_test_free_room()
+	await _test_picture_beside()
 	_test_own_places()
 	_test_hand()
 	await _test_choices()
@@ -550,7 +553,7 @@ func _test_abilities() -> void:
 	var source := CardBook.as_card(book.definition(number), number)
 	var ability := CardBook.as_ability(CardBook.as_card(book.definition(number), number, {"id": 9}), source, {"name": source.now.name, "kind": "triggered"}, "Do this.")
 	_check(TableLayout.is_wide(source) and not TableLayout.is_wide(ability), "the ability of a battle lies on its side")
-	_check(Wording.all_about(null, ability, 0) == "Invasion of Gobakhan\nTriggered ability\nDo this.", "beside an ability stands more than it does: " + Wording.all_about(null, ability, 0))
+	_check(Wording.all_about(null, ability, 0) == "Invasion of Gobakhan\nTriggered ability", "beside an ability stands again what it does: " + Wording.all_about(null, ability, 0))
 	_check(ability.kind == "Triggered ability" and ability.text == "Do this." and ability.id == 9, "the card of an ability: %s" % ability)
 	var front := faces.front(ability)
 	_check(noting.files.values() == ["Invasion of Gobakhan"] and front != faces.front(source) and front == faces.front(ability.duplicate(true)), "looks for the picture of its card: %s" % noting.files)
@@ -1230,6 +1233,41 @@ func _test_quarters() -> void:
 				_test_part(layout, board, many, "%s, %s cards" % [about, many])
 
 
+## In both views from above, a spell on the stack lies where it hides as little as possible, and it does not move without need.
+func _test_room_for_stack() -> void:
+	for screen: Vector2 in [Vector2(1600, 900), Vector2(1600, 1200)]:
+		for players in range(2, TableShape.MOST + 1):
+			for board: Quarters in [Quarters.new(players, screen), FromAbove.new(players, screen)]:
+				var about := "%s with %d players at %s" % ["from above" if board is FromAbove else "essential", players, screen]
+				var layout := TableLayout.new(players, 0)
+				layout.facing = true
+				layout.shape = board
+				var view := {"battlefield": [], "combat": []}
+				for seat in players:
+					for i in 4:
+						view.battlefield.append(_permanent(seat * 100 + i, seat, "creature"))
+						view.battlefield.append(_permanent(seat * 100 + 50 + i, seat, "land"))
+				var laid := layout.battlefield(view)
+				var high := layout.stack_high * screen.y
+				var covered := func(at: Vector2, only := []) -> float:
+					var there := Rect2(at, Vector2.ZERO).grow_individual(high * 0.36, high / 2, high * 0.36, high / 2)
+					var out := 0.0
+					for id: int in only if only else laid:
+						out += there.intersection(layout._seen_at(laid[id].place)).get_area()
+					return out / there.get_area()
+				layout.make_room(laid, 1)
+				var at := layout._stack_at
+				_check(covered.call(at) <= covered.call(board.on_screen(board.middle())) and covered.call(at) < (0.02 if players < 4 else 0.3), "%s: a spell hides the cards: %s of it, %s" % [about, covered.call(at), at])
+				_check(range(players).all(func(seat: int) -> bool: return board.on_screen(_flat(layout.life(seat))).distance_to(at) > high * 0.36), "%s: a spell hides a life total" % about)
+				layout.make_room(laid, 2)
+				layout.make_room(laid, 1)
+				_check(layout._stack_at.distance_to(at) < high, "%s: the stack wanders about" % about)
+				# A target is more important than other cards.
+				var aims := [0, 1, 2, 3].map(func(i: int) -> int: return 100 + i)
+				layout.make_room(laid, 1, aims)
+				_check(covered.call(layout._stack_at, aims) < 0.05, "%s: a spell hides its targets: %s" % [about, covered.call(layout._stack_at, aims)])
+
+
 ## From above, one sees the real table: everybody has the part of it at which they sit, and all cards lie on their cloth.
 func _test_from_above() -> void:
 	for screen: Vector2 in [Vector2(1600, 900), Vector2(1600, 1000), Vector2(2150, 900), Vector2(1600, 1200)]:
@@ -1296,6 +1334,8 @@ func _test_small_screens() -> void:
 				var places := layout.battlefield(view)
 				_check(places.size() == view.battlefield.size() and places.values().all(func(one: Dictionary) -> bool: return (one.place as Transform3D).is_finite() and absf(one.place.basis.determinant()) > 0), "%s: a card has no place" % about)
 				_check(range(players).all(func(seat: int) -> bool: return layout.piles.all(func(which: String) -> bool: return layout.pile(seat, which).is_finite())), "%s: a pile has no place" % about)
+				layout.make_room(places, 3)
+				_check(layout._stack_at.is_finite() and Rect2(Vector2.ZERO, board.screen).has_point(layout._stack_at), "%s: the stack has no place: %s" % [about, layout._stack_at])
 
 
 ## The name and the life of everybody have their place in their part, and a point there belongs to them.
@@ -1604,6 +1644,62 @@ func _test_names() -> void:
 	_check(Hud.beside_corner(Rect2(1420, 6, 180, 52), none, 1584, large, 740) == Vector2(1327, 64), "a large picture leaves its place without a chat")
 	_check(Hud.beside_corner(Rect2(1420, 6, 180, 160), none, 1584, large, 740) == Vector2(1327, 168), "a large picture covers the chat")
 	_check(Hud.beside_corner(Rect2(1420, 6, 180, 400), none, 1584, large, 740) == Vector2(1163, 64), "a large picture covers a long chat")
+
+
+## Something large goes where it covers the least, but not further away than necessary.
+func _test_free_room() -> void:
+	var room := Rect2(0, 0, 1600, 900)
+	var size := Vector2(300, 500)
+	_check(FreeRoom.find(size, Vector2(500, 200), room, []) == Vector2(500, 200), "it goes away without a reason")
+	_check(FreeRoom.find(size, Vector2(1500, -100), room, []) == Vector2(1300, 0), "it leaves the room")
+	var life: Array[Array] = [[Rect2(600, 300, 80, 80), 5.0]]
+	var at := FreeRoom.find(size, Vector2(500, 200), room, life)
+	_check(not Rect2(at, size).intersects(life[0][0]) and at.distance_to(Vector2(500, 200)) < 260, "it covers what matters, or goes too far: %s" % at)
+	# Where everything is taken, what matters less is covered.
+	var both: Array[Array] = [[Rect2(0, 0, 800, 900), 5.0], [Rect2(800, 0, 800, 900), 0.7]]
+	_check(FreeRoom.find(size, Vector2(100, 200), room, both).x >= 800, "it covers what matters most")
+	_check(FreeRoom.find(Vector2(2000, 1000), Vector2(100, 200), room, both) == Vector2.ZERO, "something that is larger than the room does not begin at its corner")
+
+
+## The large picture is beside the card on the table that one points at, whole, and not over what matters.
+func _test_picture_beside() -> void:
+	var hud: Hud = load("res://view/hud.tscn").instantiate()
+	var noting := Noting.new()
+	hud.faces = CardFaces.new()
+	hud.faces.pictures = noting
+	hud.faces.definition = func(_number: int) -> Dictionary: return {"name": "Card 1"}
+	hud.faces.add_child(noting)
+	root.add_child(hud)
+	hud.add_child(hud.faces)
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	await process_frame
+	var screen := hud._root.size
+	var card := _permanent(1, 0, "creature")
+	card.merge({"text": "Something long that it does, again and again. " .repeat(6), "mana_cost": null})
+	card.now.merge({"subtypes": [], "supertypes": [], "colors": [], "keywords": ["flying"], "restrictions": []})
+	var people: Array[TableCharacter] = []
+	for there: Vector2 in [Vector2(0.2, 0.2), Vector2(0.5, 0.5), Vector2(0.9, 0.3), Vector2(0.9, 0.9), Vector2(0.15, 0.8)]:
+		var own := Rect2(there * screen - Vector2(40, 56), Vector2(80, 112))
+		var keeps: Array[Array] = [[Rect2(own.end.x + 60, own.position.y, 80, 80), 5.0], [Rect2(own.position.x, own.end.y + 30, 80, 112), 4.0]]
+		hud.preview_beside(card, own, keeps)
+		_check(hud._preview_box.modulate.a == 0, "it jumps")
+		for i in 2:
+			await process_frame
+			hud.place_plates(camera, people, 0)
+		var at := hud._preview_box.get_rect()
+		_check(hud._preview_box.visible and hud._preview_box.modulate.a == 1 and hud._root.get_rect().encloses(at), "the picture is not whole: %s" % at)
+		_check(not at.intersects(own) and at.size.y > Hud.PREVIEW.y + 60, "it lies over the card itself, or has no words: %s, %s" % [at, own])
+		_check(keeps.all(func(one: Array) -> bool: return not at.intersects(one[0])), "it covers what matters: %s, %s" % [at, keeps])
+		_check(not at.intersects(hud._prompt.get_rect()), "it covers the question: %s, %s" % [at, hud._prompt.get_rect()])
+	# Cards in windows have their picture at an edge, as before.
+	hud.preview(card, true)
+	await process_frame
+	hud.place_plates(camera, people, 0)
+	_check(hud._preview_box.modulate.a == 1 and hud._preview_box.get_rect().end.x > screen.x - 40, "the picture of a card in a window is somewhere else: %s" % hud._preview_box.get_rect())
+	hud.preview({})
+	hud.queue_free()
+	camera.free()
 
 
 ## Our own life and our commander lie beside the list of the steps, and not under it. Nor do they lie under the hand.
@@ -3079,6 +3175,11 @@ func _test_gained() -> void:
 		_check(TableLayout._alike(plain, other), "equal cards share a pile")
 		other.now.merge(change, true)
 		_check(not TableLayout._alike(plain, other), "one that gained something hides in a pile: %s" % change)
+	# A land that came this turn is like the others, but a creature that did cannot attack.
+	for type: String in ["land", "creature"]:
+		var first := _permanent(1, 0, type)
+		first.now.merge({"keywords": [], "restrictions": []})
+		_check(TableLayout._alike(first, first.merged({"id": 2, "sick": true}, true)) == (type == "land"), "a new %s is together with the old ones, or not" % type)
 
 
 ## The hints in somebody's first game.

@@ -12,6 +12,8 @@ const THIN := 0.05
 const PICKED_UP := 0.035
 ## How far inside the part of whoever is attacked an arrow ends in the essential view, in pixels.
 const ARRIVES := 8.0
+## And so far from its corners.
+const ASIDE := 64.0
 ## How many seconds the cards still lie there that somebody put down who is out, if the others play on.
 const LIES := 3.5
 const LIFE_TOKEN := preload("res://view/life_token.tscn")
@@ -518,6 +520,41 @@ static func _same_cards(now: Array, before: Array) -> bool:
 	return true
 
 
+## The part of the screen that a card covers now.
+func seen_box(card: Card3D) -> Rect2:
+	var out := Rect2(rig.camera.unproject_position(card.global_position), Vector2.ZERO)
+	for x: float in [-0.5, 0.5]:
+		for z: float in [-0.5, 0.5]:
+			out = out.expand(rig.camera.unproject_position(card.global_transform * Vector3(x * Card3D.WIDTH, 0, z * Card3D.HEIGHT)))
+	return out
+
+
+## What a large picture should leave free, each with how bad it is to cover it, see FreeRoom: the life totals, whoever fights,
+## what can be chosen and the stack, and rather also all other cards but this one.
+func keeps(but: Card3D) -> Array[Array]:
+	var out: Array[Array] = []
+	for seat in _lives.size():
+		var there := life_point(seat)
+		if not rig.camera.is_position_behind(there):
+			out.append([Rect2(rig.camera.unproject_position(there), Vector2.ZERO).grow(42), 5.0])
+	var matters := _to_be_seen()
+	for a: Dictionary in _combat():
+		matters.append_array([a.attacker] + a.blockers)
+	for id: int in cards:
+		var card: Card3D = cards[id]
+		if card != but and card.visible and not rig.camera.is_position_behind(card.global_position):
+			out.append([seen_box(card), 4.0 if id in matters or card.has_meta("stack") else 0.7])
+	return out
+
+
+## The ids of the cards that one has to see now: what can be chosen, and the targets of what is on the stack.
+func _to_be_seen() -> Array:
+	var out := []
+	for item: Dictionary in game.state.view.stack:
+		out.append_array(item.targets)
+	return (out + game.fight.targets()).filter(func(one: Dictionary) -> bool: return one.has("object")).map(func(one: Dictionary) -> int: return one.object)
+
+
 ## Everything on the stack, and what is being cast just now.
 func _place_stack(wanted: Dictionary) -> void:
 	var view: Dictionary = game.state.view
@@ -526,6 +563,7 @@ func _place_stack(wanted: Dictionary) -> void:
 	var being_cast: Variant = view.announcing
 	if being_cast != null and being_cast.card != null and not wanted.has(being_cast.source):
 		items.append(as_card({"id": being_cast.source, "card": being_cast.card, "name": being_cast.name, "text": being_cast.text, "controller": being_cast.controller}))
+	_layout.make_room(_laid, items.size(), _to_be_seen())
 	# That all of them resolve goes without saying.
 	var fate := Forecast.of(view) if Forecast.matters(view) else {}
 	for i in items.size():
@@ -950,7 +988,10 @@ func _before(target: Dictionary, from: Callable) -> Callable:
 		var part := plan.cells[_layout.place_of(target.player)].grow(-ARRIVES)
 		return func() -> Vector3:
 			var start: Vector3 = from.call()
-			var there := plan.at(plan.on_screen(Vector2(start.x, start.z)).clamp(part.position, part.end))
+			var at := plan.on_screen(Vector2(start.x, start.z))
+			# Not in a corner, where the parts of several players meet and nobody can tell whose it is.
+			var away := Vector2(ASIDE, 0) if at.y < part.position.y or at.y > part.end.y else Vector2(0, ASIDE)
+			var there := plan.at(at.clamp(part.position + away, part.end - away))
 			return Vector3(there.x, Look.TABLE_HEIGHT + 0.02, there.y)
 	var there := life_point(target.player)
 	var place := Vector3(there.x, Look.TABLE_HEIGHT + 0.02, there.z) - Vector3(there.x, 0, there.z).normalized() * 0.14

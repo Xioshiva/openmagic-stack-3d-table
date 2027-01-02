@@ -587,7 +587,8 @@ static func all_about(game: TableGame, card: Dictionary, me: int, printed := {})
 		lines.append_array(about(card, game.state.names if game else [], me, mates(game, card.get("id", -1)) if game else [], partner(game, card) if game else "", lies))
 		if lies and doom(game, card.id):
 			lines.append(doom(game, card.id))
-		if card.text:
+		# What an ability does is all that its picture says.
+		if card.text and not card.has("says"):
 			lines.append(rules(card.text))
 	var gained := Gained.words(card, printed)
 	if gained:

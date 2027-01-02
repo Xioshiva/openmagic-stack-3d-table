@@ -123,9 +123,11 @@ func _show_hovered() -> void:
 	if is_same(now, _shown):
 		return
 	if now != null:
-		var where := view.rig.camera.unproject_position(hovered.global_position).x / get_viewport().get_visible_rect().size.x
-		# In the hand, the card itself is large enough to be read.
-		view.hud.preview(now, where < 0.4 and not hovered.has_meta("hand"), view.hand.fan().pointed if hovered.has_meta("hand") and view.hand.is_up else 0.0)
+		if hovered.has_meta("hand"):
+			# There the card itself is large enough to be read.
+			view.hud.preview(now, false, view.hand.fan().pointed if view.hand.is_up else 0.0)
+		else:
+			view.hud.preview_beside(now, view.seen_box(hovered).grow(6), view.keeps(hovered))
 	elif view.hud.previews(_shown):
 		view.hud.preview({})
 	_shown = now
