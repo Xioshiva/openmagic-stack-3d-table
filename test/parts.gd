@@ -1679,7 +1679,8 @@ func _test_picture_beside() -> void:
 	card.merge({"text": "Something long that it does, again and again. " .repeat(6), "mana_cost": null})
 	card.now.merge({"subtypes": [], "supertypes": [], "colors": [], "keywords": ["flying"], "restrictions": []})
 	var people: Array[TableCharacter] = []
-	for there: Vector2 in [Vector2(0.2, 0.2), Vector2(0.5, 0.5), Vector2(0.9, 0.3), Vector2(0.9, 0.9), Vector2(0.15, 0.8)]:
+	hud._last_lines.text = "Somebody casts something long\nIt enters the battlefield"
+	for there: Vector2 in [Vector2(0.2, 0.2), Vector2(0.2, 0.45), Vector2(0.5, 0.5), Vector2(0.9, 0.3), Vector2(0.9, 0.9), Vector2(0.15, 0.8)]:
 		var own := Rect2(there * screen - Vector2(40, 56), Vector2(80, 112))
 		var keeps: Array[Array] = [[Rect2(own.end.x + 60, own.position.y, 80, 80), 5.0], [Rect2(own.position.x, own.end.y + 30, 80, 112), 4.0]]
 		hud.preview_beside(card, own, keeps)
@@ -1692,11 +1693,24 @@ func _test_picture_beside() -> void:
 		_check(not at.intersects(own) and at.size.y > Hud.PREVIEW.y + 60, "it lies over the card itself, or has no words: %s, %s" % [at, own])
 		_check(keeps.all(func(one: Array) -> bool: return not at.intersects(one[0])), "it covers what matters: %s, %s" % [at, keeps])
 		_check(not at.intersects(hud._prompt.get_rect()), "it covers the question: %s, %s" % [at, hud._prompt.get_rect()])
+		_check(not at.intersects(hud._last_lines.get_rect()), "it covers what happened last: %s, %s" % [at, hud._last_lines.get_rect()])
+	# At the left of a card near the upper edge, it goes under those lines.
+	hud.preview_beside(card, Rect2(440, 200, 80, 112), [[Rect2(530, 0, screen.x, screen.y), 4.0]] as Array[Array])
+	for i in 2:
+		await process_frame
+		hud.place_plates(camera, people, 0)
+	_check(hud._preview_box.position.x < 440 and not hud._preview_box.get_rect().intersects(hud._last_lines.get_rect()), "it covers what happened last beside an upper card: %s" % hud._preview_box.get_rect())
+	# With cards everywhere else it may cover those lines, but they are not written across it.
+	hud.preview_beside(card, Rect2(0.2 * screen, Vector2(80, 112)), [[Rect2(0, 120, screen.x, screen.y), 50.0], [Rect2(600, 0, screen.x, screen.y), 50.0]] as Array[Array])
+	for i in 2:
+		await process_frame
+		hud.place_plates(camera, people, 0)
+	_check(hud._preview_box.get_rect().intersects(hud._last_lines.get_rect()) and hud._preview_box.z_index > hud._last_lines.z_index, "what happened last is written across the picture: %s" % hud._preview_box.get_rect())
 	# Cards in windows have their picture at an edge, as before.
 	hud.preview(card, true)
 	await process_frame
 	hud.place_plates(camera, people, 0)
-	_check(hud._preview_box.modulate.a == 1 and hud._preview_box.get_rect().end.x > screen.x - 40, "the picture of a card in a window is somewhere else: %s" % hud._preview_box.get_rect())
+	_check(hud._preview_box.modulate.a == 1 and hud._preview_box.z_index == 0 and hud._preview_box.get_rect().end.x > screen.x - 40, "the picture of a card in a window is somewhere else: %s" % hud._preview_box.get_rect())
 	hud.preview({})
 	hud.queue_free()
 	camera.free()
