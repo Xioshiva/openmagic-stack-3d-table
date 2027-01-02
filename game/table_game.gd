@@ -5,6 +5,8 @@ extends RefCounted
 
 ## Something visible happened. `events` are the engine's events since the last time.
 signal changed(events: Array)
+## Somebody shows a feeling, one of Emotes. Those of muted players do not come.
+signal emoted(at: int, what: String)
 
 const STEPS: Array[String] = [
 	"untap", "upkeep", "draw", "precombat_main", "begin_combat", "declare_attackers", "declare_blockers",
@@ -74,9 +76,13 @@ var hold := 0.0
 var rush := false
 ## What each seat did so far: {spells, damage: taken, mulligans, out: why it lost}.
 var tally: Array[Dictionary] = []
+## What stands out, for the end of the game.
+var highlights: Highlights
 ## The turn of the whole table: it is over when everybody has had theirs. The engine counts the turn of each player.
 var table_turn := 0
 
+var _feelings := Emotes.new()
+var _muted := {}  # seat: true
 var _fight := FightPlan.new()
 var _order := OrderPlan.new()
 var _mulligan := MulliganPlan.new()
@@ -100,6 +106,7 @@ func _init(with_engine: RefCounted, with_setup: Dictionary, old_times: Variant =
 	engine = with_engine
 	setup = with_setup
 	journal = Journal.new(engine, old_times, old_seen)
+	highlights = Highlights.new(setup.seats.size())
 	for i in setup.seats.size():
 		tally.append({"spells": 0, "damage": 0, "mulligans": 0, "out": ""})
 	ask({"type": "look"}, false)
@@ -262,6 +269,7 @@ func ask(request: Dictionary, tell := true) -> bool:
 		_tapped = false
 	answers.follow(before.get("stack", []), state.view.stack)
 	journal.read(answer.events, _seen, answer.view, _follow)
+	highlights.look_at(answer.view.get("battlefield", []))
 	_seen = answer.seen
 	if tell:
 		changed.emit(answer.events)
@@ -381,6 +389,7 @@ func _count(event: Dictionary) -> void:
 		"damage":
 			if event.to.has("player"):
 				tally[event.to.player].damage += event.amount
+				highlights.strike(journal.who(event.source), event.to.player, event.amount)
 		"mulligan":
 			tally[event.player].mulligans += 1
 		"player_lost":
@@ -645,6 +654,79 @@ func always(answer: String) -> void:
 func concede() -> void:
 	ask({"type": "concede"})
 	await run()
+
+
+## What everybody may know about the cards that were never played, once the game is over: {hand, next, left, shown} by seat,
+## see "After the game" in the engine's docs/SESSION.md. Empty before, and on a server that does not tell it.
+func unplayed() -> Array:
+	return state.get("after", [])
+
+
+## Turns up the next card that this player would have drawn. Each player does so alone. A bot does it for whoever asks.
+func turn_up(at := seat) -> void:
+	await _after("next_card", at)
+
+
+## Lets everybody see the hand of this player, and the cards that they turn up.
+func show_hand(at := seat) -> void:
+	await _after("show_hand", at)
+
+
+func _after(what: String, at: int) -> void:
+	if at != seat:
+		engine.handle(at, {"type": what})
+	ask({"type": what if at == seat else "look"})
+
+
+## How much time there is to think: {seat: whose time runs, or -1, free: seconds for this decision, reserve: seconds for the
+## whole game by seat}. Nothing without a time limit, as in every game at one computer.
+func clock() -> Dictionary:
+	return {}
+
+
+## The time that everybody has at first, in seconds: {free, reserve}, or nothing.
+func time_limit() -> Dictionary:
+	return {}
+
+
+## Whether players can show each other feelings here at all.
+func has_emotes() -> bool:
+	return true
+
+
+## Whether this player can show one now: there are only a few at once, so that nobody gets tired of them.
+func can_emote() -> bool:
+	return has_emotes() and _feelings.is_ready()
+
+
+## Shows one of Emotes to everybody at the table. One of the bots may answer.
+func emote(what: String) -> void:
+	if not Emotes.WORDS.has(what) or not _feelings.take():
+		return
+	emoted.emit(seat, what)
+	var bots := range(setup.seats.size()).filter(func(at: int) -> bool: return at != seat and is_bot(at))
+	var answer := Emotes.answer_to(what)
+	if bots and answer:
+		await (Engine.get_main_loop() as SceneTree).create_timer(randf_range(0.9, 1.8)).timeout
+		_hear(bots.pick_random(), answer)
+
+
+## Somebody else shows a feeling.
+func _hear(at: int, what: String) -> void:
+	if not closed and Emotes.WORDS.has(what) and not is_muted(at):
+		emoted.emit(at, what)
+
+
+## Whether nothing is shown of what this player feels, and writes to all. They do not hear of it.
+func is_muted(at: int) -> bool:
+	return _muted.has(at)
+
+
+func mute(at: int, on: bool) -> void:
+	if on:
+		_muted[at] = true
+	else:
+		_muted.erase(at)
 
 
 func close() -> void:

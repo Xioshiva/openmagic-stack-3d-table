@@ -12,7 +12,8 @@ const KINDS: Array[String] = ["cards", "fight", "life", "mana", "game", "turn"]
 ## turn, step: the turn of the table and the engine's step;
 ## text: "Player 1" stands for the first player, as in the engine's words, and "{G}" for mana;
 ## cards: {name: the number of the card, see CardBook};
-## seats: whom it is about.
+## seats: whom it is about;
+## resumes: only there where a saved game goes on.
 var lines: Array[Dictionary] = []
 ## When the engine's events happened: [how many there were, second], at least one for each batch. A saved game keeps this,
 ## because the engine only repeats the events, all in one batch.
@@ -83,7 +84,7 @@ func read(events: Array, from: int, view: Dictionary, turn_of: Callable) -> void
 		_past = false
 		if times.is_empty() or times[-1][0] < from + events.size():
 			times.append([from + events.size(), 0])
-		_add(int(clock.call()), "game", "The saved game goes on")
+		_add(int(clock.call()), "game", "The saved game goes on").resumes = true
 
 
 ## All of it as plain text. `plain` turns "Player 1" into a name.
@@ -192,6 +193,11 @@ func _know(id: int, card: int, seat: int) -> void:
 	if not _book:
 		_book = CardBook.new(_engine)
 	_known[id] = [_book.definition(card).get("name", ""), card, seat]
+
+
+## [name, number of the card, seat of whoever has it], or nothing for what nobody saw. The name of a face-down card is empty.
+func who(id: int) -> Array:
+	return _known.get(id, [])
 
 
 func _name(id: Variant) -> String:

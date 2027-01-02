@@ -130,6 +130,9 @@ func _run() -> void:
 	_test_glow()
 	_test_calm()
 	await _test_result()
+	_test_highlights()
+	_test_emotes()
+	_test_fuse()
 	await _test_powers()
 	await _test_bursts()
 	_test_card_words()
@@ -2036,6 +2039,88 @@ func _test_result() -> void:
 	hud.free()
 
 
+## What stood out in a game, and what the player can still ask for after it.
+func _test_highlights() -> void:
+	var all := Highlights.new(3)
+	_check(all.hardest_hitter().is_empty() and all.biggest.is_empty() and Highlights.longest_turn([]).is_empty(), "something stood out before anything happened")
+	for one: Array in [["Bear", 7, 1, 0, 2], ["Zap", 8, 1, 2, 3], ["Bear", 7, 1, 2, 2], ["Wolf", 9, 2, 0, 5], ["Cave", 6, 0, 0, 40]]:
+		all.strike([one[0], one[1], one[2]], one[3], one[4])
+	all.strike([], 0, 99)
+	_check(all.hardest_hitter() == {"seat": 1, "amount": 7, "name": "Bear", "card": 7, "by_it": 4}, "the most damage: %s" % [all.hardest_hitter()])
+	_check(all.dealt[0].all == 0, "whoever hurts themselves dealt something")
+	var card := func(name: String, power: Variant, toughness: Variant, types: Array) -> Dictionary:
+		return {"card": 5, "now": {"name": name, "power": power, "toughness": toughness, "types": types, "controller": 2}}
+	all.look_at([card.call("Bear", 2, 2, ["creature"]), card.call("Ox", 2, 4, ["creature"]), card.call("Cart", 9, 9, ["artifact"]), card.call("Forest", null, null, ["land"])])
+	all.look_at([card.call("Wall", 0, 8, ["creature"])])
+	_check(all.biggest == {"name": "Ox", "card": 5, "power": 2, "toughness": 4, "seat": 2}, "the biggest creature: %s" % [all.biggest])
+	var later := Highlights.new(3)
+	for nonsense: Variant in [null, 3, {}, {"name": "Ox"}, all.biggest.merged({"seat": 3}, true), all.biggest.merged({"power": "9"}, true)]:
+		later.read(nonsense)
+	_check(later.biggest.is_empty(), "nonsense from a file is a creature: %s" % [later.biggest])
+	later.look_at([card.call("Bear", 2, 2, ["creature"])])
+	later.read(JSON.parse_string(JSON.stringify(all.biggest)))
+	_check(later.biggest == all.biggest and later.biggest.power is int, "a saved game forgets the biggest creature")
+	var lines: Array[Dictionary] = []
+	for one: Array in [[10, "game", -1, 0], [90, "turn", 0, 1], [100, "cards", 0, 1], [130, "turn", 1, 1], [155, "cards", 1, 1], [9000, "game", 1, 1], [9010, "cards", 1, 1], [9020, "turn", 0, 2], [9050, "game", 0, 2]]:
+		lines.append({"at": one[0], "kind": one[1], "seats": [one[2]], "turn": one[3]})
+	lines[5].resumes = true
+	# 25 seconds before the game was saved, and 20 after that.
+	_check(Highlights.longest_turn(lines) == {"seat": 1, "turn": 1, "seconds": 45}, "the longest turn: %s" % [Highlights.longest_turn(lines)])
+	_check(Wording.time(65) == "1:05 min" and Wording.time(1) == "1 second", "times are written in another way")
+
+	var game := _game("end", 0, null, [])
+	_check(LastCards.ways(game).is_empty(), "cards are shown before the end")
+	game.state.after = [{"hand": [], "next": [], "left": 2, "shown": false}, {"left": 9, "shown": false}, {"hand": [4], "next": [], "left": 9, "shown": true}]
+	var ways := LastCards.ways(game).map(func(way: Array) -> Array: return [way[2], way[3]])
+	_check(ways == [["next_card", 0], ["show_hand", 0], ["show_hand", 1]], "other cards can be shown than there are: %s" % [ways])
+	game.state.after[0].merge({"left": 0, "shown": true}, true)
+	_check(LastCards.ways(game).size() == 1, "an empty library still has cards")
+
+
+## Every feeling has its words, its face, its sound and something that a character does, and nobody can show too many.
+func _test_emotes() -> void:
+	var left := Emotes.new()
+	_check([1, 2, 3, 4].map(func(_i: int) -> bool: return left.take(1000000)) == [true, true, true, false], "more or fewer than three emotes at once")
+	_check(not left.is_ready(1003000) and left.take(1004000) and not left.take(1004000), "another one does not come after four seconds")
+	_check(left.is_ready(9000000) and [1, 2, 3, 4].filter(func(_i: int) -> bool: return left.take(9000000)).size() == 3, "emotes are saved up")
+	for what: String in Emotes.WORDS:
+		_check(Style.drawing("emote_" + what) != null and TableStory.TONES.has(what), "%s has no face or no sound" % what)
+		var does: Array = TableCharacter.EMOTES.get(what, ["", ""])
+		_check((does[0] or does[1]) and (not does[0] or does[0] in TableCharacter.FEELINGS) and (not does[1] or Idle.HABITS.has(does[1])), "no character does anything for %s" % what)
+	for what: String in Emotes.ANSWERS:
+		_check(Emotes.WORDS.has(what) and Emotes.ANSWERS[what].all(func(answer: String) -> bool: return Emotes.WORDS.has(answer)), "a bot answers %s with something unknown" % what)
+
+	var game := _game("end", 0, null, [])
+	var seen: Array = []
+	game.emoted.connect(func(at: int, what: String) -> void: seen.append([at, what]))
+	game.emote("nonsense")
+	game.emote("nice")
+	game._hear(1, "hello")
+	game._hear(1, "nonsense")
+	game.mute(1, true)
+	game._hear(1, "wow")
+	_check(game.is_muted(1) and not game.is_muted(2), "the wrong one is muted")
+	game.mute(1, false)
+	game._hear(1, "oops")
+	_check(seen == [[0, "nice"], [1, "hello"], [1, "oops"]], "other emotes are shown: %s" % [seen])
+	game.closed = true
+
+
+## Only the end of somebody's time burns, and then their spare time.
+func _test_fuse() -> void:
+	var limit := {"free": 30.0, "reserve": 60.0}
+	var clock := func(seat: int, free: float, spare: float) -> Dictionary: return {"seat": seat, "free": free, "reserve": [60.0, spare], "beside": -1.0}
+	_check(Fuse.of({}, {}).is_empty() and Fuse.of(clock.call(1, 3.0, 60.0), {}).is_empty() and Fuse.of(clock.call(-1, 0.0, 60.0), limit).is_empty(), "a fuse burns without a limit, or for nobody")
+	_check(Fuse.of(clock.call(1, 20.0, 60.0), limit).is_empty(), "the fuse burns from the start")
+	_check(Fuse.of(clock.call(1, 7.5, 60.0), limit) == {"seat": 1, "left": 0.5, "spare": false, "seconds": 7.5}, "half of the last time is not half of the fuse")
+	_check(Fuse.of(clock.call(1, 0.0, 15.0), limit) == {"seat": 1, "left": 0.25, "spare": true, "seconds": 15.0}, "the spare time does not burn")
+	_check(Fuse.of(clock.call(1, 20.0, 60.0), {"free": 600.0, "reserve": 0.0}).left == 1, "a long time burns for more than 20 seconds")
+	_check(Fuse.of(clock.call(1, 0.0, 0.0), {"free": 30.0, "reserve": 0.0}).left == 0, "without spare time, something is left of it")
+	_check(Fuse.words({}) == "No time limit" and Fuse.words(limit) == "30 seconds for a decision, and 60 seconds to spare for the game" and Fuse.words({"free": 90.0, "reserve": 300.0}).contains("90 seconds") and Fuse.words({"free": 90.0, "reserve": 300.0}).contains("5 minutes"), "the limit has other words")
+	var room := {"options": {"clock": {"free_s": 45, "reserve_s": 120}}}
+	_check(OnlineGame.limit_of(room) == OnlinePanel.CLOCKS.values()[2] and OnlineGame.limit_of({"options": {"clock": null}}) == OnlinePanel.CLOCKS.values()[0], "the host's choices are not those of the server")
+
+
 ## The scenery gets slow and dark while the player must look, does not flicker in between, and comes back.
 func _test_calm() -> void:
 	Calm.jump_to(false)
@@ -3433,6 +3518,8 @@ func _test_saves() -> void:
 	var seen: Dictionary = Saves.read("one").seen
 	_check(seen == {50: ["Zap", 2, 0], 7: ["", null, 1]} and typeof(seen.keys()[0]) == TYPE_INT and typeof(seen[50][1]) == TYPE_INT, "what the journal saw comes back different: %s" % [seen])
 	_check(Journal.new(null, [], seen).seen == seen, "the journal does not take it back")
+	Saves.write("one", wish, "the record", "Turn 3", [], {}, {}, {"name": "Ox", "card": 5, "power": 2, "toughness": 4, "seat": 1})
+	_check(back.biggest == {} and Saves.read("one").biggest == {"name": "Ox", "card": 5, "power": 2, "toughness": 4, "seat": 1}, "the biggest creature comes back different")
 	var times := [[3, 1000]]
 	for round in 3:
 		Saves.write_aside("one", wish, "record %d" % round, "Turn 4", times)
@@ -4203,6 +4290,8 @@ func _test_picking() -> void:
 	# The camera may still be on its way, longer on a busy computer.
 	main.rig.go_above(true)
 	await _test_plain(main)
+	await _test_feelings(main)
+	await _test_rope(main)
 	for i in 4:
 		await physics_frame
 	for seat in 4:
@@ -4488,6 +4577,84 @@ func _test_plain(main: Node) -> void:
 	_check(main._light.environment.background_color != Plain.GROUND and not Quality.plain, "the light of the room does not come back")
 	_check(not view._layout.facing and view._lives.all(func(life: LifeToken) -> bool: return not life.plain and life._bowl.all(func(part: Node) -> bool: return part.visible)), "the fires do not come back")
 	_check(view._hands.slice(1).all(func(hand: Array) -> bool: return hand.size() == 7 and hand.all(func(card: Card3D) -> bool: return card.visible)), "the others do not hold their cards again")
+
+
+## The wheel of emotes fits on the screen wherever it opens, and what somebody shows stands at their character.
+func _test_feelings(main: Node) -> void:
+	var view: TableView = main.view
+	var hud: Hud = main.hud
+	var screen := Rect2(Vector2.ZERO, hud._root.size)
+	var open := func(at: Vector2) -> EmoteWheel:
+		hud.open_emotes()
+		hud._wheel.open(at)
+		return hud._wheel
+	for at: Vector2 in [Vector2.ZERO, screen.size / 2, screen.size]:
+		var wheel: EmoteWheel = open.call(at)
+		for i in 20:
+			await process_frame
+		_check(wheel._faces.size() == Emotes.WORDS.size() and wheel._others.get_child_count() == view.people.size() - 1, "the wheel has other buttons: %d and %d" % [wheel._faces.size(), wheel._others.get_child_count()])
+		for b: Control in wheel._faces + wheel._others.get_children():
+			_check(screen.encloses(b.get_global_rect()), "a button of the wheel at %s is not on the screen: %s" % [at, b.get_global_rect()])
+		hud.open_emotes()
+		await process_frame
+		_check(not is_instance_valid(wheel), "the wheel does not shut")
+	var wheel: EmoteWheel = open.call(screen.size / 2)
+	wheel._others.get_child(0).pressed.emit()
+	_check(main.game.is_muted(1), "nobody is muted")
+	_check(wheel._others.get_child(0).text.begins_with("Hear"), "a muted player cannot be heard again")
+	wheel._faces[1].pressed.emit()
+	_check(hud._bubbles.keys() == [0] and not main.game.is_muted(0), "one's own feelings are not shown: %s" % [hud._bubbles.keys()])
+	for muted: bool in [true, false]:
+		main.game.mute(1, muted)
+		main.game._hear(1, "nice")
+		_check(is_instance_valid(hud._bubbles.get(1)) != muted, "a muted player shows something, or another one does not")
+	_check(view.people[1].idle.habit == "cheer" and view.people[1].feeling == "happy", "the character does nothing")
+	for which: String in [CameraRig.ABOVE, CameraRig.ESSENTIAL, CameraRig.HOME]:
+		{CameraRig.ABOVE: view.rig.go_above, CameraRig.ESSENTIAL: view.rig.go_essential, CameraRig.HOME: view.rig.go_home}[which].call(true)
+		await process_frame
+		for seat in view.people.size():
+			hud.show_emote(seat, "good_game", view.head_of.bind(seat))
+			await process_frame
+			var bubble: SpeechBubble = hud._bubbles[seat]
+			var place := Rect2(bubble.position, bubble.size)
+			_check(screen.encloses(place), "%s: what seat %d shows is not on the screen: %s" % [which, seat, place])
+			if seat and which == CameraRig.ESSENTIAL:
+				_check(not place.intersects(view._quarters.names[view._layout.place_of(seat)]), "what seat %d shows covers their name" % seat)
+			if seat:
+				var head := view.head_of(seat)
+				_check(not place.grow(-2).has_point(head.get_center()), "what seat %d shows covers their face" % seat)
+				_check(place.grow(SpeechBubble.TIP + 2).intersects(head), "what seat %d shows is far from them: %s and %s" % [seat, place, head])
+	for seat: int in hud._bubbles:
+		hud._bubbles[seat].queue_free()
+	main.game._feelings = Emotes.new()
+
+
+## The rope lies before whoever's time runs out, and is gone as soon as they have answered.
+func _test_rope(main: Node) -> void:
+	var view: TableView = main.view
+	var rope: TurnRope = view.get_children().filter(func(one: Node) -> bool: return one is TurnRope)[0]
+	rope._process(1)
+	_check(not rope.visible, "a rope burns in a game without a limit")
+	var clock := {"seat": 2, "free": 5.0, "reserve": [60.0, 60.0, 60.0, 60.0]}
+	rope.clock = func() -> Dictionary: return clock
+	rope.limit = func() -> Dictionary: return {"free": 20.0, "reserve": 60.0}
+	for seat in view.people.size():
+		clock.seat = seat
+		for i in 3:
+			rope._process(1)
+		_check(rope.visible and rope.burns.seat == seat and absf(rope.burns.left - 0.5) < 0.01 and rope._seconds.text == "5" and rope._seconds.visible, "no rope for seat %d: %s" % [seat, rope.burns])
+		var before := view._layout.seat_space(seat).affine_inverse() * rope._spark.global_position
+		_check(view._layout.area(seat).grow(0.08).has_point(Vector2(before.x, before.z)) and before.z < view._layout.area(seat).position.y, "the rope of seat %d lies somewhere else: %s" % [seat, before])
+	clock.free = 0.0
+	for i in 3:
+		rope._process(1)
+	_check(rope.burns.spare and rope.burns.left == 1, "the spare time does not burn after that")
+	clock.seat = -1
+	for i in 2:
+		rope._process(1)
+	_check(not rope.visible, "the rope burns on after the answer")
+	rope.clock = main.game.clock
+	rope.limit = main.game.time_limit
 
 
 func _opening_of(main: Node) -> Opening:

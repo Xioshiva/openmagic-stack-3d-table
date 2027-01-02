@@ -9,6 +9,11 @@ const LAYER := 8
 ## How high a pawn sits.
 const SEAT := 0.33
 const FEELINGS: Array[String] = ["happy", "sad", "angry", "surprised", "relaxed"]
+## What it does for each of Emotes: a feeling, if any, and one of Idle.HABITS, if any.
+const EMOTES := {
+	"hello": ["", "wave"], "nice": ["happy", "cheer"], "wow": ["surprised", "gasp"], "thanks": ["", "bow"], "good_game": ["", "bump"],
+	"sorry": ["sad", "scratch"], "oops": ["", "palm"], "thinking": ["", "chin"],
+}
 
 ## The point that the character looks at, in the world, and how wide the thing is that it looks at.
 var looking_at := Vector3(0, Look.TABLE_HEIGHT, 0)
@@ -66,6 +71,7 @@ var _body: Node3D
 var _head: Node3D
 var _mouth: Node3D
 var _frown: Node3D
+var _grin: Node3D
 var _brows: Array[Node3D] = []
 var _pupils: Array[Node3D] = []
 var _arm: Node3D
@@ -79,6 +85,15 @@ func feel(what: String, seconds := 2.5) -> void:
 		_felt_since = _time
 	feeling = what
 	_feel_until = _time + seconds
+
+
+## Shows one of Emotes, because the player wants it. Other characters can do something else for it.
+func emote(what: String) -> void:
+	var how: Array = EMOTES.get(what, ["", ""])
+	if how[0]:
+		feel(how[0])
+	if how[1]:
+		idle.begin(how[1], true)
 
 
 ## How much of a laugh there is in being happy, from 0 to 1. A laugh shuts the eyes, so it comes in short bursts, and in
@@ -224,9 +239,12 @@ func animate(delta: float) -> void:
 	var there := _body.to_local(looking_at) - _head.position
 	gaze.follow(Vector2(atan2(there.x, there.z), atan2(there.y, Vector2(there.x, there.z).length())), atan2(wide / 2, there.length()), temper, delta)
 	# It nods a little with every syllable. Between them, and while it is silent, its mouth is a line.
-	_frown.visible = sad > 0.4 and fright < 0.3 and spoken.length() < 0.1
-	_mouth.visible = not _frown.visible
-	_mouth.scale = Vector3(1.0 - 0.35 * spoken.y + 0.25 * spoken.z, 0.12 + 1.1 * spoken.x + 1.0 * spoken.y + 0.45 * spoken.z + 0.9 * fright, 0.35)
+	var silent := fright < 0.3 and spoken.length() < 0.1
+	var gasp := strength if feeling == "surprised" else 0.0
+	_frown.visible = silent and sad > 0.4
+	_grin.visible = silent and not _frown.visible and maxf(strength if feeling == "happy" else 0.0, idle.smile * (1 - strength)) > 0.4
+	_mouth.visible = not _frown.visible and not _grin.visible
+	_mouth.scale = Vector3(1.0 - 0.35 * maxf(spoken.y, gasp) + 0.25 * spoken.z, 0.12 + 1.1 * spoken.x + 1.0 * spoken.y + 0.45 * spoken.z + 0.9 * maxf(fright, gasp), 0.35)
 	_head.rotation = Vector3(-gaze.head.y + idle.nod + 0.12 * (spoken.x + spoken.y + spoken.z) + 0.35 * sad * (1 - 0.8 * slump) + 0.05 * sob, gaze.head.x + idle.shake * 2, gaze.tilt + idle.tilt + 0.12 * slump)
 	for pupil in _pupils:
 		pupil.rotation = Vector3(-gaze.eyes.y, gaze.eyes.x, 0) * 1.7
@@ -234,7 +252,7 @@ func animate(delta: float) -> void:
 	for brow in _brows:
 		# The inner ends go up.
 		brow.rotation.z = signf(brow.position.x) * lerpf(0.1, -0.42, maxf(sad, fright * 0.5))
-		brow.position.y = 0.072 + 0.02 * fright + 0.006 * sad
+		brow.position.y = 0.072 + 0.02 * maxf(fright, gasp) + 0.006 * sad
 	var jump := absf(sin(time * 9)) * 0.03 * strength if feeling in ["happy", "surprised"] else -0.03 * sad
 	_head.position.y = 0.95 + sin(time * 1.8) * 0.004 + jump - 0.03 * slump + 0.025 * fright
 	# The hands hang around the body. The right one goes to the table, and the left one holds the cards.
@@ -288,8 +306,10 @@ static func pawn(color: Color) -> TableCharacter:
 		brow.rotation = Vector3(-0.4, 0, side * 0.1)
 		out._brows.append(brow)
 	out._mouth = out._part(_ball(0.036), _paint(Color("2a0f14"), 0.4), Vector3(0, -0.062, 0.138), out._head)
-	out._frown = out._part(_frown_on(0.155), _paint(Color("2a0f14"), 0.4), Vector3.ZERO, out._head)
+	out._frown = out._part(_bow_on(0.155, -1), _paint(Color("2a0f14"), 0.4), Vector3.ZERO, out._head)
+	out._grin = out._part(_bow_on(0.155, 1), _paint(Color("2a0f14"), 0.4), Vector3.ZERO, out._head)
 	out._frown.hide()
+	out._grin.hide()
 	out._arm = out._part(_ball(0.045), dark, Vector3(-0.2, 0.62, 0.2))
 	out._other_arm = out._part(_ball(0.045), dark, Vector3(0.06, 0.66, 0.22))
 	return out
@@ -306,17 +326,17 @@ func _part(mesh: Mesh, paint: Material, at: Vector3, parent: Node3D = self) -> M
 	return part
 
 
-## A mouth whose corners hang down, on the front of a ball of this size.
-static func _frown_on(radius: float) -> ArrayMesh:
+## A mouth on the front of a ball of this size, whose corners go up, or down with -1.
+static func _bow_on(radius: float, up: float) -> ArrayMesh:
 	const STEPS := 14
 	const WIDE := 0.036
 	var rings: Array[PackedVector3Array] = []
 	for i in STEPS + 1:
 		var turn := lerpf(-1.1, 1.1, float(i) / STEPS)
-		var at := Vector3(sin(turn) * WIDE, cos(turn) * WIDE - 0.094, 0)
+		var at := Vector3(-up * sin(turn) * WIDE, -up * cos(turn) * WIDE - (0.094 if up < 0 else 0.036), 0)
 		at.z = sqrt(radius * radius - at.length_squared())
 		var out := at.normalized()
-		var across := out.cross(Vector3(cos(turn), -sin(turn), 0)).normalized()
+		var across := out.cross(Vector3(cos(turn), -sin(turn), 0) * -up).normalized()
 		var thick := 0.0075 * sqrt(1 - pow(turn / 1.14, 2))
 		var ring := PackedVector3Array()
 		for k in 10:
