@@ -2,6 +2,8 @@ class_name CardBook
 extends RefCounted
 ## The engine's definitions of the cards, by the numbers that its messages use.
 
+const BUILT_IN := 0xfffffff - 63
+
 var _engine: RefCounted
 var _names: PackedStringArray
 var _known := {}
@@ -15,9 +17,10 @@ func _init(engine: RefCounted) -> void:
 ## The highest bits say which face is up: 0 is the card itself, 1 the first of its `faces`.
 func definition(number: int) -> Dictionary:
 	var at := number & 0xfffffff
-	# The last sixteen numbers stand for face-down cards.
-	if at >= 0xffffff0 or at >= _names.size():
-		return {"name": "", "types": ["creature"], "power": 2, "toughness": 2, "text": "Face down."}
+	if at >= _names.size():
+		# The last 64 numbers come from the rules: first three for face-down cards, then emblems, the monarch and the like.
+		# The view has their names and texts.
+		return {"name": "", "types": ["creature"], "power": 2, "toughness": 2, "text": "Face down."} if at < BUILT_IN + 3 else {"name": "", "types": [], "text": ""}
 	if not _known.has(at):
 		_known[at] = _engine.card(_names[at])
 	var card: Dictionary = _known[at]
