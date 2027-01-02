@@ -18,6 +18,8 @@ const CARD_FINDER := preload("res://view/card_finder.tscn")
 const OWN := "My own list"
 const SURPRISE := "Something different each time"
 const SAME := "The same as yours"
+## For `begins` in `wish`. Otherwise it is a seat: 0 is the player's own.
+const BY_CHANCE := -1
 ## Before the names of the player's saved decks, so that they are never mistaken for ready ones.
 const SAVED := "Saved: "
 ## What stands on the button that begins the game.
@@ -39,7 +41,7 @@ var portraits: Array[Texture2D] = []
 var faces_of: Callable
 var options := {}
 ## What was chosen the last time. Changes while the player chooses.
-var wish := {"who": 0, "name": "", "opponents": 1, "pack": 0, "deck": "", "bot_decks": [], "format": "sixty_card", "watch": false, "bot": "", "list": "", "deck_name": "", "changing": "", "leader": "", "more": false}
+var wish := {"who": 0, "name": "", "opponents": 1, "pack": 0, "deck": "", "bot_decks": [], "format": "sixty_card", "watch": false, "begins": BY_CHANCE, "bot": "", "list": "", "deck_name": "", "changing": "", "leader": "", "more": false}
 
 var _packs := CardPack3D.all()
 var _book: CardBook
@@ -143,6 +145,7 @@ func _ready() -> void:
 		_take_format(_formats[i])
 		changed.emit())
 	(%Bots as OptionButton).item_selected.connect(func(i: int) -> void: wish.bot = _bots[i])
+	(%Begins as OptionButton).item_selected.connect(func(i: int) -> void: wish.begins = i - 1)
 	(%Room as OptionButton).item_selected.connect(look_chosen.emit)
 	(%Watch as CheckBox).toggled.connect(func(on: bool) -> void: wish.watch = on)
 	# A link or what was read belongs right above the list.
@@ -215,6 +218,10 @@ func _fill() -> void:
 			names.append(not_taken(look.about(sitting[i + 1]).name, names))
 			(_bot_rows[i][0] as Label).text = "%s's deck" % names[-1]
 			_offer_decks(_bot_rows[i][1], [SURPRISE, SAME], _deck_of_bot(i))
+	_offer(%Begins, ["Somebody by chance", "You"] + names.slice(1))
+	if wish.begins > wish.opponents:
+		wish.begins = BY_CHANCE
+	(%Begins as OptionButton).select(wish.begins + 1)
 	%OwnList.visible = wish.deck == OWN
 	if (%OwnList as TextEdit).text != wish.list:
 		(%OwnList as TextEdit).text = wish.list
@@ -691,7 +698,10 @@ func _begin() -> void:
 		return
 	if not await _pictures_first(seats.map(func(one: Dictionary) -> Dictionary: return one.deck)):
 		return
-	begun.emit({"setup": {"format": wish.format, "seed": randi(), "seats": seats}, "pack": pack, "sitting": sitting})
+	var setup := {"format": wish.format, "seed": randi(), "seats": seats}
+	if wish.begins != BY_CHANCE:
+		setup.first_player = wish.begins
+	begun.emit({"setup": setup, "pack": pack, "sitting": sitting})
 
 
 ## Waits until there are pictures of all cards in these decks, so that none has to come while playing. It goes on without

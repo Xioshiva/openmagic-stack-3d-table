@@ -3279,6 +3279,21 @@ func _test_guide() -> void:
 		_check(engine.start(begun[-1].setup), "the first game does not begin: %s" % engine.problem)
 		var first := TableGame.new(engine, begun[-1].setup)
 		_check("keep this hand" in Guide.new().hint(first) and first.state.view.active == 0, "the first game begins badly: %s" % Guide.new().hint(first))
+	start.wish.opponents = 2
+	start._fill()
+	var begins: OptionButton = start.get_node("%Begins")
+	_check(begins.item_count == 4 and begins.selected == 0 and begins.get_item_text(1) == "You", "each player can begin: %d choices" % begins.item_count)
+	start._begin()
+	_check(not begun[-1].setup.has("first_player"), "and otherwise somebody by chance")
+	for seat in 3:
+		begins.item_selected.emit(seat + 1)
+		start._begin()
+		_check(begun[-1].setup.get("first_player") == seat and engine.start(begun[-1].setup), "seat %d is to begin: %s" % [seat, engine.problem])
+		_check(engine.handle(0, {"type": "look", "seen": 0}).view.active == seat, "and does")
+	_check(not engine.start(begun[-1].setup.merged({"first_player": 3}, true)), "nobody sits there")
+	start.wish.opponents = 1
+	start._fill()
+	_check(start.wish.begins == StartScreen.BY_CHANCE and begins.item_count == 3 and begins.selected == 0, "whoever should begin is gone")
 	start.free()
 
 
