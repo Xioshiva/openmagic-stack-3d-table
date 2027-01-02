@@ -3835,10 +3835,55 @@ func _test_picking() -> void:
 	for i in 30:
 		signs._process(0.05)
 	_check(signs._signs.all(func(one: Node3D) -> bool: return not one.visible), "the rings go when the choice is over")
+	await _test_aiming(main)
 	main.leave()
 	for i in 3:
 		await process_frame
 	main.free()
+
+
+## While a spell or ability gets a target, an arrow goes from it to what a click would choose, or else to the mouse.
+func _test_aiming(main: Node) -> void:
+	var view: TableView = main.view
+	var input: TableInput = view._input
+	var asked: Dictionary = main.game.state.decision
+	var held: Array = view.hand.cards
+	var source: Card3D = held[0]
+	var to := func(whom: Dictionary) -> Dictionary: return {"index": 0, "text": "", "choice": {"target": whom}}
+	_check(view.asks_for() == -1, "nothing gets a target while a hand is kept")
+	main.game.state.decision = {"player": 0, "question": "", "kind": {"choose_target": {"source": source.id}}, "options": [to.call({"player": 2}), to.call({"object": held[1].id})]}
+	view._sort_options()
+	_check(view.asks_for() == source.id, "the one that gets a target: %d" % view.asks_for())
+	for whom: Dictionary in [{"player": 2}, {"object": held[1].id}]:
+		var there: Vector3 = view._point_of(whom).call()
+		input.at = main.rig.camera.unproject_position(there if whom.has("object") else view._lives[2].global_position + Vector3(0, 0.06, 0))
+		input.hovered = held[1] if whom.has("object") else null
+		_check(view._spot_to_choose().is_equal_approx(there), "the arrow ends at %s, which can be chosen" % whom)
+	input.hovered = null
+	input.at = main.rig.camera.unproject_position(view._lives[1].global_position + Vector3(0, 0.06, 0))
+	_check(not view._spot_to_choose().is_equal_approx(view.life_point(1)), "the arrow goes to somebody who cannot be chosen")
+	input.at = main.rig.camera.unproject_position(Vector3(0, Look.TABLE_HEIGHT, 0))
+	_check(view._spot_to_choose().distance_to(Vector3(0, Look.TABLE_HEIGHT, 0)) < 0.01, "the arrow ends at the mouse: %s" % view._spot_to_choose())
+	input.at = Vector2(-1, -1)
+	var begins: Vector3 = view._point_of({"object": source.id}).call()
+	_check(view._spot_to_choose().is_equal_approx(begins), "there is an arrow without a mouse")
+	# The hand lies on the screen, so the arrow is where the table is seen behind the card.
+	for i in 2:
+		source._process(5)
+	for look: Callable in [main.rig.go_above, main.rig.go_home]:
+		look.call(true)
+		view._process(0.01)
+		begins = view._point_of({"object": source.id}).call()
+		_check(source.on_screen and absf(begins.y - Look.TABLE_HEIGHT) < 0.001, "the arrow does not lie on the table: %s" % begins)
+		var apart: float = main.rig.camera.unproject_position(begins).distance_to(main.rig.camera.unproject_position(source.global_position))
+		_check(apart < 1, "the arrow is not at the card in the hand, but %f away" % apart)
+	input._by_keys = true
+	input.hovered = held[1]
+	_check(view._spot_to_choose().is_equal_approx(view._point_of({"object": held[1].id}).call()), "the keys do not move the arrow")
+	input._by_keys = false
+	input.hovered = null
+	main.game.state.decision = asked
+	view._sort_options()
 
 
 ## The hand on the screen, and the blank cards that one's own character holds.

@@ -112,7 +112,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   is coming. With only one player to attack, clicking the creatures is enough. Dragging a creature to its target works as well.
 - To block, click a creature and then the attacker. Nothing is final before you press the button with the number of
   creatures: click one again to change your mind, or "Start over".
-- Arrows show who fights whom and what a spell is aimed at. A spell from your hand can be dragged onto its target too.
+- Arrows show who fights whom and what a spell is aimed at. While you choose a target, an arrow goes from the spell or the
+  card with the ability to your mouse, and to whatever a click would choose. A spell from your hand can be dragged onto its
+  target too.
 - After an attack with creatures that have banding, click one, or drag it onto another one, to form a band. Those who
   fight together lie side by side, with a yellow arrow.
 - A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.
