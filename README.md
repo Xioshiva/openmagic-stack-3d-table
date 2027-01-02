@@ -75,13 +75,14 @@ The link to the newest version always stays the same. A pull request that change
   which ready decks are offered to you and the bots. **My own list** takes any list, one card per line. In a format
   with commanders you choose below your list which of its cards leads it, unless the list already says so. The formats and
   the ready decks of real cards come from the engine, where a program brings them up to date after a new set.
-- **More choices** has who begins, you or one of the others instead of somebody by chance, and how well the bots play.
+- **More choices** has which cards to play with, the real ones or those that came with the engine, who begins, you or one of the
+  others instead of somebody by chance, and how well the bots play.
   A bot that is [a program of its own](#a-bot-of-your-own) can be chosen there as well.
 - **Save deck**, below your own list, keeps it with a name and its format. From then on it stands with the ready decks under
   **Your saved decks**, where you can change, rename or delete it. Each deck is a text file in `decks` in the program's folder
   for user files, so a newer version of the table still has them, and a list from somewhere else can be put there as well.
 - **Each opponent has a deck of their own choice**: a ready one, one you saved, the same as yours, or something different each
-  time. In a room with others, each free seat has this choice beside **Add a bot**.
+  time. At a table with friends, **Change** beside a bot has the same choice.
 - **Find cards for my deck**, below **My own list**, opens all cards with pictures: look for names, types or words on them, and
   choose colours, types and costs. Only cards that the format allows are there, unless you want the others. A click puts a card
   into the deck, the right mouse button takes it out, and the list at the side says what is still missing.
@@ -287,21 +288,29 @@ The link to the newest version always stays the same. A pull request that change
 
 ## Playing with others
 
-**With others** on the start screen leads to a room on a game server, for two to six people and bots. Somebody has to run the
-server, from the repository openmagic-stack-online. Write its address, and either the code of a room that somebody
-told you, or make a room and tell its code to the others. Your name, your character, your deck and the format are those that
-you chose at the left. In a room, its format counts for everybody, and the host can change it at the left. The others say when
-they are ready, and the host begins. Until then everybody can take another deck. Whoever does that, has to say again that they
-are ready, and so does everybody when the host changes the format or the time limit. Your name stays as long as you sit in the room.
+**With friends** on the start screen leads to a table for two to six people and bots. The game itself runs on a server from the repository
+openmagic-stack-online, which the host starts on their computer before.
 
-After a game you still sit in the room, also if you go back to the start: **Leave the room** gives the seat to somebody else. As long as
-you sit there, the button **With others** has the code of the room instead. You can play alone meanwhile, and the others cannot begin without you.
+- **Host a game** opens a table on the server of this computer, and **On another server** one on a server that somebody else runs. There
+  you have three things to do. **Copy the invitation** and send it to your friends: one line such as
+  `http://192.168.1.20:7777/#room=KXP7QD`. Choose your deck, and under **Rules** the format and the time limit. Then look who
+  is at the table: **Add a bot** fills a seat, and its deck can be changed. Once everybody is ready, the large button begins the game.
+- **Join a friend**: paste the invitation and press **Join**. Nothing else is needed, and other words around it do no harm. In a browser, the
+  same line opens the game of that server without the table.
+- The table looks for addresses at which others find this computer, and tries them. If there are more than one, you choose. If none
+  answers, the server lets in only this computer, and the table says so.
+- Everybody sees who is at the table, as what character, with which deck, and whether they are ready. Until the game begins, everybody can take another
+  deck, character or name. With another deck one has to say again that one is ready, and so does everybody when the host
+  changes the rules.
+- After a game all of you are at the table again for the next one. **Leave** gives your seat to somebody else.
+
+During a game:
 
 - The game is the same as on your own computer, with all your settings, stops and answers to triggers. The server knows
   the rules and everybody's cards, and tells you only what you may see.
 - At the top right you write to the others, turn on your microphone, and see the time that is left if there is a limit. If
   somebody loses the connection, the host can let a bot play for them until they are back.
-- The host can set a **time limit** in the room, beside the format. There is none at first. It has a time for each decision and some
+- The host can set a **time limit** under **Rules**. There is none at first. It has a time for each decision and some
   to spare for the whole game. When somebody takes too long, a fuse burns before their cards, and after it a red one for their
   spare time, with the seconds at its flame. At its end the game passes for them, or attacks and blocks with nothing more.
   Where the rules want something else, such as a target, a bot decides it. Nobody loses by that alone.
@@ -312,7 +321,7 @@ you sit there, the button **With others** has the code of the room instead. You 
   openmagic-stack-online types `/listen` in Discord and pastes it there. Then the mouths follow the voices in that voice channel, and
   nobody needs the microphone of the table. Each press makes a new key, so the bot needs `/listen` again after it.
 - The server keeps the game. If your connection breaks, the table gets it back by itself. You can also leave, or close the
-  program, and go on later with **Back to room**. What is needed for that is in `online_seat.json` in the program's folder for
+  program, and go on later: **Back to your game** is at the top of the start screen then. What is needed for that is in `online_seat.json` in the program's folder for
   user files: whoever has this file can play in your place, so give it to nobody. It is there only while a game goes on.
 - What the others call themselves and write is shown as plain text.
 
@@ -394,7 +403,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/journal.gd`, `view/journal_page.gd` | Puts the engine's events into words with their time, and the page that shows them | Change the words in `_tell`; the first one works without the page |
 | `game/highlights.gd`, `view/summary.gd` | What stood out in a game, and the screen at its end | Count something else in the first one, and show it with `_moment` in the second |
 | `game/emotes.gd`, `view/emote_wheel.gd`, `view/speech_bubble.gd` | The feelings that players can show, the wheel to choose one, and what stands above a head | Add a word to `WORDS`, its face `emote_….svg` to `view/ui`, and what characters do to `EMOTES` in `looks/table_character.gd` |
-| `game/fuse.gd`, `view/turn_rope.gd` | Whose time runs short, and the fuse that burns before them | Change when it begins in the first one. The limits to choose from are `CLOCKS` in `online_panel.gd` |
+| `game/fuse.gd`, `view/turn_rope.gd` | Whose time runs short, and the fuse that burns before them | Change when it begins in the first one. The limits to choose from are `CLOCKS` in `online_room.gd` |
 | `view/last_cards.gd` | After a game: the cards that would have come next, and the hands that players show | Leave it out in `summary.gd` |
 | `view/free_room.gd` | Where something large covers the least that matters, for the picture of a card and for the stack | Reuse it, it only knows rectangles |
 | `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
@@ -406,7 +415,9 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/stops.gd` | The steps where the player wants to be asked | |
 | `game/answers.gd` | What the player always answers to a triggered ability | |
 | `online/` | The connection to a game server, a `TableGame` that the server plays, and mouths that follow a voice | Change it in `clients/godot/online` of openmagic-stack-online, and copy it here |
-| `view/online_panel.gd`, `view/online_bar.gd`, `view/voice_key_button.gd` | The way into a room, and what stands in the corner during a game with others | Change them, or take the button `Online` out of `start_screen.tscn` |
+| `view/ways_in.gd`, `view/online_room.gd`, `view/seat_row.gd`, `view/name_tags.gd` | On the start screen: the ways to friends, the room in which they meet, and the names over their heads | Change them, or take the buttons `How` out of `start_screen.tscn` |
+| `view/invitation.gd` | The line that leads friends to a room, and the addresses at which they find this computer | Reuse it, it only needs `OnlineClient.PORT` |
+| `view/online_bar.gd`, `view/voice_key_button.gd` | What stands in the corner during a game with others | |
 | `game/table_game.gd` | Runs a game: messages, bots, when to ask the player | Reuse it; it knows nothing about the screen |
 | `engine/` | The engine as the Godot class `RulesEngine`. A card that did not change is the same dictionary in the next answer, so `is_same` tells what to draw anew | Reuse it in any Godot project |
 | `main.gd` | Connects the parts | |

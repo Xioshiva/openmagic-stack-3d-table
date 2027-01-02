@@ -14,6 +14,11 @@ signal quit_wanted
 signal changed
 ## Another deck, or other cards in the player's own list.
 signal deck_changed
+## Somebody came into the room or left it, or has another name or character now.
+signal people_changed
+
+## What the panel is about: a game against bots, the ways to friends, or the room in which they meet.
+enum Mode {ALONE, FRIENDS, ROOM}
 
 const GAME_MENU := preload("res://view/game_menu.tscn")
 const CARD_FINDER := preload("res://view/card_finder.tscn")
@@ -26,6 +31,8 @@ const BY_CHANCE := -1
 const SAVED := "Saved: "
 ## What stands on the button that begins the game.
 const PLAY := "Sit down and play"
+## What stands over the panel, except in a room.
+const NAME := "Tapped Out Isle"
 ## For how long no picture may come before the game begins without the others, in milliseconds.
 const PATIENCE := 6000
 const DECK_PICTURE := Vector2(92, 128)
@@ -46,7 +53,7 @@ var portraits: Array[Texture2D] = []
 var faces_of: Callable
 var options := {}
 ## What was chosen the last time. Changes while the player chooses.
-var wish := {"who": 0, "name": "", "opponents": 1, "pack": 0, "deck": "", "bot_decks": [], "format": "sixty_card", "watch": false, "begins": BY_CHANCE, "bot": "", "list": "", "deck_name": "", "changing": "", "leader": "", "more": false}
+var wish := {"who": 0, "name": "", "opponents": 1, "pack": 0, "deck": "", "bot_decks": [], "format": "sixty_card", "watch": false, "begins": BY_CHANCE, "bot": "", "list": "", "deck_name": "", "changing": "", "leader": "", "more": false, "friends": false, "elsewhere": false, "server": ""}
 
 var _packs := CardPack3D.all()
 var _book: CardBook
@@ -66,8 +73,14 @@ var _bot_rows: Array[Array] = []
 var _import: DeckImport
 ## Finds cards for that list, while it is open.
 var _finder: CardFinder
-## Playing with others. It stays when the side is closed, because a room goes on meanwhile and may end.
-var _others: OnlinePanel
+## Playing with friends: the ways into a room, and the room.
+var _ways: WaysIn
+var _room: OnlineRoom
+var _tags := NameTags.new()
+## The seat in a game on a server that the player can go back to, see OnlineSeat.
+var _kept := {}
+## The host of the room looks at its rules.
+var _rules_open := false
 ## The host of a room chooses the format for everybody in it.
 var _format_is_fixed := false
 ## And its server has the cards, as a position in `_packs`. Otherwise -1.
@@ -116,7 +129,7 @@ func _ready() -> void:
 	_offer(%Room, looks.map(func(l: Look) -> String: return l.name))
 	(%Room as OptionButton).select(looks.find(look))
 	%RoomRow.visible = looks.size() > 1
-	for one: Array in [[%GoOn, "play"], [%SavedGames, "saved"], [%Options, "options"], [%Quit, "leave"], [%SideClose, "close"]]:
+	for one: Array in [[%GoOn, "play"], [%SavedGames, "saved"], [%Options, "options"], [%Quit, "leave"], [%SideClose, "close"], [%Back, "play"], [%GiveUp, "close"], [%RoomOptions, "options"], [%Leave, "leave"]]:
 		Style.sign(one[0], one[1])
 
 	(%GoOn as Button).pressed.connect(func() -> void: resumed.emit(_last()))
@@ -173,21 +186,127 @@ func _ready() -> void:
 			_begin())
 	(%First as Button).pressed.connect(_begin_first)
 	(%SavedGames as Button).pressed.connect(_show_saved)
-	(%Online as Button).pressed.connect(show_online)
-	(%Options as Button).pressed.connect(_show_options)
+	(%Alone as Button).pressed.connect(func() -> void: _change("friends", false))
+	(%Friends as Button).pressed.connect(func() -> void: _change("friends", true))
+	(%Back as Button).pressed.connect(_go_back)
+	Style.ask_again(%GiveUp, "Sure?", func() -> void:
+		OnlineSeat.give_up()
+		show_mode())
+	(%ChangeRules as Button).pressed.connect(func() -> void:
+		_rules_open = not _rules_open
+		_show_parts())
+	(%Leave as Button).pressed.connect(func() -> void: online.leave())
+	for one: Button in [%Options, %RoomOptions]:
+		one.pressed.connect(_show_options.bind(one))
 	(%Quit as Button).pressed.connect(quit_wanted.emit)
 	(%SideClose as Button).pressed.connect(_close_side)
 	for one: Control in [$Root, $Root/Panel, _side]:
 		one.resized.connect(_place_side)
+	_ways = WaysIn.new(self, online)
+	%Ways.add_child(_ways)
+	_room = OnlineRoom.new(self, online)
+	_room.people_changed.connect(people_changed.emit)
+	%RoomTop.add_child(_room.top)
+	%ClockRow.add_child(_room.clock)
+	%RoomTable.add_child(_room.table)
+	%RoomFoot.add_child(_room)
+	$Root.add_child(_tags)
+	$Root.move_child(_tags, 0)
+	online.seat_lost.connect(show_mode)
 	_fill()
+	show_mode()
 	# The keyboard and a gamepad start here. The mark shows once they are used.
-	_start.grab_focus(true)
+	(_start if mode_now() == Mode.ALONE else %Friends as Button).grab_focus(true)
+
+
+# ---- Alone, or with friends ----
+
+func mode_now() -> Mode:
+	return Mode.ROOM if _room and _room.is_seated() else Mode.FRIENDS if wish.friends else Mode.ALONE
+
+
+## After something changed in the room, or around it. There, its format and its cards count.
+func show_mode() -> void:
+	_kept = OnlineSeat.kept()
+	if mode_now() == Mode.ROOM:
+		# Whoever leaves it is among friends still.
+		wish.friends = true
+		_play_in(_room.format(), _room.is_host(), CardPack3D.of_server(online.welcome))
+	else:
+		_rules_open = false
+		_play_in("", true)
+	_show_parts()
+
+
+## Only what belongs to what the panel is about now.
+func _show_parts() -> void:
+	var mode := mode_now()
+	var alone := mode == Mode.ALONE
+	var room := mode == Mode.ROOM
+	(%Title as Label).text = "%s's table" % _room.host_name() if room else NAME
+	%GoOn.visible = alone and not _last().is_empty()
+	%GoOn.tooltip_text = _last().get("about", "")
+	%BackRow.visible = not room and not _kept.is_empty()
+	var others: Array = OnlineMessage.list(_kept, "with")
+	(%Back as Button).text = "Back to your game with %s" % and_names(others) if others else "Back to your game"
+	Style.mark(%Back, Style.GOLD)
+	Style.mark(%Alone, Style.GOLD, alone)
+	Style.mark(%Friends, Style.GOLD, not alone)
+	# The room needs its space for the people in it.
+	for one: Control in [%WhoRow, %Who, %How, %Others, %Credits]:
+		one.visible = not room
+	for one: Control in [%CountRow, %Theirs, %More, %Begin, %DeckWords]:
+		one.visible = alone
+	%MoreLines.visible = alone and wish.more
+	%Ways.visible = mode == Mode.FRIENDS
+	%Deck.visible = mode != Mode.FRIENDS
+	for one: Control in [%Leave, %RoomOptions, %RoomTop, %DeckHead, %RoomTable, %RoomFoot]:
+		one.visible = room
+	var rules := alone or room and _rules_open and _room.is_host()
+	for one: Control in [%FormatRow, %InFormat]:
+		one.visible = rules
+	%ClockRow.visible = room and rules
+	if room:
+		(%DeckTitle as Label).text = "%d  Your deck" % (2 if _room.is_host() else 1)
+		(%RulesNow as Label).text = _room.rules_in_words()
+		for one: Control in [%RulesNow, %ChangeRules]:
+			one.visible = _room.is_host()
+		Style.sign(%ChangeRules, "less" if _rules_open else "more", 14)
+	if not alone:
+		_problem.hide()
+
+
+## "Ben", "Ben and Mia" or "Ben, Mia and Sky".
+static func and_names(names: Array) -> String:
+	return " and ".join(PackedStringArray([", ".join(PackedStringArray(names.slice(0, -1))), names[-1]])) if names.size() > 1 else names[0] if names else ""
+
+
+func _go_back() -> void:
+	# What goes wrong stands there.
+	_change("friends", true)
+	_ways.come_back(OnlineSeat.kept())
+
+
+## The most that the chosen format and the table have room for.
+func most_players() -> int:
+	return mini(_format().max_players, TableShape.MOST)
+
+
+func choose_character(index: int) -> void:
+	_change("who", index)
+
+
+## These people sit at the table now, in the order of `sitting_now`. In a room, their names are over their heads.
+func name_people(people: Array[TableCharacter]) -> void:
+	var names: Array[String] = []
+	_tags.show_names(people, _room.names() if mode_now() == Mode.ROOM else names)
+
+
+# ---- What is chosen ----
 
 
 ## Shows what is chosen, and offers what goes with it.
 func _fill() -> void:
-	%GoOn.visible = not _last().is_empty()
-	%GoOn.tooltip_text = _last().get("about", "")
 	var who := look.characters()
 	wish.who = clampi(wish.who, 0, who.size() - 1)
 	for i in who.size():
@@ -208,13 +327,9 @@ func _fill() -> void:
 	wish.format = format.id
 	_offer(%Rules, _formats.map(func(f: Dictionary) -> String: return f.name))
 	(%Rules as OptionButton).select(_formats.find(format))
-	(%Rules as OptionButton).disabled = _format_is_fixed
-	(%Rules as OptionButton).tooltip_text = "The host of the room chooses the format" if _format_is_fixed else ""
 	(%InFormat as Label).text = in_words(format)
 
 	(%Pack as OptionButton).select(wish.pack)
-	(%Pack as OptionButton).disabled = _pack_of_room >= 0
-	(%Pack as OptionButton).tooltip_text = "The server of the room decides" if _pack_of_room >= 0 else ""
 	_lists = pack.decks_for(format, engine).duplicate()
 	_ready_made = _lists.keys()
 	for one in _shelf:
@@ -224,7 +339,7 @@ func _fill() -> void:
 	if not wish.deck in _decks + [OWN]:
 		wish.deck = (_decks + [OWN])[0]
 	_offer_decks(%YourDeck, [], wish.deck)
-	var sitting := sitting_now()
+	var sitting := _sitting_alone()
 	var names := [player_name()]
 	for i in _bot_rows.size():
 		(_bot_rows[i][0] as Label).get_parent().visible = i < wish.opponents
@@ -252,7 +367,6 @@ func _fill() -> void:
 		wish.bot = _bots[0]
 	(%More as Button).text = "Fewer choices" if wish.more else "More choices"
 	Style.sign(%More, "less" if wish.more else "more")
-	%MoreLines.visible = wish.more
 	for i in _bots.size():
 		(%Bots as OptionButton).set_item_disabled(i, why_not(_bots[i]) != "")
 		(%Bots as OptionButton).set_item_tooltip(i, why_not(_bots[i]))
@@ -260,6 +374,7 @@ func _fill() -> void:
 	(%Watch as CheckBox).set_pressed_no_signal(wish.watch)
 	(%SavedGames as Button).disabled = _saved.is_empty()
 	(%Credits as Label).text = pack.credit + ("\n" + look.credit if look.credit else "")
+	_show_parts()
 	_show_deck()
 	_import.look()
 
@@ -317,14 +432,12 @@ func _take_format(format: Dictionary) -> void:
 
 ## In a room, its format counts, and only the host can change it. Its server says which cards there are, as a position
 ## in CardPack3D.all(). Without a format, the player's own choice counts.
-func play_in(format: String, may_change: bool, pack := -1) -> void:
+func _play_in(format: String, may_change: bool, pack := -1) -> void:
 	if pack != _pack_of_room:
 		_pack_of_room = pack
 		wish.pack = pack if pack >= 0 else wish.pack
 		_fill()
 	var known := format_called(format)
-	# In a room, each free seat has the choice for its bot.
-	%Theirs.visible = format.is_empty()
 	if _format_is_fixed == not may_change and (known.is_empty() or format == wish.format):
 		return
 	_format_is_fixed = not may_change
@@ -442,7 +555,7 @@ func _choose_deck(key: String) -> void:
 	for one in _shelf:
 		if SAVED + one.name == key and not _fits(one) and not _format_is_fixed:
 			var pack := _pack_called(one.pack)
-			wish.pack = pack if pack >= 0 else wish.pack
+			wish.pack = pack if pack >= 0 and _pack_of_room < 0 else wish.pack
 			wish.format = one.format if one.format else wish.format
 			_fill()
 			_take_format(_format())
@@ -567,13 +680,10 @@ func _open_side(title: String, what: Control, from: Button) -> void:
 	var again: bool = _side.visible and (%SideTitle as Label).text == title
 	_close_side()
 	if again:
-		if what != _others:
-			what.queue_free()
+		what.queue_free()
 		return
 	(%SideTitle as Label).text = title
-	if not what.get_parent():
-		%SideClose.get_parent().get_parent().add_child(what)
-	what.show()
+	%SideClose.get_parent().get_parent().add_child(what)
 	_side.set_meta("shows", what)
 	_side.set_meta("from", from)
 	_side.show()
@@ -598,11 +708,7 @@ func _close_side() -> void:
 	if not _side.visible:
 		return
 	_side.hide()
-	var shown: Control = _side.get_meta("shows")
-	if shown == _others:
-		shown.hide()
-	else:
-		shown.queue_free()
+	(_side.get_meta("shows") as Control).queue_free()
 	(_side.get_meta("from") as Button).grab_focus(true)
 
 
@@ -611,13 +717,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_close_side()
 
 
-func _show_options() -> void:
+func _show_options(from: Button) -> void:
 	_close_side()
 	var menu: GameMenu = GAME_MENU.instantiate()
 	menu.settings_changed.connect(options_changed.emit)
 	menu.close_wanted.connect(func() -> void:
 		menu.queue_free()
-		(%Options as Button).grab_focus(true))
+		from.grab_focus(true))
 	$Root.add_child(menu)
 	menu.open(options, true, false)
 	Polish.appear(menu)
@@ -673,22 +779,6 @@ func _show_saved() -> void:
 	_open_side("Saved games", scroll, %SavedGames)
 
 
-func show_online() -> void:
-	if not _others:
-		_others = OnlinePanel.new(self, online)
-	_open_side("Play with others", _others, %Online)
-
-
-## The button for playing with others says that the player sits in this room, also while the side is closed. There they have
-## the name that they came with.
-func name_room(code: String, known_as := "") -> void:
-	(%YourName as LineEdit).editable = code == ""
-	(%YourName as LineEdit).tooltip_text = "The others know you as %s. You can take another name after you left the room" % known_as if code else ""
-	(%Online as Button).text = "Room %s" % code.left(12) if code else "With others"
-	(%Online as Button).tooltip_text = "You sit in this room until you leave it there" if code else ""
-	Style.mark(%Online, Style.GOLD, code != "")
-
-
 ## What the other players get to know: the name and the character, and the decks as texts.
 func player_name() -> String:
 	return wish.name.strip_edges() if wish.name.strip_edges() else look.about(wish.who).name
@@ -707,17 +797,26 @@ func _ready_list(named: String) -> String:
 	return _with_leader(_lists[named], "") if named.begins_with(SAVED) else String(_lists[named])
 
 
-## What the others get to know about it.
+## What the others get to know about it. A list that has no name yet gets one from its commander.
 func deck_name() -> String:
-	return String(wish.deck).trim_prefix(SAVED)
+	if wish.deck != OWN:
+		return String(wish.deck).trim_prefix(SAVED)
+	return wish.deck_name.strip_edges() if wish.deck_name.strip_edges() else _free_deck_name()
 
 
 ## The list for one of the opponents, counted from 0. `pile` are the ready decks for those who play something different each time.
 func deck_of(opponent: int, pile := _mixed()) -> String:
+	return named_deck_of(opponent, pile).list
+
+
+## The same with what it is called: {name, list}.
+func named_deck_of(opponent: int, pile := _mixed()) -> Dictionary:
 	var chosen := _deck_of_bot(opponent)
 	if chosen == SURPRISE and pile:
-		return _lists[pile[opponent % pile.size()]]
-	return own_deck() if chosen in [SURPRISE, SAME] else _ready_list(chosen)
+		chosen = pile[opponent % pile.size()]
+	if chosen in [SURPRISE, SAME]:
+		return {"name": deck_name(), "list": own_deck()}
+	return {"name": chosen.trim_prefix(SAVED), "list": _ready_list(chosen)}
 
 
 func _mixed() -> Array:
@@ -748,7 +847,7 @@ func _begin() -> void:
 	pack.load_into(engine)
 	var problems := PackedStringArray()
 	var mine := _deck(own_deck(), "Your deck", problems)
-	var sitting := sitting_now()
+	var sitting := _sitting_alone()
 	var me := {"name": wish.name.strip_edges() if wish.name.strip_edges() else look.about(wish.who).name, "deck": mine}
 	if wish.watch:
 		me.bot = bot_now()
@@ -848,9 +947,19 @@ static func not_taken(named: String, taken: Array) -> String:
 	return named + " VI"
 
 
-## Who plays, as positions in the look's characters: the player first. If there are not enough of them, some are there
-## again in other colours, beginning with the player's own, whom one does not see during a game. See Look.AGAIN.
+## Who is at the table while the player chooses, as positions in the look's characters: the player first.
 func sitting_now() -> Array[int]:
+	match mode_now():
+		Mode.ROOM:
+			return _room.sitting()
+		Mode.FRIENDS:
+			return [wish.who]
+	return _sitting_alone()
+
+
+## Who plays against bots. If there are not enough of them, some are there
+## again in other colours, beginning with the player's own, whom one does not see during a game. See Look.AGAIN.
+func _sitting_alone() -> Array[int]:
 	var count := look.characters().size()
 	var all: Array = range(count).filter(func(i: int) -> bool: return i != wish.who) + [wish.who]
 	var out: Array[int] = [wish.who]
