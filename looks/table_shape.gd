@@ -81,6 +81,7 @@ static func of(how_many: int) -> TableShape:
 func _init(how_many: int) -> void:
 	players = how_many
 	match players:
+		0: return  # has a shape of its own, see WideShape and Quarters
 		1, 2: _hourglass()
 		3: _clover()
 		4: _compass()

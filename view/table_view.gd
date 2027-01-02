@@ -10,6 +10,8 @@ const THICK := 0.45
 const THIN := 0.05
 ## How far a creature is lifted while the player chooses whom it fights.
 const PICKED_UP := 0.035
+## How far inside the part of whoever is attacked an arrow ends in the essential view, in pixels.
+const ARRIVES := 8.0
 ## How many seconds the cards still lie there that somebody put down who is out, if the others play on.
 const LIES := 3.5
 const LIFE_TOKEN := preload("res://view/life_token.tscn")
@@ -77,9 +79,13 @@ var payment_marks := PaymentMarks.new(self)
 var _story := TableStory.new(self)
 ## The hand that lies before us.
 var hand := HandView.new(self)
-## Whether we look from above at a plain board, where nobody sits and everything lies so that we can read it. See Plain.
+## Whether we look from above, where nobody sits and everything lies so that we can read it.
 var plain := false
 var _quarters: Quarters
+## The table of the essential view, once it was needed.
+var _wide: WideTable
+## Since when nobody has changed the size of the window.
+var _pulled := Timer.new()
 ## While Opening shows the table, one's own character is there to be seen too.
 var filming := false
 ## Before the cards are dealt, nobody holds any.
@@ -131,6 +137,14 @@ func _ready() -> void:
 	attention = Attention.new(people, rig, self)
 	add_child(attention)
 	_choose_effects()
+	_pulled.one_shot = true
+	_pulled.wait_time = 0.3
+	_pulled.timeout.connect(func() -> void:
+		_build_wide_table()
+		_show_wide_table()
+		_show_turn())
+	add_child(_pulled)
+	_show_wide_table()
 	for seat in game.setup.seats.size():
 		_hands.append([])
 		var library := _new_card(-1000 - seat)
@@ -163,20 +177,49 @@ func _faces_me() -> bool:
 	return plain or game.settings.get("face_me", false)
 
 
-## The table that people sit at, or for the essential view the board that is made for this screen.
+## The table that people sit at, or for the essential view the one that is made for this screen.
 func _shape_now() -> TableShape:
-	if rig.view != CameraRig.ESSENTIAL:
-		return TableShape.of(people.size())
+	return _quarters_now() if rig.view == CameraRig.ESSENTIAL else TableShape.of(people.size())
+
+
+func _quarters_now() -> Quarters:
 	var screen := get_viewport().get_visible_rect().size
 	if not _quarters or _quarters.screen != screen:
 		_quarters = Quarters.new(people.size(), screen)
 	return _quarters
 
 
+## Shows the table of the essential view there, and hides it in every other view. Building one takes half a second. So it is
+## built with the game if that begins there, and while somebody pulls at the edge of the window the old one stays.
+func _show_wide_table() -> void:
+	var on := rig.view == CameraRig.ESSENTIAL
+	if (on or rig.usual == CameraRig.ESSENTIAL and not _wide) and not (_wide and _wide.fits(_quarters_now())):
+		if _wide and _wide.visible:
+			_pulled.start()
+		else:
+			_build_wide_table()
+	if _wide:
+		_wide.visible = on
+		_wide.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+
+
+func _build_wide_table() -> void:
+	if _wide and _wide.fits(_quarters_now()):
+		return
+	if _wide:
+		_wide.queue_free()
+	_wide = WideTable.new(look, _quarters_now())
+	_wide.board.sounded.connect(sounds.play)
+	add_child(_wide)
+	# Cards hear of the mouse before the worlds do.
+	move_child(_wide, 0)
+
+
 ## The views from above have their own ways to lay out the cards. They glide from one to the other.
 func _lay_out() -> void:
 	plain = CameraRig.looks_down(rig.view)
 	var shape := _shape_now()
+	_show_wide_table()
 	if _layout.shape == shape and _layout.facing == _faces_me() and _lives[0].plain == plain:
 		return
 	_layout.shape = shape
@@ -761,7 +804,7 @@ func _draw_arrows() -> void:
 	for target: Dictionary in by:
 		# With more than two players they stand together in front of whoever they attack, and one arrow is enough.
 		for who: Array in ([by[target]] if _layout.go_to_defender() else by[target].map(func(id: int) -> Array: return [id])):
-			_arrows.add(_middle_of(who), _before(target), Color("e8371a"))
+			_arrows.add(_middle_of(who), _before(target, _middle_of(who)), Color("e8371a"))
 	for a: Dictionary in combat:
 		var band := TableGame.band_of(view, a.attacker)
 		if band and band[0] != a.attacker:
@@ -845,7 +888,7 @@ func _spot_for(id: int) -> Vector3:
 	if _input.aiming or get_viewport().gui_get_hovered_control():
 		return here
 	var target := _meant(_input.foe_at(_input.at, null), [id])
-	return _before(target).call() if target else _mouse_or(here)
+	return _before(target, func() -> Vector3: return here).call() if target else _mouse_or(here)
 
 
 ## The card whose spell or ability has to get a target from the player now, or -1.
@@ -871,14 +914,19 @@ func _mouse_or(here: Vector3) -> Vector3:
 	return place if place != null else here
 
 
-## Where an attack ends: right before the life total, so that its number can still be read. In the essential view that is
-## beside it, because how much damage comes stands towards the middle.
-func _before(target: Dictionary) -> Callable:
+## Where an attack ends that comes `from` there: right before the life total, so that its number can still be read. In the
+## essential view that would be across lands and blockers, and the arrow ends where the part of that player begins.
+func _before(target: Dictionary, from: Callable) -> Callable:
 	if target.has("object"):
 		return _point_of(target)
+	if _layout.is_flat():
+		var part := _quarters.cells[_layout.place_of(target.player)].grow(-ARRIVES)
+		return func() -> Vector3:
+			var start: Vector3 = from.call()
+			var there := _quarters.at(_quarters.on_screen(Vector2(start.x, start.z)).clamp(part.position, part.end))
+			return Vector3(there.x, Look.TABLE_HEIGHT + 0.02, there.y)
 	var there := life_point(target.player)
-	var inwards := Vector3(signf(_quarters.middle().x - there.x), 0, 0) * 0.13 if _layout.is_flat() else Vector3(-there.x, 0, -there.z).normalized() * 0.14
-	var place := Vector3(there.x, Look.TABLE_HEIGHT + 0.02, there.z) + inwards
+	var place := Vector3(there.x, Look.TABLE_HEIGHT + 0.02, there.z) - Vector3(there.x, 0, there.z).normalized() * 0.14
 	return func() -> Vector3: return place
 
 

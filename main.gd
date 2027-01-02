@@ -37,6 +37,8 @@ var _cast := {}  # position in look.characters(): TableCharacter
 var _portraits: Array[Texture2D] = []
 var _table: Node3D
 var _board: Board  # the same, or null if the look has a table of its own kind
+## The view that the scenery is there for, or HOME for all views that are not from above.
+var _scenery := CameraRig.HOME
 var _shape: TableShape
 var _curtain := Curtain.new()
 var _dice: Dice
@@ -160,12 +162,14 @@ func build_room(with_look: Look) -> void:
 	_world.add_child(_dice)
 
 
-## Straight from above there is only a plain board: no room, no island and nobody around it. They also do not move then, and the
-## mouse does not find them.
+## From above there is no room, no island and nobody around the table: "From above" is a plain board, and the essential view has
+## a table of its own, see WideTable. What is not to be seen does not move then, and the mouse does not find it.
 func _show_scenery() -> void:
-	var plain := CameraRig.looks_down(rig.view)
-	if Quality.plain == plain or not _world:
+	var now := rig.view if CameraRig.looks_down(rig.view) else CameraRig.HOME
+	if _scenery == now or not _world:
 		return
+	_scenery = now
+	var plain := now != CameraRig.HOME
 	_world.visible = not plain
 	_world.process_mode = Node.PROCESS_MODE_DISABLED if plain else Node.PROCESS_MODE_INHERIT
 	# These do not hide with the room that they belong to.
@@ -461,6 +465,7 @@ func play(wish: Dictionary, short := false) -> void:
 		hud.portraits.append(_portraits[at] if at < _portraits.size() else look.portrait(at))
 	add_child(hud)
 	hud.offer_stops(game)
+	rig.usual = _settings.view
 	view = TableView.new(game, look, rig, hud, _faces, _sounds, people)
 	hud.player_picked.connect(view.pick_player)
 	hud.target_picked.connect(view.fight_against)
@@ -497,7 +502,6 @@ func play(wish: Dictionary, short := false) -> void:
 	# Whoever comes last hears of the mouse first, and dice lie on top.
 	_world.move_child(_dice, -1)
 	move_child(_world, -1)
-	rig.usual = _settings.view
 	if _has_opening():
 		# It shows the island, also if the last game ended with the view from above.
 		rig.view = ""
@@ -655,8 +659,10 @@ func _exit_tree() -> void:
 
 
 func _set_quality() -> void:
-	Quality.plain = CameraRig.looks_down(rig.view)
-	Quality.use(_steps(), Plain.light() if Quality.plain else look.environment(), _light, get_viewport())
+	Quality.plain = _scenery == CameraRig.ABOVE
+	Quality.essential = _scenery == CameraRig.ESSENTIAL
+	var air := Plain.light() if Quality.plain else WideTable.light(look) if Quality.essential else look.environment()
+	Quality.use(_steps(), air, _light, get_viewport())
 
 
 func _steps() -> Dictionary:

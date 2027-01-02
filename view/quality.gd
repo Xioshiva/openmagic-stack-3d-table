@@ -26,8 +26,9 @@ const PRESETS := {
 ## So many dots of the 3D picture are drawn, whatever the size of the window. It is then stretched to fill the
 ## window. Words and buttons always stay sharp.
 const DOTS: Array[float] = [1600 * 900.0, 1920 * 1080.0, 2560 * 1440.0, INF]
-## The step of the size that a plain board has at least.
+## The step of the size that a plain board has at least, and the table of the essential view.
 const SHARP := 2
+const READABLE := 1
 const SHADOW_SIZES: Array[int] = [0, 1024, 4096]
 ## Pictures a second. A card game needs no more than 60, and the graphics card stays cool.
 const LIMITS: Array[int] = [30, 60, 120, 0]
@@ -42,6 +43,9 @@ const _GROUP := "quality"
 static var now: Dictionary = PRESETS.low
 ## Whether only a plain board is to be seen, see Plain. It is so little work that it can be sharp on every level.
 static var plain := false
+## Whether the table of the essential view is to be seen. Words on its cards have to be easy to read on every level. It can have
+## that, because nobody sits around it.
+static var essential := false
 static var _away := false
 
 
@@ -61,7 +65,7 @@ static func use(wanted: Dictionary, environment: Environment, light: WorldEnviro
 	now = wanted
 	# Every one of these goes over the whole picture again.
 	environment.ssao_enabled = now.light >= 1 and not plain
-	environment.ssil_enabled = now.light >= 2 and not plain
+	environment.ssil_enabled = now.light >= 2 and not plain and not essential
 	environment.glow_enabled = now.light >= 1
 	light.environment = environment
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if now.light >= 2 else RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 2, 50, 300)
@@ -129,6 +133,6 @@ static func scale_for(window: Vector2, step: int) -> float:
 
 static func _fit(viewport: Viewport) -> void:
 	var size: Vector2 = viewport.get_window().size if viewport is Window else viewport.get_visible_rect().size
-	var part := scale_for(size, maxi(now.size, SHARP) if plain else now.size)
+	var part := scale_for(size, maxi(now.size, SHARP if plain else READABLE if essential else 0))
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if part < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = part

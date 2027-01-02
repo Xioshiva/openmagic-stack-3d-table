@@ -37,8 +37,8 @@ var _pieces: Array[Node3D] = []
 var _time := 0.0
 
 
-func _init(cloth: Material, players := 4) -> void:
-	shape = TableShape.of(players)
+func _init(cloth: Material, around_shape: TableShape) -> void:
+	shape = around_shape
 	land = Island.new(shape)
 	garden = Garden.new(land)
 	dragon = Dragon.new(land)
