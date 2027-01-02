@@ -5295,12 +5295,13 @@ func _test_plain(main: Node) -> void:
 	var nobody := 987
 	main.game.fight._can[nobody] = [{"player": posmod(main.game.seat + 1, 4)}]
 	main.game.fight.picked.append(nobody)
-	# A name makes room for the cards in the hand while they are up, see `_test_names_and_hand`.
 	var asked := view.hand.asked_for
-	view.hand.asked_for = false
-	view.hand._stays = 0.0
 	for which: String in [CameraRig.ABOVE, CameraRig.ESSENTIAL, CameraRig.ABOVE, CameraRig.ESSENTIAL]:
 		view.look_from(which)
+		# A name makes room for the cards in the hand while they are up, see `_test_names_and_hand`. Each look asks for the
+		# opening hand again.
+		view.hand.asked_for = false
+		view.hand.is_up = false
 		rig.go(rig._to.target, 0.0, rig._to.height, rig._to.distance, true, rig._to.fov, which)
 		_check(rig.view == which and view.plain and not world.visible and not world.can_process(), "%s: the room or the island can be seen, or moves" % which)
 		_check(layers.all(func(layer: CanvasLayer) -> bool: return not layer.visible), "%s: the edge of the picture is dark" % which)
