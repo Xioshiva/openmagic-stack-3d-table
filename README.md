@@ -59,6 +59,7 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   with commanders you choose below your list which of its cards leads it, unless the list already says so. The formats and
   the ready decks of real cards come from the engine, where a program brings them up to date after a new set.
 - **More choices** has who begins, you or one of the others instead of somebody by chance, and how well the bots play.
+  A bot that is [a program of its own](#a-bot-of-your-own) can be chosen there as well.
 - **Save deck**, below your own list, keeps it with a name and its format. From then on it stands with the ready decks under
   **Your saved decks**, where you can change, rename or delete it. Each deck is a text file in `decks` in the program's folder
   for user files, so a newer version of the table still has them, and a list from somewhere else can be put there as well.
@@ -397,6 +398,32 @@ engine.run_bots(1000)
 ```
 
 Methods that can fail return something empty, and `engine.problem` says why.
+
+## A bot of your own
+
+A bot can be a program in any language, on your own computer. It talks as in "Your own bot in any language" of the engine's
+[docs/BOTS.md](https://github.com/Xioshiva/openmagic-stack/blob/main/docs/BOTS.md): one line of JSON for each decision on its
+standard input, and one line back, with the number of an option or with `rules` for the engine's bot to decide. Give it a folder
+of its own in `bots`, in the table's folder for user files (on Windows `%APPDATA%\Godot\app_userdata\Card Table 3D\bots`), with a
+`bot.json`:
+
+```json
+{"name": "think ahead", "program": "my_bot", "arguments": [], "most_players": 2}
+```
+
+`name` is what the start screen shows after "Opponents". `program` is a file in the same folder; on Windows `.exe` may be left out.
+Everything but these two may be missing.
+
+- The table asks it in the background and goes on drawing, so it may think for a while. After a minute without an answer, or if it
+  stops, a bot of the engine plays on in its place, and a line above the question says so.
+- It is only started if you chose it on the start screen. A saved game goes on with it only while it is still chosen there, and
+  games with others never start it.
+- It should end when its input closes. The table closes it when the game is over or you leave, and it is also
+  closed if the table crashes.
+- It has no window, and gets only the time of the processor that the table and other programs leave.
+- With `"guess": true` each question also has a `guess`, for bots in Rust that play on in their head: a whole `Game`, in which
+  all cards that the bot can't see were dealt anew. It knows the other decks, but never where the cards are. Such a bot has to
+  be built with the same commit of the engine as the table, and names it: `"engine": "..."`, in full as in `engine/Cargo.toml`.
 
 ## Tests
 

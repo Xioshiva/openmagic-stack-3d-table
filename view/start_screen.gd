@@ -30,6 +30,9 @@ const DECK_PICTURE := Vector2(92, 128)
 ## What the engine's bots are called here.
 const BOTS := {"rules": "play well", "random": "play anything they can"}
 
+## Bots that are programs of their own, see README.md. Tests change it.
+static var own_bots := "user://bots"
+
 var engine: RefCounted
 ## For playing with others over a server.
 var online: OnlineClient
@@ -72,6 +75,8 @@ var _waits := false
 var _waiting := 0
 
 @onready var _bots := Array(engine.bots())
+## What the engine says about those of the player, by what a seat calls them.
+var _own_bots := {}
 @onready var _problem: Label = %Problem
 @onready var _start: Button = %Start
 @onready var _shown: HBoxContainer = %KeyCards
@@ -100,7 +105,10 @@ func _ready() -> void:
 		b.custom_minimum_size.x = 48
 		%Count.add_child(b)
 	_offer(%Pack, _packs.map(func(p: CardPack3D) -> String: return p.name))
-	_offer(%Bots, _bots.map(func(b: String) -> String: return BOTS.get(b, b)))
+	for one: Dictionary in engine.own_bots(ProjectSettings.globalize_path(own_bots)):
+		_own_bots[one.id] = one
+		_bots.append(one.id)
+	_offer(%Bots, _bots.map(_says_bot))
 	_offer(%Room, looks.map(func(l: Look) -> String: return l.name))
 	(%Room as OptionButton).select(looks.find(look))
 	%RoomRow.visible = looks.size() > 1
@@ -239,12 +247,34 @@ func _fill() -> void:
 	(%More as Button).text = "Fewer choices" if wish.more else "More choices"
 	Style.sign(%More, "less" if wish.more else "more")
 	%MoreLines.visible = wish.more
-	(%Bots as OptionButton).select(_bots.find(wish.bot))
+	for i in _bots.size():
+		(%Bots as OptionButton).set_item_disabled(i, why_not(_bots[i]) != "")
+		(%Bots as OptionButton).set_item_tooltip(i, why_not(_bots[i]))
+	(%Bots as OptionButton).select(_bots.find(bot_now()))
 	(%Watch as CheckBox).set_pressed_no_signal(wish.watch)
 	(%SavedGames as Button).disabled = _saved.is_empty()
 	(%Credits as Label).text = pack.credit + ("\n" + look.credit if look.credit else "")
 	_show_deck()
 	_import.look()
+
+
+## Why a bot cannot play in the game that is chosen now, or nothing.
+func why_not(bot: String) -> String:
+	var own: Dictionary = _own_bots.get(bot, {})
+	if own.is_empty():
+		return ""
+	if own.problem:
+		return "It can't play: %s." % own.problem
+	return "It only plays with up to %d at the table." % own.most_players if wish.opponents >= own.most_players else ""
+
+
+## The chosen bot, or the best one of the engine where that one cannot play.
+func bot_now() -> String:
+	return wish.bot if why_not(wish.bot) == "" else _bots[0]
+
+
+func _says_bot(bot: String) -> String:
+	return _own_bots[bot].name if _own_bots.has(bot) else BOTS.get(bot, bot)
 
 
 ## The engine takes these cards. The formats, the ready decks and the pictures come with them.
@@ -687,12 +717,12 @@ func _begin() -> void:
 	var sitting := sitting_now()
 	var me := {"name": wish.name.strip_edges() if wish.name.strip_edges() else look.about(wish.who).name, "deck": mine}
 	if wish.watch:
-		me.bot = wish.bot
+		me.bot = bot_now()
 	var seats: Array = [me]
 	var pile := _mixed()
 	for i: int in wish.opponents:
 		var named := not_taken(look.about(sitting[i + 1]).name, seats.map(func(one: Dictionary) -> String: return one.name))
-		seats.append({"name": named, "deck": _deck(deck_of(i, pile), "%s's deck" % named, problems), "bot": wish.bot})
+		seats.append({"name": named, "deck": _deck(deck_of(i, pile), "%s's deck" % named, problems), "bot": bot_now()})
 	if problems:
 		show_problem("\n".join(problems))
 		return

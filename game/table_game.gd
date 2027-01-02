@@ -49,6 +49,8 @@ var answers := Answers.new()
 var _tapped := false
 var running := false
 var closed := false
+## Why a bot that is a program of its own does not play any more, or nothing.
+var bot_trouble := ""
 ## What the player plans while they have to say who attacks or blocks.
 var fight: FightPlan:
 	get:
@@ -759,9 +761,10 @@ func run() -> void:
 			break
 		var visible := false
 		if is_bot(next):
-			if engine.run_bots_on(LONGEST * 1000) == 0:
+			if engine.run_bots_on(LONGEST * 1000) == 0 and not engine.thinking:
 				problem = engine.problem
 				break
+			bot_trouble = engine.bot_trouble()
 			if engine.only_passed or Time.get_ticks_msec() - since >= LONGEST:
 				# Showing what happened takes as long again, so that is for the next picture.
 				await _pause(0.0)

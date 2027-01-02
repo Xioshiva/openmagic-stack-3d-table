@@ -10,9 +10,11 @@ use rules_session::{ErrorCode, Record, Refusal, Request, Response, Seat, Session
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod programs;
 mod values;
 
 struct Rules;
@@ -24,7 +26,24 @@ type Outcome<T> = Result<T, String>;
 
 struct Running {
     session: Session,
-    bots: Vec<Option<Box<dyn Agent>>>,
+    bots: Vec<Option<Bot>>,
+    /// Why a bot of the player doesn't play although a seat asks for it.
+    missing: Option<String>,
+}
+
+enum Bot {
+    Engine(Box<dyn Agent>),
+    Program(programs::Program),
+}
+
+/// What a bot did when it was its turn to decide.
+enum Done {
+    /// Nothing: somebody else has to, or the game is over.
+    Nothing,
+    /// Nothing yet.
+    Thinks,
+    Passed,
+    Chose,
 }
 
 /// The cards in use and one game with them.
@@ -39,6 +58,15 @@ struct RulesEngine {
     /// Whether the last `run_bots_on` changed nothing but who has to decide.
     #[var]
     only_passed: bool,
+    /// Whether the last `run_bots_on` ended because a bot that is a program of its own still thinks.
+    #[var]
+    thinking: bool,
+    /// The bot of the player that may play, one of `own_bots`. No other program is ever started, whatever a setup or a saved
+    /// game says.
+    #[var]
+    chosen_bot: GString,
+    /// The player's bots, as the last `own_bots` found them.
+    own: Vec<programs::Found>,
     #[init(val = rules_cards::starter_db())]
     db: Arc<CardDb>,
     #[init(val = builtin())]
@@ -132,6 +160,20 @@ impl RulesEngine {
     #[func]
     fn bots(&self) -> PackedStringArray {
         rules_bots::NAMES.iter().map(|n| GString::from(*n)).collect()
+    }
+
+    /// The bots that are programs of their own: a folder with a `bot.json` for each, in this folder. `[{"id", "name",
+    /// "most_players", "problem"}]`, where a seat's `bot` is the `id`, and `problem` says why one can't play. It starts nothing.
+    #[func]
+    fn own_bots(&mut self, folder: GString) -> VarArray {
+        self.own = programs::find(Path::new(&folder.to_string()));
+        list(&self.own)
+    }
+
+    /// What is wrong with such a bot in this game, or nothing. A bot of the engine plays on in its place.
+    #[func]
+    fn bot_trouble(&self) -> GString {
+        GString::from(&self.game.as_ref().and_then(Running::trouble).unwrap_or_default())
     }
 
     /// Turns a text deck list into the deck that a seat needs.
@@ -236,6 +278,8 @@ impl RulesEngine {
     /// and without it somebody by chance.
     #[func]
     fn start(&mut self, setup: VarDictionary) -> bool {
+        // The bots of the last game end first.
+        self.game = None;
         let started = self.begin(&setup.to_variant());
         self.keep(started)
     }
@@ -243,6 +287,7 @@ impl RulesEngine {
     /// Goes on with a game from `record`.
     #[func]
     fn start_from_record(&mut self, record: GString) -> bool {
+        self.game = None;
         let started = serde_json::from_str::<Record>(&record.to_string())
             .map_err(|e| e.to_string())
             .and_then(|r| Session::from_record(self.db.clone(), &r))
@@ -264,7 +309,11 @@ impl RulesEngine {
         let request = read::<Request>(&request.to_variant());
         let answer = match &mut self.game {
             Some(game) => Ok(match request {
-                Ok(request) => game.session.handle(PlayerId(seat), request),
+                Ok(request) => {
+                    let answer = game.session.handle(PlayerId(seat), request);
+                    game.rest();
+                    answer
+                }
                 Err(message) => Response::Error(Refusal {
                     code: ErrorCode::BadRequest,
                     message,
@@ -299,16 +348,26 @@ impl RulesEngine {
     }
 
     /// The same until something happened that is worth a picture, or for about so many microseconds. That a bot passes
-    /// and the next one has to decide is not worth one: then `only_passed` is true.
+    /// and the next one has to decide is not worth one: then `only_passed` is true. It also is while `thinking` is: a program
+    /// takes longer, so show the next picture and call this again.
     #[func]
     fn run_bots_on(&mut self, longest: u32) -> u32 {
         let done = match &mut self.game {
             Some(game) => game.run_bots_on(Duration::from_micros(longest.into())),
             None => Err("no game was started".into()),
         };
-        let (done, only_passed) = self.note(done).unwrap_or_default();
-        self.only_passed = only_passed;
+        let (done, last) = self.note(done).unwrap_or((0, Done::Nothing));
+        self.only_passed = matches!(last, Done::Passed | Done::Thinks);
+        self.thinking = matches!(last, Done::Thinks);
         done
+    }
+
+    /// Ends the bots that are programs of their own, when the player leaves the table. After a game they end by themselves.
+    #[func]
+    fn end_programs(&mut self) {
+        if let Some(game) = &mut self.game {
+            game.end_programs();
+        }
     }
 }
 
@@ -369,36 +428,64 @@ impl RulesEngine {
 
     fn with_bots(&self, session: Session) -> Outcome<Running> {
         let seed = session.record().setup.seed ^ ((session.revision() as u64) << 32);
-        let bots = session.seats().iter().enumerate().map(|(i, s)| {
-            let Some(name) = s.bot.as_deref() else {
+        let mut missing = None;
+        let seats = session.seats();
+        let bots = seats.iter().enumerate().map(|(i, s)| {
+            let Some(mut name) = s.bot.as_deref() else {
                 return Ok(None);
             };
-            let bot = rules_bots::by_name(name, &self.db, seed.wrapping_add(i as u64 + 1));
-            bot.map(Some).ok_or_else(|| format!("unknown bot {name:?}"))
+            let seed = seed.wrapping_add(i as u64 + 1);
+            if name.starts_with(programs::OWN) {
+                match self.own_bot(name, seats.len(), seed) {
+                    Ok(bot) => return Ok(Some(Bot::Program(bot))),
+                    Err(why) => missing = Some(format!("{why}. A bot of the engine plays for {}.", s.name)),
+                }
+                name = rules_bots::NAMES[0];
+            }
+            let bot = rules_bots::by_name(name, &self.db, seed);
+            bot.map(|b| Some(Bot::Engine(b)))
+                .ok_or_else(|| format!("unknown bot {name:?}"))
         });
         let bots = bots.collect::<Outcome<_>>()?;
-        Ok(Running { session, bots })
+        Ok(Running { session, bots, missing })
+    }
+
+    fn own_bot(&self, name: &str, players: usize, seed: u64) -> Outcome<programs::Program> {
+        let own = self.own.iter().find(|b| b.id == name && self.chosen_bot == name);
+        let own = own.ok_or_else(|| format!("The bot {name:?} isn't there, or wasn't chosen"))?;
+        if players > own.most_players {
+            return Err(format!(
+                "The bot {:?} only plays with up to {} at the table",
+                own.name, own.most_players
+            ));
+        }
+        programs::Program::start(own, &self.db, seed)
     }
 }
 
 impl Running {
     fn run_bots(&mut self, limit: u32) -> Outcome<u32> {
-        for done in 0..limit {
-            if self.run_bot()?.is_none() {
-                return Ok(done);
+        let mut done = 0;
+        while done < limit {
+            match self.run_bot(Duration::from_millis(100))? {
+                Done::Nothing => break,
+                Done::Thinks => {}
+                Done::Passed | Done::Chose => done += 1,
             }
         }
-        Ok(limit)
+        Ok(done)
     }
 
-    /// How many decisions were made, and whether all of them only handed on the right to act.
-    fn run_bots_on(&mut self, longest: Duration) -> Outcome<(u32, bool)> {
+    /// How many decisions were made, and how it ended. `Passed` means that all of them only handed on the right to act.
+    fn run_bots_on(&mut self, longest: Duration) -> Outcome<(u32, Done)> {
         let begun = Instant::now();
         let mut done = 0;
         loop {
             let before = self.place();
-            let Some(passed) = self.run_bot()? else {
-                return Ok((done, false));
+            let passed = match self.run_bot(longest.saturating_sub(begun.elapsed()))? {
+                Done::Passed => true,
+                Done::Chose => false,
+                other => return Ok((done, other)),
             };
             done += 1;
             let goes_on = self
@@ -406,30 +493,69 @@ impl Running {
                 .waiting_for()
                 .is_some_and(|p| self.bots[p.0 as usize].is_some());
             if !passed || !goes_on || self.place() != before {
-                return Ok((done, false));
+                return Ok((done, Done::Chose));
             }
             if begun.elapsed() >= longest {
-                return Ok((done, true));
+                return Ok((done, Done::Passed));
             }
         }
     }
 
-    /// One decision, if a bot has to make it: whether it passed.
-    fn run_bot(&mut self) -> Outcome<Option<bool>> {
+    /// One decision, if a bot has to make it. A program gets so much time until this returns without one.
+    fn run_bot(&mut self, wait: Duration) -> Outcome<Done> {
         let Some(p) = self.session.waiting_for() else {
-            return Ok(None);
+            return Ok(Done::Nothing);
         };
         let Some(bot) = &mut self.bots[p.0 as usize] else {
-            return Ok(None);
+            return Ok(Done::Nothing);
         };
+        let mut found = None;
+        if let Bot::Program(program) = bot {
+            found = program.choose(&self.session, p, wait);
+            if found.is_none() {
+                return Ok(Done::Thinks);
+            }
+        }
         let mut passed = false;
         let chosen = self.session.choose_with(p, |v, d| {
-            let option = bot.choose(v, d);
+            let option = match (bot, found) {
+                (_, Some(option)) => option,
+                (Bot::Engine(bot), _) => bot.choose(v, d),
+                (Bot::Program(_), None) => unreachable!("it has answered"),
+            };
             passed = matches!(d.options.get(option), Some(Choice::Pass));
             option
         });
         chosen.map_err(|e| e.message)?;
-        Ok(Some(passed))
+        self.rest();
+        Ok(if passed { Done::Passed } else { Done::Chose })
+    }
+
+    /// After the game nobody has to think any more.
+    fn rest(&mut self) {
+        if self.session.waiting_for().is_none() {
+            self.end_programs();
+        }
+    }
+
+    fn end_programs(&mut self) {
+        for bot in self.bots.iter_mut().flatten() {
+            if let Bot::Program(program) = bot {
+                program.end();
+            }
+        }
+    }
+
+    fn trouble(&self) -> Option<String> {
+        let mut all = self.bots.iter().zip(self.session.seats());
+        let stopped = all.find_map(|(bot, seat)| match bot {
+            Some(Bot::Program(p)) if !p.trouble.is_empty() => Some(format!(
+                "The program that plays for {} has a problem: {}. A bot of the engine goes on for them.",
+                seat.name, p.trouble
+            )),
+            _ => None,
+        });
+        self.missing.clone().or(stopped)
     }
 
     /// Where the game is. When everybody passed, it goes on to another step, or what is on top of the stack resolves.
