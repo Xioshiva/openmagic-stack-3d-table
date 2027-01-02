@@ -251,7 +251,8 @@ impl Program {
         answer.parse().ok().filter(|n| *n < d.options.len())
     }
 
-    fn end(&mut self) {
+    /// Ends it, at once.
+    pub fn end(&mut self) {
         self.questions = None;
         let _ = self.child.kill();
         let _ = self.child.wait();

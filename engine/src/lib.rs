@@ -309,7 +309,11 @@ impl RulesEngine {
         let request = read::<Request>(&request.to_variant());
         let answer = match &mut self.game {
             Some(game) => Ok(match request {
-                Ok(request) => game.session.handle(PlayerId(seat), request),
+                Ok(request) => {
+                    let answer = game.session.handle(PlayerId(seat), request);
+                    game.rest();
+                    answer
+                }
                 Err(message) => Response::Error(Refusal {
                     code: ErrorCode::BadRequest,
                     message,
@@ -356,6 +360,14 @@ impl RulesEngine {
         self.only_passed = matches!(last, Done::Passed | Done::Thinks);
         self.thinking = matches!(last, Done::Thinks);
         done
+    }
+
+    /// Ends the bots that are programs of their own, when the player leaves the table. After a game they end by themselves.
+    #[func]
+    fn end_programs(&mut self) {
+        if let Some(game) = &mut self.game {
+            game.end_programs();
+        }
     }
 }
 
@@ -515,7 +527,23 @@ impl Running {
             option
         });
         chosen.map_err(|e| e.message)?;
+        self.rest();
         Ok(if passed { Done::Passed } else { Done::Chose })
+    }
+
+    /// After the game nobody has to think any more.
+    fn rest(&mut self) {
+        if self.session.waiting_for().is_none() {
+            self.end_programs();
+        }
+    }
+
+    fn end_programs(&mut self) {
+        for bot in self.bots.iter_mut().flatten() {
+            if let Bot::Program(program) = bot {
+                program.end();
+            }
+        }
     }
 
     fn trouble(&self) -> Option<String> {

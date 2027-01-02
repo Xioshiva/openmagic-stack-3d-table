@@ -99,14 +99,14 @@ func _test_own_bots(engine: RefCounted) -> void:
 		print("no shell for the test of bots that are programs")
 		return
 	const ECHO := "while read -r line; do echo rules; done"
-	const KEEP := "while read -r line; do printf '%s\\n' \"$line\" >> seen; echo rules; done"
+	const KEEP := "echo $$ > pid; while read -r line; do printf '%s\\n' \"$line\" >> seen; echo rules; done"
 	var commit := FileAccess.get_file_as_string("res://engine/Cargo.toml").get_slice("rules-core", 1).get_slice("rev = \"", 1).get_slice("\"", 0)
 	var folder := ProjectSettings.globalize_path("user://test-bots")
 	OS.execute("rm", ["-rf", folder])
 	for one: Array in [
 		["echo", ECHO, {}],
 		["keep", KEEP, {"guess": true, "engine": commit}],
-		["slow", "sleep 0.4; " + ECHO, {"most_players": 2}],
+		["slow", "echo $$ > pid; sleep 0.4; " + ECHO, {"most_players": 2}],
 		["gone", "read -r line; echo rules", {}],
 		["odd", "while read -r line; do echo hello; done", {}],
 		["old", ECHO, {"guess": true, "engine": "0123456"}],
@@ -152,6 +152,11 @@ func _test_own_bots(engine: RefCounted) -> void:
 		_check(with.longest < 200, "the table waits %d ms for %s" % [with.longest, id])
 		if id == "bots/slow":
 			_check(with.waits > 20, "nobody had to wait for the slow bot: %d" % with.waits)
+	var lives := func(bot: String) -> bool:
+		var number := FileAccess.get_file_as_string(folder.path_join(bot).path_join("pid")).strip_edges()
+		_check(number.is_valid_int(), "no number of a program: " + number)
+		return OS.execute("sh", ["-c", "kill -0 " + number]) == 0
+	_check(not lives.call("keep") and not lives.call("slow"), "a program goes on after the game")
 	# The table goes on drawing meanwhile, and still asks Ann in the end.
 	engine.chosen_bot = "bots/slow"
 	var setup := {"format": "open", "seed": 9, "first_player": 1, "seats": [{"name": "Ann", "deck": deck}, {"name": "Bo", "deck": deck, "bot": "bots/slow"}]}
@@ -167,6 +172,16 @@ func _test_own_bots(engine: RefCounted) -> void:
 		await game.choose(game.state.decision.options[0])
 	process_frame.disconnect(count)
 	_check(frames[0] > 20 and game.problem == "" and game.bot_trouble == "", "%d pictures while a bot thinks. %s" % [frames[0], game.problem])
+	_check(lives.call("slow"), "the program ends before the game does")
+	game.concede()
+	_check(game.is_over() and not lives.call("slow"), "a program goes on after Ann gave up")
+	_check(engine.start(setup), engine.problem)
+	while not engine.thinking and not _failed:
+		_check(engine.run_bots_on(2000) > 0 or engine.thinking, engine.problem)
+	await create_timer(0.2).timeout
+	_check(lives.call("slow"), "the program of the next game doesn't start")
+	engine.end_programs()
+	_check(not lives.call("slow") and engine.bot_trouble() == "", "a program goes on after Ann left the table")
 	var stranger: Dictionary = play.call("bots/echo", "")
 	_check("wasn't chosen" in stranger.trouble and stranger.game == usual.game, "a setup starts a program that nobody chose: %s" % stranger.trouble)
 	# It hears everything that it may know, and the cards in its guess are not where they really are.

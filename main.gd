@@ -607,6 +607,7 @@ func leave() -> void:
 
 func _put_away() -> void:
 	game.close()
+	engine.end_programs()
 	# Whoever wants it in the next game says so there.
 	_microphone.turn_off()
 	for old: Node in [view, hud]:

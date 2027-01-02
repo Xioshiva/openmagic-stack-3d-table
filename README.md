@@ -401,7 +401,8 @@ Everything but these two may be missing.
   stops, a bot of the engine plays on in its place, and a line above the question says so.
 - It is only started if you chose it on the start screen. A saved game goes on with it only while it is still chosen there, and
   games with others never start it.
-- It should end when its input closes. The table closes it after the game, and it is also closed if the table crashes.
+- It should end when its input closes. The table closes it when the game is over or you leave, and it is also
+  closed if the table crashes.
 - It has no window, and gets only the time of the processor that the table and other programs leave.
 - With `"guess": true` each question also has a `guess`, for bots in Rust that play on in their head: a whole `Game`, in which
   all cards that the bot can't see were dealt anew. It knows the other decks, but never where the cards are. Such a bot has to

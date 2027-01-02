@@ -266,6 +266,7 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 	_main = null
 	(%Hint as Label).text = guide.hint(game) if guide else game.bot_trouble
 	%Guide.visible = (%Hint as Label).text != ""
+	%NoHints.visible = guide != null
 	var view: Dictionary = game.state.view
 	if view.result != null:
 		_question.text = Wording.result(game)
