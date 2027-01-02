@@ -148,8 +148,10 @@ func _test_fights(engine: RefCounted, seats: Array, number := 9) -> void:
 		var free: int = view.battlefield.filter(func(c: Dictionary) -> bool: return c.now.controller == 0 and "land" in c.now.types and not c.tapped).size()
 		var creatures := options.filter(func(o: Dictionary) -> bool: return TableGame.choice_of(o) == "cast" and view.step == "precombat_main" and free > 2 \
 			and view.hand.any(func(c: Dictionary) -> bool: return c.id == TableGame.object_of(o) and "creature" in c.now.types))
-		if lands or creatures:
-			await game.choose((lands + creatures)[0])
+		if lands:
+			await game.choose(lands[0])
+		elif creatures:
+			await _cast(game, creatures[0])
 		elif kind == "declare_attackers" and game.fight.is_on():
 			game.fight.pick_rest()
 			while game.fight.picked:
@@ -159,6 +161,19 @@ func _test_fights(engine: RefCounted, seats: Array, number := 9) -> void:
 			await _pass(game)
 		_check(game.problem == "", game.problem)
 	_check(fights.mine > 1 and fights.theirs > 1, "too few fights: %s" % fights)
+
+
+## What the table marks while a spell is held is what the engine then taps for it.
+func _cast(game: TableGame, spell: Dictionary) -> void:
+	var tapped := func() -> Array:
+		return game.state.view.battlefield.filter(func(c: Dictionary) -> bool: return c.now.controller == 0 and c.tapped).map(func(c: Dictionary) -> int: return c.id)
+	var before: Array = tapped.call()
+	var said: Array = (await game.payment(spell.index)).get("objects", [])
+	await game.choose(spell)
+	var now: Array = tapped.call().filter(func(id: int) -> bool: return id not in before)
+	now.sort()
+	said.sort()
+	_check(said and now == said, "%s taps %s and not %s, as was said" % [spell.text, now, said])
 
 
 ## Which steps Ann was asked in, for each turn that was over before the game was: [{whose, steps}].
