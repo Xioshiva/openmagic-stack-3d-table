@@ -33,7 +33,7 @@ void fragment() {
 	// The plain renderer for old graphics cards leaves colors as they are in files, for drawing without lights.
 	vec3 own = OUTPUT_IS_SRGB ? pow(color.rgb, vec3(2.2)) : color.rgb;
 	vec3 grey = vec3(dot(own, vec3(0.3, 0.55, 0.15)));
-	vec3 ground = mix(grey, own, 0.85) * (area ? mix(0.07, 0.24, lit) : 0.05) + vec3(0.005, 0.006, 0.01);
+	vec3 ground = mix(grey, own, 0.85) * (area ? mix(0.06, 0.34, lit) : 0.05) + vec3(0.005, 0.006, 0.01);
 	vec3 edge = own * (area ? mix(0.28, 1.0, lit) : 0.22);
 	vec3 shown = mix(ground, edge, max(line, mark));
 	ALBEDO = OUTPUT_IS_SRGB ? pow(shown, vec3(1.0 / 2.2)) : shown;
