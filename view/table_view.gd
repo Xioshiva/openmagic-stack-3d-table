@@ -1040,7 +1040,13 @@ func look_at_card(id: int) -> void:
 		if c.id == id:
 			_show_pile(c.owner, "exile")
 			return
-	fight_against({"object": id})
+	if not show_why_not(id):
+		fight_against({"object": id})
+
+
+## Whether it was chosen for something that it is safe from. Then it shows that.
+func show_why_not(id: int) -> bool:
+	return _story.refuse(id)
 
 
 func _show_pile(seat: int, which: String) -> void:

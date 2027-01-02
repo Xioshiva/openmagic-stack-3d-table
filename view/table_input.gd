@@ -270,6 +270,8 @@ func _aim_again() -> void:
 			if TableGame.aim_of(o) == target:
 				view.game.choose(o)
 				return
+		if target.has("object"):
+			view.show_why_not(target.object)
 	elif kind == "priority":
 		_dropped_on = {}
 

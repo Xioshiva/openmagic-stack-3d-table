@@ -52,6 +52,8 @@ var pointed_at := false:
 		if pointed_at != now:
 			pointed_at = now
 			write_again()
+			if signs:
+				signs.point(now)
 var glow := "none"
 var faded := false
 
@@ -375,6 +377,7 @@ func _show_signs(of: int) -> void:
 		signs = KeywordSigns.new()
 		signs.fade(faded)
 		add_child(signs)
+		signs.point(pointed_at)
 	if signs:
 		signs.show_for(of)
 
