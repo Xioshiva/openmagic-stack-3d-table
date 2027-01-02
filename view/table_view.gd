@@ -8,6 +8,8 @@ extends Node3D
 const THICK := 0.45
 ## How far a creature is lifted while the player chooses whom it fights.
 const PICKED_UP := 0.035
+## How many seconds the cards still lie there that somebody put down who is out, if the others play on.
+const LIES := 3.5
 const LIFE_TOKEN := preload("res://view/life_token.tscn")
 
 var game: TableGame
@@ -23,6 +25,7 @@ var _layout: TableLayout
 var _back: StandardMaterial3D
 var cards := {}  # id: Card3D
 var _hands: Array[Array] = []  # the cards that the characters hold, by seat: nobody can see which ones
+var _clearing := {}  # seat: true, while the cards of somebody who is out still lie there
 var _libraries: Array[Card3D] = []
 var _attraction_decks := {}  # seat: Card3D, only for players who have one
 var _lives: Array[LifeToken] = []
@@ -525,6 +528,9 @@ func _place_hidden_cards() -> void:
 		# The cards of a hand that lies open before us are on the screen, so its player holds as many blank ones.
 		var on_screen: bool = p.id == game.seat or p.id == _open_hand
 		var hidden: int = 0 if _undealt else p.hand_size - (0 if on_screen else _hand_of(p.id).size())
+		if p.lost and held and not hidden:
+			_clear_away(p.id)
+			continue
 		while held.size() < hidden:
 			var card := _new_card(-1)
 			card.collision_layer = 0
@@ -538,6 +544,23 @@ func _place_hidden_cards() -> void:
 			_launch(card, p.id, held.size() - 1)
 		while held.size() > hidden:
 			held.pop_back().queue_free()
+
+
+## The cards of somebody who is out have left the game. They still lie where they were put down for a moment, and then
+## they vanish.
+func _clear_away(seat: int) -> void:
+	if _clearing.has(seat):
+		return
+	_clearing[seat] = true
+	create_tween().tween_callback(func() -> void:
+		_clearing.erase(seat)
+		if not game.state.view.players[seat].lost:
+			return
+		var gone: Array = _hands[seat]
+		_hands[seat] = []
+		for card: Card3D in gone:
+			card.goal = card.goal.scaled_local(Vector3.ONE * 0.05)
+			create_tween().tween_callback(card.queue_free).set_delay(0.5)).set_delay(LIES)
 
 
 ## One card that is as thick as a whole deck, face down.
@@ -701,12 +724,25 @@ func hand_point(seat: int) -> Vector3:
 
 ## Where the cards are that somebody holds: in front of their character, or from above at their life total.
 func _hand_place(seat: int) -> Transform3D:
-	return Transform3D(Basis(Vector3.RIGHT, -PI / 2), life_point(seat)) if plain else people[seat].held_cards()
+	if plain:
+		return Transform3D(Basis(Vector3.RIGHT, -PI / 2), life_point(seat))
+	return _layout.laid_down(seat) if people[seat].beaten else people[seat].held_cards()
+
+
+## Where the picture of somebody weeps on the screen whose character cannot be seen: in the middle of their part of the
+## table from above, and at one's own seat at its far edge, beyond the cards. Null if the character is there.
+func mourned_at(seat: int) -> Variant:
+	if people[seat].is_visible_in_tree():
+		return null
+	var area := _layout.area(seat)
+	var from_above := rig.camera.global_basis.z.y > 0.9
+	var at := area.get_center() if from_above else Vector2(area.get_center().x, area.position.y)
+	return rig.camera.unproject_position(_layout.seat_space(seat) * Vector3(at.x, TableLayout.TOP, at.y))
 
 
 ## A card that somebody else holds and that we may see.
 func _held(seat: int, index: int, count: int) -> Transform3D:
-	return _layout.open_hand(seat, index, count) if plain else TableLayout.held(people[seat].held_cards(), index, count)
+	return _layout.open_hand(seat, index, count) if plain else TableLayout.held(_hand_place(seat), index, count)
 
 
 ## In the flame, so that what points at it does not cover the number.
@@ -779,7 +815,7 @@ func _process(delta: float) -> void:
 		var who := people[seat]
 		var fan := _hand_place(seat)
 		var count := _hands[seat].size()
-		who.holding = 0 if _undealt else game.state.view.players[seat].hand_size
+		who.holding = 0 if _undealt or who.beaten else maxi(count, game.state.view.players[seat].hand_size)
 		who.alone = false
 		who.busy = seat == thinks
 		for i in count:
@@ -792,8 +828,10 @@ func _process(delta: float) -> void:
 	var from_above := camera.global_basis.z.y > 0.9
 	own.visible = filming or not from_above and Vector2(there.x, there.z).length() > 1.3 and camera.global_position.z < own.global_position.z - 0.2
 	_face_words(camera, delta)
+	# Whoever is out sees their own cards lie there as well, once they are not on the screen any more.
+	var put_down: bool = own.beaten and not game.state.view.players[game.seat].hand_size
 	for card: Card3D in _hands[game.seat]:
-		card.visible = own.visible and not plain
+		card.visible = (own.visible or put_down) and not plain
 	hud.place_plates(camera, people, game.seat)
 	hud.fade_showcase(_may_answer(), delta)
 

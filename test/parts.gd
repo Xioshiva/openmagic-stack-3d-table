@@ -141,6 +141,7 @@ func _run() -> void:
 	await _test_screens()
 	await _test_sounds()
 	await _test_told()
+	await _test_out()
 	await _test_room_to_start()
 	_test_messages()
 	await _test_formats()
@@ -148,6 +149,7 @@ func _run() -> void:
 	_test_idle()
 	_test_few_characters()
 	_test_unseen()
+	_test_sorrow()
 	_test_bodies()
 	_test_arms()
 	await _test_seats()
@@ -838,6 +840,100 @@ func _test_more_moments(view: TableView, ids: Array, me: int) -> void:
 	state.decision = decision
 	state.view.battlefield = was
 	await _begins(view, [])
+
+
+## Two of four give up at once: they put their cards down and weep, and the game goes on without them.
+func _test_out() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	main.remember = false
+	root.add_child(main)
+	while not main.start:
+		await process_frame
+	main.start.wish.merge({"opponents": 3, "format": "open", "deck": ""}, true)
+	main.start._fill()
+	main._settings.delay = 0.0
+	main._settings.view = CameraRig.HOME
+	main.start._begin()
+	for i in 1200:
+		if main.view and main.game.my_turn_to_choose() and not main.view._undealt and main._sounds._ours.size() == Sounds.files().size():
+			break
+		await process_frame
+	var view: TableView = main.view
+	var game: TableGame = main.game
+	var me := game.seat
+	_check(view.people.size() == 4 and me == 0, "four play")
+	var heard: Array[String] = []
+	main._sounds.began.connect(func(name: String) -> void: heard.append(name))
+	for i in 60:
+		if view._hands[1] and view._hands[2] and view._hands[3]:
+			break
+		await create_timer(0.1).timeout
+	var held: Array = [1, 2, 3].map(func(seat: int) -> int: return view._hands[seat].size())
+	_check(held.min() > 0, "the others hold cards: %s" % [held])
+	for seat: int in [1, 2]:
+		_check(game.engine.handle(seat, {"type": "concede", "seen": 0}).type == "update", "anybody can give up at any time")
+	game.ask({"type": "look"})
+	_check(game.state.view.result == null and game.state.view.players[1].lost and game.state.view.players[2].lost, "two are out, two play on")
+	var words: Array = view.hud._announced
+	_check(words.size() == 2 and not words[0].get_rect().grow(-9).intersects(words[1].get_rect().grow(-9)), "both names can be read: %s" % [words.map(func(one: Label) -> Rect2: return one.get_rect())])
+	await create_timer(1.4).timeout
+	_check(view.people.map(func(one: TableCharacter) -> bool: return one.beaten) == [false, true, true, false], "only those who are out give up")
+	_check(view.mourned_at(1) == null and view.mourned_at(0) is Vector2, "only whoever is not to be seen has a large picture")
+	_check(not view.hud._root.get_children().any(func(one: Node) -> bool: return one is Sorrow), "so there is none for these two")
+	_check(heard.count("loss") in [1, 2], "that is heard: %s" % [heard])
+	_check(view.effects._kept.has("smoke"), "smoke rises from their fire")
+	_check(game.is_over() or game.my_turn_to_choose() or game.running, "the game does not wait for them")
+	for seat: int in [1, 2]:
+		_check(view._hands[seat].size() == held[seat - 1] and view.people[seat].holding == 0, "they let go of their cards, which still lie there")
+		for card: Card3D in view._hands[seat]:
+			var at := card.goal.origin
+			_check(at.y < Look.TABLE_HEIGHT + 0.06 and card.goal.basis.y.normalized().y < -0.95, "face down, on the table: %s" % at)
+	_check(view._hands[3].size() == held[2] and view.people[3].holding == held[2], "the last one still holds them")
+	await create_timer(TableView.LIES + 1.0).timeout
+	_check(view.hud._announced.is_empty(), "the words have faded")
+	_check(view._hands[1].is_empty() and view._hands[2].is_empty() and view._clearing.is_empty(), "later they are gone")
+	# Somebody who was only out of a game within the game sits up again, and nobody gives up twice.
+	game.state.view.players[1].lost = false
+	view._story.tell([])
+	_check(not view.people[1].beaten and view.people[2].beaten, "back in the game around it nobody is sad")
+	game.state.view.players[1].lost = true
+	view._story.tell([])
+	_check(view.people[1].beaten and view.people[1].idle.habit == "", "what happened before we came is not told")
+	view.people[1]._process(0.02)
+	_check(view.people[1].slump > 0.7, "but seen")
+	# Whoever falls in a fight gives up when the blow arrives, not before. From above nobody is there to see it, and after
+	# that it is over.
+	main.rig.go_above(true)
+	for i in 30:
+		if view.plain:
+			break
+		await process_frame
+	view.effects._kept.erase("smoke")
+	game.state.view.players[3].lost = true
+	view._story.tell([{"type": "damage", "source": view.cards.keys()[0], "to": {"player": 3}, "amount": 40, "combat": true}, {"type": "player_lost", "player": 3, "reason": "life"}].map(func(e: Dictionary) -> Dictionary: return {"event": e, "text": ""}))
+	_check(not view.people[3].beaten, "the blow is still on its way")
+	await create_timer(1.0).timeout
+	_check(view.plain and view.people[3].beaten, "and then it has hit")
+	var faces: Array = view.hud._root.get_children().filter(func(one: Node) -> bool: return one is Sorrow)
+	_check(faces.size() == 1 and view.hud._root.get_global_rect().encloses(faces[0].get_global_rect()), "their picture weeps over their part of the table: %s" % [faces])
+	_check([0, 1, 2].all(func(seat: int) -> bool: return view.hud._plates[seat].get_node("%Portrait").visible), "and it stays at the names of all who are out")
+	_check(not view.effects._kept.has("smoke"), "a plain board has no fire, so there is no smoke")
+	main.rig.go_home(true)
+	await create_timer(0.3).timeout
+	_check(not view.hud._root.get_children().any(func(one: Node) -> bool: return one is Sorrow) and not view.hud._plates[1].get_node("%Portrait").visible, "from a seat there are the characters themselves")
+	_check(not view.plain and view.people[3].slump > 0.7 and view.people[3].fright == 0 and view.people[3].idle.habit == "", "whoever fell while we looked from above sits there sadly")
+	# The end: one wins, and who was out stays as they are.
+	game.engine.handle(3, {"type": "concede", "seen": 0})
+	game.ask({"type": "look"})
+	_check(game.is_over(), "the last one is left")
+	await create_timer(0.3).timeout
+	_check(view.people[3].beaten and not view.people[0].beaten and view.people[0].feeling == "happy", "one is happy")
+	view._story._show_out(0, 0.0)
+	_check(view.hud._root.get_children().any(func(one: Node) -> bool: return one is Sorrow), "one's own picture weeps, because one does not see oneself")
+	main.leave()
+	for i in 3:
+		await process_frame
+	main.free()
 
 
 # ---- Where cards lie ----
@@ -3394,6 +3490,61 @@ func _test_unseen() -> void:
 			one.feel("happy", 30)
 		shut += int(one.laugh() > 0.5)
 	_check(shut > 60 and shut < 250, "laughs come and go: %d of 600" % shut)
+	one.free()
+
+
+## Whoever is out takes fright, sinks down, weeps for a while and stays sad.
+func _test_sorrow() -> void:
+	var one := TableCharacter.pawn(Color.RED)
+	root.add_child(one)
+	var wait := func(seconds: float) -> void:
+		for i in roundi(seconds * 50):
+			one._process(0.02)
+	var high := func() -> float: return one._head.global_position.y
+	wait.call(1)
+	var upright: float = high.call()
+	one.give_up()
+	wait.call(0.3)
+	_check(one.fright > 0.9 and one.slump < 0.01 and high.call() > upright, "first comes a fright")
+	wait.call(2.2)
+	_check(one.fright == 0 and one.slump > 0.95 and one.weeps > 0.9 and high.call() < upright - 0.02, "then it sinks down and weeps: %.2f, %.2f" % [one.slump, one.weeps])
+	_check(one.idle.habit == "weep" and one._tears.are_falling() and one._frown.visible and not one._mouth.visible, "with its face in its hands, and with tears")
+	for side: Node3D in [one._arm, one._other_arm]:
+		_check(side.position.distance_to(one._body.transform * one._head.position) < 0.3, "the hands are at the face: %s" % side.position)
+	wait.call(6)
+	_check(one.weeps == 0 and one.slump > 0.7 and one.idle.habit == "" and one.idle.pose == "table", "later it only sits there")
+	one.feel("happy", 1)
+	wait.call(1.5)
+	_check(one.feeling == "sad" and one.strength > 0, "what it feels in between passes")
+	var wept := false
+	for i in 50 * 30:
+		one._process(0.02)
+		wept = wept or one._tears.are_falling()
+		if one.idle.habit:
+			_check(false, "whoever is sad finds nothing to do: %s" % one.idle.habit)
+			break
+	_check(wept, "a last tear falls now and then")
+	one.take_heart()
+	wait.call(6)
+	_check(one.slump == 0 and not one._frown.visible and not one._tears.are_falling() and absf(high.call() - upright) < 0.02, "and it can sit up again")
+	one.free()
+	one = TableCharacter.pawn(Color.RED)
+	root.add_child(one)
+	one.idle.begin("stretch")
+	one.give_up(true)
+	one._process(0.02)
+	_check(one.slump > 0.7 and one.fright == 0 and one.weeps == 0 and one.idle.habit == "", "who was out long ago does not do it all again")
+	one.go_free()
+	_check(not one.beaten and not one.idle.grieves, "nobody takes that along to another table")
+	one.free()
+	one = TableCharacter.pawn(Color.RED)
+	root.add_child(one)
+	one.give_up(false, false)
+	var moved := 0.0
+	for i in 150:
+		one._process(0.02)
+		moved = maxf(moved, one.fright + one.weeps + absf(one.sob))
+	_check(one.slump > 0.7 and moved == 0 and not one._tears and one.idle.habit == "", "without effects it only sinks down")
 	one.free()
 
 

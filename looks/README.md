@@ -101,6 +101,9 @@ the body for that. Now and then they do something of their own. `"rest": {"lap":
 more often than usual, or never. The poses are `lap`, `folded`, `crossed` and `table`, and the habits `stretch`, `groom`, `scratch`,
 `chin`, `drum`, `doze`, `ruffle` and `wave`.
 
+Whoever is out of the game sinks down and weeps. For that the program uses the shapes `sad`, `surprised` and `blink`, the bones
+of the back, both hands and the ears, as far as a model has them, and the tears fall from its eyes. Nothing has to be set.
+
 The round **portraits** on the start screen and beside names are square pictures of the faces with nothing behind them, in
 `portraits/ID.png`, where `ID` is the `id` of the character. This takes them from the models, in a small window that closes by itself:
 `godot --path . --script looks/take_portraits.gd -- FOLDER`. Without a picture there is a pawn in the character's colour.

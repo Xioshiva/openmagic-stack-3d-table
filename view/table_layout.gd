@@ -323,6 +323,13 @@ static func held(fan: Transform3D, index: int, count: int, lifted := 0.0) -> Tra
 	return fan * turned
 
 
+## Where somebody who is out has put down their cards, as a fan with the backs up: beside their life if only two play.
+## With more, their permanents are gone, and the cards lie there.
+func laid_down(seat: int) -> Transform3D:
+	var at := Vector2(0.47, 0.9) if players == 2 else Vector2(0, 0.73)
+	return Transform3D(seat_space(seat).basis * Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), _point(seat, at, 0.006))
+
+
 ## From above nobody is there to hold cards, so those that we may see lie open in a row over that player's part of the table.
 func open_hand(seat: int, index: int, count: int) -> Transform3D:
 	const SIZE := 1.5

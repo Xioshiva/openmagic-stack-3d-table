@@ -187,6 +187,10 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   it is over, and stands after "Now" beside its large picture.
 - The others look at what happens: at cards that are played, at each other, at their own hand, and at a card that you
   drag over the table.
+- Whoever is out of the game takes fright, sinks down with their face in their hands and weeps, while their fire goes out
+  and their cards lie before them. The others look at them for a moment, and the game goes on at once. Without **blows,
+  sparks and the shaking view** in the options they only sink down. From above, where nobody sits, their picture weeps over
+  their part of the table instead, and so does your own when you are out. The small pictures beside the names mourn as well.
 - **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
   tapped, cast, countered, attacked with and lost. Point at the name of a card to see it. You can search, leave out kinds
   of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
@@ -266,6 +270,8 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/curtain.gd` | The night sky that hides what is not ready yet, and burns away | Change its shader |
 | `looks/arm.gd` | Bends an arm of a skeleton to a point, never further than a wrist goes, and closes its fingers around cards | Reuse it with any skeleton that has the bones in [the README of looks](looks/README.md) |
 | `looks/idle.gd` | What characters do who hold no cards or wait: how their hands lie, and habits such as stretching, scratching or nodding off | Add to `POSES` and `HABITS`, or set `rest` in your look |
+| `looks/tears.gd` | Tears that fall from the eyes of whoever is out of the game | Change their size and how they fall, or `give_up` in `table_character.gd` for the rest of it |
+| `view/sorrow.gd` | The weeping picture of whoever is out, for when their character is not to be seen | Change how long it stays, or its shader in `view/ui` |
 | `looks/dye.gd` | Gives a character other colours when it sits at the table a second time | Change its shader, or the colours under `again` in your look |
 | `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |

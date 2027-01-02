@@ -222,6 +222,27 @@ func fumes(at: Vector3) -> void:
 	_once("fumes", at, how, _paint(Color(0.30, 0.62, 0.12, 0.3), 1.0, false), 16, 1.1, 0.06).explosiveness = 0.5
 
 
+## What rises from a flame that just went out.
+func smoke(at: Vector3) -> void:
+	if not strong or _bursts >= MOST:
+		return
+	var how := ParticleProcessMaterial.new()
+	how.direction = Vector3.UP
+	how.spread = 7
+	how.initial_velocity_min = 0.07
+	how.initial_velocity_max = 0.11
+	how.gravity = Vector3(0, 0.015, 0)
+	how.turbulence_enabled = true
+	how.turbulence_noise_strength = 0.35
+	how.turbulence_noise_scale = 2.2
+	how.scale_min = 0.6
+	how.scale_curve = _curve([Vector2(0, 0.25), Vector2(1, 1)])
+	how.alpha_curve = _swell()
+	how.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	how.emission_sphere_radius = 0.008
+	_once("smoke", at, how, _paint(Color(0.72, 0.74, 0.8, 0.34), 1.0, false), 30, 2.8, 0.075).explosiveness = 0.0
+
+
 ## Pebbles and dust that jump out of a crack.
 func rubble(at: Vector3) -> void:
 	puff(at, 0.05, 0.5)

@@ -77,6 +77,8 @@ var _preview_right := false
 ## How far up from the lower edge the card in the hand reaches that the words are about, or 0.
 var _preview_over := 0.0
 var _nudge: Tween
+## The big words that are there now.
+var _announced: Array[Label] = []
 var _over := false
 var _summary: Summary
 var _menu: Control
@@ -176,8 +178,8 @@ func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Arra
 	_last_lines.text = Signs.text("\n".join(PackedStringArray(game.log.slice(-LAST_LINES))))
 	if view.result != null and not _over:
 		_over = true
-		# After everyone saw the last blow.
-		get_tree().create_timer(1.8).timeout.connect(func() -> void:
+		# After everyone saw the last blow, and how who lost took it.
+		get_tree().create_timer(3.4).timeout.connect(func() -> void:
 			if is_inside_tree() and not is_instance_valid(_summary):
 				show_summary(game))
 	if piles:
@@ -367,7 +369,7 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 		plate.picked.connect(func() -> void: player_picked.emit(seat))
 		_root.add_child(plate)
 		_root.move_child(plate, 0)
-		plate.belongs_to(game.state.names[seat], colors[seat], portraits[seat] if seat == game.seat and seat < portraits.size() else null)
+		plate.belongs_to(game.state.names[seat], colors[seat], portraits[seat] if seat < portraits.size() else null, seat == game.seat)
 		_plates.append(plate)
 	for p: Dictionary in view.players:
 		var hardest := 0
@@ -414,6 +416,7 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 	var taken: Array[Rect2] = [corner, Rect2(0, 0, _last_lines.position.x + _last_lines.size.x + 8, _last_lines.position.y + _last_lines.size.y + 6)]
 	for seat in _plates.size():
 		var plate := _plates[seat]
+		plate.from_above = camera.global_basis.z.y > 0.9
 		if not plate.visible:
 			continue
 		if seat == own:
@@ -849,7 +852,7 @@ func _usable_now() -> Dictionary:
 	return out
 
 
-## Big words over the table that fade by themselves.
+## Big words over the table that fade by themselves. What is told at the same time stands in lines below each other.
 func announce(text: String) -> void:
 	var words := Style.label(text, 60, Style.GOLD, true)
 	Polish.gild(words)
@@ -860,13 +863,27 @@ func announce(text: String) -> void:
 	words.reset_size()
 	words.pivot_offset = words.size / 2
 	words.position = Vector2((_root.size.x - words.size.x) / 2, _root.size.y * 0.3)
+	for other: Label in _announced:
+		words.position.y = maxf(words.position.y, other.position.y + other.size.y * 0.85)
+	_announced.append(words)
 	words.modulate.a = 0
 	words.scale = Vector2.ONE * 0.85
 	var move := create_tween().set_parallel()
 	move.tween_property(words, "modulate:a", 1.0, 0.18)
 	move.tween_property(words, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	move.tween_property(words, "modulate:a", 0.0, 0.4).set_delay(0.95)
-	move.chain().tween_callback(words.queue_free)
+	move.chain().tween_callback(func() -> void:
+		_announced.erase(words)
+		words.queue_free())
+
+
+## The face of somebody who is out, large and in tears, for a moment. `where` is as in Sorrow.
+func mourn(seat: int, where: Callable) -> void:
+	if seat < portraits.size() and portraits[seat] and where.call() != null:
+		var face := Sorrow.new(portraits[seat], clampf(_root.size.y * 0.24, 120, 260), where)
+		_root.add_child(face)
+		# Below the names, the question and the menus.
+		_root.move_child(face, 0)
 
 
 ## A short message in the middle of the screen.
