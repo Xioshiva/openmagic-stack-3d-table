@@ -40,6 +40,7 @@ var _feel_until := 0.0
 var _felt_since := 0.0
 var _gesture := 0.0
 var _head: Node3D
+var _mouth: Node3D
 var _pupils: Array[Node3D] = []
 var _arm: Node3D
 var _other_arm: Node3D
@@ -133,7 +134,8 @@ func animate(delta: float) -> void:
 	var time: float = _time * temper.pace
 	var there := _head.get_parent_node_3d().to_local(looking_at) - _head.position
 	gaze.follow(Vector2(atan2(there.x, there.z), atan2(there.y, Vector2(there.x, there.z).length())), atan2(wide / 2, there.length()), temper, delta)
-	# It has no mouth, so it nods a little with every syllable.
+	# It nods a little with every syllable. Between them, and while it is silent, its mouth is a line.
+	_mouth.scale = Vector3(1.0 - 0.35 * spoken.y + 0.25 * spoken.z, 0.12 + 1.1 * spoken.x + 1.0 * spoken.y + 0.45 * spoken.z, 0.35)
 	_head.rotation = Vector3(-gaze.head.y + idle.nod + 0.12 * (spoken.x + spoken.y + spoken.z) + (0.35 * strength if feeling == "sad" else 0.0), gaze.head.x + idle.shake * 2, gaze.tilt + idle.tilt)
 	for pupil in _pupils:
 		pupil.rotation = Vector3(-gaze.eyes.y, gaze.eyes.x, 0) * 1.7
@@ -181,6 +183,7 @@ static func pawn(color: Color) -> TableCharacter:
 		var brow := out._part(_ball(0.03), dark, Vector3(side * 0.062, 0.072, 0.132), out._head)
 		brow.scale = Vector3(1.1, 0.28, 0.4)
 		brow.rotation = Vector3(-0.4, 0, side * 0.1)
+	out._mouth = out._part(_ball(0.036), _paint(Color("2a0f14"), 0.4), Vector3(0, -0.062, 0.138), out._head)
 	out._arm = out._part(_ball(0.045), dark, Vector3(-0.2, 0.62, 0.2))
 	out._other_arm = out._part(_ball(0.045), dark, Vector3(0.06, 0.66, 0.22))
 	return out
