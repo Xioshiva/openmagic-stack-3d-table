@@ -732,10 +732,11 @@ func _hand_place(seat: int) -> Transform3D:
 ## Where the picture of somebody weeps on the screen whose character cannot be seen: in the middle of their part of the
 ## table from above, and at one's own seat at its far edge, beyond the cards. Null if the character is there.
 func mourned_at(seat: int) -> Variant:
-	if not plain and (seat != game.seat or people[seat].visible):
+	if people[seat].is_visible_in_tree():
 		return null
 	var area := _layout.area(seat)
-	var at := area.get_center() if plain else Vector2(area.get_center().x, area.position.y)
+	var from_above := rig.camera.global_basis.z.y > 0.9
+	var at := area.get_center() if from_above else Vector2(area.get_center().x, area.position.y)
 	return rig.camera.unproject_position(_layout.seat_space(seat) * Vector3(at.x, TableLayout.TOP, at.y))
 
 

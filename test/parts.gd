@@ -927,6 +927,8 @@ func _test_out() -> void:
 	_check(game.is_over(), "the last one is left")
 	await create_timer(0.3).timeout
 	_check(view.people[3].beaten and not view.people[0].beaten and view.people[0].feeling == "happy", "one is happy")
+	view._story._show_out(0, 0.0)
+	_check(view.hud._root.get_children().any(func(one: Node) -> bool: return one is Sorrow), "one's own picture weeps, because one does not see oneself")
 	main.leave()
 	for i in 3:
 		await process_frame

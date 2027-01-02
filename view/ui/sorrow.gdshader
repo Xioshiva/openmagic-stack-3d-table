@@ -8,6 +8,13 @@ uniform float tears = 0.0;
 
 const float RING = 0.425;
 
+// In fragment(), COLOR has the picture in it already.
+varying vec4 tint;
+
+void vertex() {
+	tint = COLOR;
+}
+
 // How far from the middle of a tear this is, where 1 is its edge: round below, with a point above.
 float drop(vec2 p) {
 	if (p.y >= 0.0) {
@@ -36,5 +43,5 @@ void fragment() {
 	float soft = clamp(fwidth(far), 0.02, 0.4);
 	vec3 water = mix(vec3(0.42, 0.78, 1.0), vec3(1.0), 1.0 - smoothstep(0.15, 0.5, length(at + vec2(0.3, -0.1))));
 	color.rgb = mix(color.rgb, water, (1.0 - smoothstep(1.0 - soft, 1.0 + soft, far)) * step(0.002, size) * 0.95);
-	COLOR = color * COLOR;
+	COLOR = color * tint;
 }

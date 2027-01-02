@@ -206,8 +206,8 @@ func _show_out(seat: int, wait: float) -> void:
 	_out[seat] = true
 	var eyes := view.attention
 	_later(wait, func() -> void:
-		# From above nobody moves. When we look from a seat again, all this is long over.
-		view.people[seat].give_up(view.plain, view.effects.strong)
+		# Who cannot be seen does not move either. When we see them again, all this is long over.
+		view.people[seat].give_up(not view.people[seat].is_visible_in_tree(), view.effects.strong)
 		if view.effects.strong:
 			view.hud.mourn(seat, view.mourned_at.bind(seat)))
 	eyes.notice(eyes.face(seat), 0.09, 2.6, [seat], 1.0, wait + 0.4)
