@@ -106,25 +106,35 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   the game is in. It is off when a game starts.
 - Your triggered abilities go on the stack by themselves, and what triggered first happens first. To choose the order
   yourself, switch off **Auto order triggered abilities** in the options. Targets are always asked for.
+- When several copies of the same trigger wait on the stack, **Resolve all** lets them resolve one after the other, quickly.
+  It stops as soon as something else comes that you could answer.
 - When a triggered ability says "you may", **Always yes** and **Always no** answer it for the rest of the game, for all copies
   of that card. A trigger that came back can get **Always pass**, if you could answer it and it has no target. The options list
   these answers under Gameplay, where you can change them or be asked again. Full control asks about everything.
 - To attack, click the creatures that shall attack, and then whom: a character, their life total, their part of the table, a
   planeswalker or a battle. Attackers step in front of whoever they attack, and above that player you read how much damage
   is coming. With only one player to attack, clicking the creatures is enough. Dragging a creature to its target works as well.
+  **Attack with all** sends everybody at once, and with several players to attack there is one such button for each of them.
+- Before you confirm an attack or blocks, the table shows how the fight would end, as the rules engine foresees it: a skull lies
+  on every creature that would die, an empty one on those that may die or that somebody could block and kill, and beside a
+  life total you read the damage and what is left. It knows nothing about hidden cards. The same is shown once blocks are made.
 - To block, click a creature and then the attacker. Nothing is final before you press the button with the number of
-  creatures: click one again to change your mind, or "Start over".
+  creatures: click one again to change your mind, take the last step back with **Undo** or Z, or **Start over**.
 - Arrows show who fights whom and what a spell is aimed at. While you choose a target, an arrow goes from the spell or the
   card with the ability to your mouse, and to whatever a click would choose. A spell from your hand can be dragged onto its
   target too.
+- While you have to choose something on the table, only what you can choose stays bright, and everything else goes dark.
 - After an attack with creatures that have banding, click one, or drag it onto another one, to form a band. Those who
   fight together lie side by side, with a yellow arrow.
 - A battle lies sideways in front of the player who protects it, because it is attacked there. ▼ is its defense.
+- The power and toughness on a creature are as they stand now. Each number is green if it is more than what is printed, and red
+  if it is less. After damage the toughness is what is left, in red.
 - A card that phased out stays at its place, but is faded.
 - If you control another player's turn, their hand lies open before you, and the question says for whom you decide.
 - A companion lies in the corner of the command zone. Click it to put it into your hand.
 - To aim at a player, click their character, their life total or their button.
-- What the others cast appears large at the top right, and stays while you can answer it.
+- What the others cast, and their abilities, come close at the right for a moment, one after the other so that you miss none,
+  and then stand large at the top right. They stay while you can answer them.
 - While you choose a target or a mode for an ability, a card at the top right has nothing on it but what this ability does.
   Abilities on the stack look the same, with only the mode that was chosen.
 - Spells and abilities that wait to resolve float over the middle of the table: the first one at the left, and the one that
@@ -204,6 +214,13 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   and their cards lie before them. The others look at them for a moment, and the game goes on at once. Without **blows,
   sparks and the shaking view** in the options they only sink down. From above, where nobody sits, their picture weeps over
   their part of the table instead, and so does your own when you are out. The small pictures beside the names mourn as well.
+- When a game is over, you see who won, who dealt the most damage and with what, the biggest creature and the longest turn.
+  **Draw a card** turns up the next card that you would have drawn, as often as you like, and **Reveal my hand** shows your hand and these
+  cards to everybody. Bots show theirs when you ask. It changes nothing about the game, and the cards lie on the table as well.
+- The little face at the top right, or **G**, opens a wheel with eight feelings, such as "Nice!", "Oops" or "Good game". Click one,
+  and your character acts it out with the words above their head. The others do the same for theirs, and a bot may answer.
+  Three come at once, and then one every four seconds. Below the wheel you can mute each of the others: then you see nothing
+  more of what they feel or write, and they do not hear of it.
 - **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
   tapped, cast, countered, attacked with and lost. Point at the name of a card to see it. You can search, leave out kinds
   of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
@@ -231,6 +248,10 @@ they are ready, and the host begins.
   the rules and everybody's cards, and tells you only what you may see.
 - At the top right you write to the others, turn on your microphone, and see the time that is left if there is a limit. If
   somebody loses the connection, the host can let a bot play for them until they are back.
+- The host can set a **time limit** in the room, beside the format. There is none at first. It has a time for each decision and some
+  to spare for the whole game. When somebody takes too long, a fuse burns before their cards, and after it a red one for their
+  spare time, with the seconds at its flame. At its end the game passes for them, or attacks and blocks with nothing more.
+  Where the rules want something else, such as a target, a bot decides it. Nobody loses by that alone.
 - **The microphone** makes your character's mouth move when you speak. Nobody hears you: only how loud you are leaves the
   computer, as a number. It is off at the beginning of every game until you turn it on, unless you choose otherwise in the
   options, under Audio.
@@ -310,6 +331,10 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/saves.gd` | Saved games on the disk | |
 | `game/saved_decks.gd` | The player's own decks on the disk | |
 | `game/journal.gd`, `view/journal_page.gd` | Puts the engine's events into words with their time, and the page that shows them | Change the words in `_tell`; the first one works without the page |
+| `game/highlights.gd`, `view/summary.gd` | What stood out in a game, and the screen at its end | Count something else in the first one, and show it with `_moment` in the second |
+| `game/emotes.gd`, `view/emote_wheel.gd`, `view/speech_bubble.gd` | The feelings that players can show, the wheel to choose one, and what stands above a head | Add a word to `WORDS`, its face `emote_….svg` to `view/ui`, and what characters do to `EMOTES` in `looks/table_character.gd` |
+| `game/fuse.gd`, `view/turn_rope.gd` | Whose time runs short, and the fuse that burns before them | Change when it begins in the first one. The limits to choose from are `CLOCKS` in `online_panel.gd` |
+| `view/last_cards.gd` | After a game: the cards that would have come next, and the hands that players show | Leave it out in `summary.gd` |
 | `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
 | `game/gained.gd` | What a card has now beyond what is printed on it, in words | Change the words, or leave it out in `table_view.gd`, `board_page.gd` and `Wording.all_about` |
 | `game/keywords.gd` | What the short words on cards mean | Put the words of your own cards there, or leave it out with `Hud._explain` |

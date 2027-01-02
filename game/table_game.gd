@@ -5,6 +5,8 @@ extends RefCounted
 
 ## Something visible happened. `events` are the engine's events since the last time.
 signal changed(events: Array)
+## Somebody shows a feeling, one of Emotes. Those of muted players do not come.
+signal emoted(at: int, what: String)
 
 const STEPS: Array[String] = [
 	"untap", "upkeep", "draw", "precombat_main", "begin_combat", "declare_attackers", "declare_blockers",
@@ -14,6 +16,8 @@ const STEPS: Array[String] = [
 ## For how long to go on without a picture, in milliseconds. The table is drawn anew after every step that shows something,
 ## so with more of them the picture would come late.
 const LONGEST := 2
+## How long the pauses are while many copies of one trigger resolve, compared with others.
+const IN_A_ROW := 0.35
 
 ## The RulesEngine of the extension, with a game that was started.
 var engine: RefCounted
@@ -35,6 +39,8 @@ var journal: Journal
 var problem := ""
 ## {turn, step}: where the player wants to go on to. Without `step`, to the next turn.
 var skip := {}
+## The copies of a trigger that resolve one after the other, by their numbers on the stack, see `resolve_all`.
+var letting_go: Array = []
 ## Everything is asked, except how to pay mana. Off when a game begins.
 var full_control := false
 ## To triggered abilities that ask again and again.
@@ -70,9 +76,13 @@ var hold := 0.0
 var rush := false
 ## What each seat did so far: {spells, damage: taken, mulligans, out: why it lost}.
 var tally: Array[Dictionary] = []
+## What stands out, for the end of the game.
+var highlights: Highlights
 ## The turn of the whole table: it is over when everybody has had theirs. The engine counts the turn of each player.
 var table_turn := 0
 
+var _feelings := Emotes.new()
+var _muted := {}  # seat: true
 var _fight := FightPlan.new()
 var _order := OrderPlan.new()
 var _mulligan := MulliganPlan.new()
@@ -84,11 +94,19 @@ var _seen := 0
 var _hurried := false
 
 
+## How the fight ends as planned, or as it stands, if nobody does anything more: the engine's answer to "foresee_fight", see its
+## docs/SESSION.md. Empty without a fight, for a plan that is not allowed, and if the engine does not know this yet.
+var outcome := {}
+## What `outcome` is about: the revision and the plan.
+var _foreseen := []
+
+
 ## `old_times` and `old_seen` belong to a saved game, see Journal.times and Journal.seen.
 func _init(with_engine: RefCounted, with_setup: Dictionary, old_times: Variant = null, old_seen: Variant = null) -> void:
 	engine = with_engine
 	setup = with_setup
 	journal = Journal.new(engine, old_times, old_seen)
+	highlights = Highlights.new(setup.seats.size())
 	for i in setup.seats.size():
 		tally.append({"spells": 0, "damage": 0, "mulligans": 0, "out": ""})
 	ask({"type": "look"}, false)
@@ -251,6 +269,7 @@ func ask(request: Dictionary, tell := true) -> bool:
 		_tapped = false
 	answers.follow(before.get("stack", []), state.view.stack)
 	journal.read(answer.events, _seen, answer.view, _follow)
+	highlights.look_at(answer.view.get("battlefield", []))
 	_seen = answer.seen
 	if tell:
 		changed.emit(answer.events)
@@ -370,6 +389,7 @@ func _count(event: Dictionary) -> void:
 		"damage":
 			if event.to.has("player"):
 				tally[event.to.player].damage += event.amount
+				highlights.strike(journal.who(event.source), event.to.player, event.amount)
 		"mulligan":
 			tally[event.player].mulligans += 1
 		"player_lost":
@@ -390,6 +410,8 @@ func choose(option: Dictionary) -> void:
 	# Whoever fights on the way to somewhere else may want to use something after it.
 	if acts or choice_of(option) in ["attack", "block"] or _way_to_skip() == "there":
 		skip = {}
+	if acts:
+		letting_go = []
 	var taps := acts and choice_of(option) == "tap_for_mana"
 	ask({"type": "choose", "revision": state.revision, "option": option.index})
 	_tapped = _tapped or taps
@@ -435,6 +457,34 @@ func confirm_fight() -> void:
 		else:
 			fight.note = Wording.unfinished(self, left_out, again)
 	await run()
+
+
+## Asks how the fight would end, if that is not known yet.
+func foresee() -> void:
+	var wanted := _what_to_foresee()
+	if wanted == _foreseen:
+		return
+	_foreseen = wanted
+	outcome = {}
+	if wanted:
+		var request := {"type": "foresee_fight", "revision": wanted[0]}
+		if wanted[1] != null:
+			request.plan = wanted[1]
+		_ask_outcome(request)
+
+
+func _ask_outcome(request: Dictionary) -> void:
+	var answer: Dictionary = engine.handle(seat, request)
+	if answer.get("type") == "fight_foreseen":
+		outcome = answer
+
+
+## [the revision, the plan or null without one], or nothing if there is no fight whose damage is still to come.
+func _what_to_foresee() -> Array:
+	if fight.is_on():
+		var plan := fight.steps().map(func(step: Array) -> Dictionary: return {"creature": step[0], "against": step[1]})
+		return [state.revision, plan] if plan or state.view.combat else []
+	return [state.revision, null] if state.view.combat and state.view.step in ["declare_attackers", "declare_blockers", "first_strike_damage"] and not is_over() else []
 
 
 ## An attacker that the plan blocks with fewer creatures than it takes, or 0.
@@ -537,6 +587,39 @@ func skip_to(step := "", whatever_happens := false) -> void:
 	await run()
 
 
+## The copies of one trigger or spell that the player could let resolve all at once now. Nothing, if it is only one.
+func in_a_row() -> Array:
+	if not my_turn_to_choose() or kind_of(state.decision) != "priority" or _find(state.decision.options, "pass") == null:
+		return []
+	var out := Answers.alike(state.view.stack)
+	return out if out.size() > 1 else []
+
+
+## Lets all of them resolve, until something else happens that can be answered.
+func resolve_all() -> void:
+	var all := in_a_row()
+	if all:
+		letting_go = all.map(func(item: Dictionary) -> int: return item.id)
+		await choose(_find(state.decision.options, "pass"))
+
+
+## Whether the next one of them may resolve now as well. Triggers that come of it go along if they have no target. Anything
+## else ends it, and so does the last one.
+func _lets_go() -> bool:
+	if not letting_go:
+		return false
+	var stack: Array = state.view.stack
+	var left := stack.filter(func(item: Dictionary) -> bool: return item.id in letting_go)
+	if left.is_empty() or stack.slice(stack.find(left[-1]) + 1).any(func(item: Dictionary) -> bool: return not Answers.is_plain(item)):
+		letting_go = []
+	return not letting_go.is_empty()
+
+
+## How long pauses are now.
+func _pace() -> float:
+	return settings.delay * (1 + hold) * (IN_A_ROW if _lets_go() else 1.0)
+
+
 ## Counts from the next question on: switching it off does not answer the one on the table.
 func set_full_control(on: bool) -> void:
 	full_control = on
@@ -571,6 +654,79 @@ func always(answer: String) -> void:
 func concede() -> void:
 	ask({"type": "concede"})
 	await run()
+
+
+## What everybody may know about the cards that were never played, once the game is over: {hand, next, left, shown} by seat,
+## see "After the game" in the engine's docs/SESSION.md. Empty before, and on a server that does not tell it.
+func unplayed() -> Array:
+	return state.get("after", [])
+
+
+## Turns up the next card that this player would have drawn. Each player does so alone. A bot does it for whoever asks.
+func turn_up(at := seat) -> void:
+	await _after("next_card", at)
+
+
+## Lets everybody see the hand of this player, and the cards that they turn up.
+func show_hand(at := seat) -> void:
+	await _after("show_hand", at)
+
+
+func _after(what: String, at: int) -> void:
+	if at != seat:
+		engine.handle(at, {"type": what})
+	ask({"type": what if at == seat else "look"})
+
+
+## How much time there is to think: {seat: whose time runs, or -1, free: seconds for this decision, reserve: seconds for the
+## whole game by seat}. Nothing without a time limit, as in every game at one computer.
+func clock() -> Dictionary:
+	return {}
+
+
+## The time that everybody has at first, in seconds: {free, reserve}, or nothing.
+func time_limit() -> Dictionary:
+	return {}
+
+
+## Whether players can show each other feelings here at all.
+func has_emotes() -> bool:
+	return true
+
+
+## Whether this player can show one now: there are only a few at once, so that nobody gets tired of them.
+func can_emote() -> bool:
+	return has_emotes() and _feelings.is_ready()
+
+
+## Shows one of Emotes to everybody at the table. One of the bots may answer.
+func emote(what: String) -> void:
+	if not Emotes.WORDS.has(what) or not _feelings.take():
+		return
+	emoted.emit(seat, what)
+	var bots := range(setup.seats.size()).filter(func(at: int) -> bool: return at != seat and is_bot(at))
+	var answer := Emotes.answer_to(what)
+	if bots and answer:
+		await (Engine.get_main_loop() as SceneTree).create_timer(randf_range(0.9, 1.8)).timeout
+		_hear(bots.pick_random(), answer)
+
+
+## Somebody else shows a feeling.
+func _hear(at: int, what: String) -> void:
+	if not closed and Emotes.WORDS.has(what) and not is_muted(at):
+		emoted.emit(at, what)
+
+
+## Whether nothing is shown of what this player feels, and writes to all. They do not hear of it.
+func is_muted(at: int) -> bool:
+	return _muted.has(at)
+
+
+func mute(at: int, on: bool) -> void:
+	if on:
+		_muted[at] = true
+	else:
+		_muted.erase(at)
 
 
 func close() -> void:
@@ -622,7 +778,7 @@ func run() -> void:
 				break
 		# Never a whole game between two pictures: everything it shows would start at once.
 		if visible or Time.get_ticks_msec() - since > LONGEST:
-			await _pause(settings.delay * (1 + hold) if visible else 0.0)
+			await _pause(_pace() if visible else 0.0)
 			hold = 0
 			since = Time.get_ticks_msec()
 	running = false
@@ -664,6 +820,8 @@ func prefs() -> Dictionary:
 func auto_choice() -> Variant:
 	var decision: Dictionary = state.decision
 	var options: Array = decision.options
+	if kind_of(decision) == "priority" and _lets_go():
+		return _find(options, "pass")
 	if not full_control:
 		if kind_of(decision) == "order_triggers" and whose() == seat and settings.get("order_triggers", true):
 			# The last one on the stack resolves first. So what triggered first also happens first.

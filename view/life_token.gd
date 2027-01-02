@@ -54,6 +54,18 @@ var plain := false:
 			part.set("visible", not now)
 		if _plate:
 			_plate.visible = now
+## Keeps its light while Veil darkens the table.
+var spared := false:
+	set(now):
+		spared = now
+		var light: Array[Material] = [_paint, _rays, _plate.material_override]
+		for part: Node in get_children():
+			if part is MeshInstance3D and part.material_override not in light:
+				Veil.spare(part, now)
+		for paint in light:
+			paint.render_priority = Veil.late(0, now)
+		_words.outline_render_priority = Veil.late(1, now)
+		_words.render_priority = Veil.late(2, now)
 ## Not lit yet, before a game begins.
 var asleep := false:
 	set(now):

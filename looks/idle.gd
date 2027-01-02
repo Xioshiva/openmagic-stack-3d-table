@@ -15,6 +15,8 @@ const HABITS := {
 	"ruffle": [1.0, 1.3], "wave": [0.7, 2.4],
 	# Never by chance, see TableCharacter.give_up.
 	"weep": [0.0, 5.6],
+	# Only if the player says so, see TableCharacter.emote.
+	"palm": [0.0, 3.0], "bow": [0.0, 2.8], "bump": [0.0, 2.6], "cheer": [0.0, 2.4], "gasp": [0.0, 2.6],
 }
 ## Only the free hand is needed for these, or none.
 const ONE_HANDED: Array[String] = ["scratch", "chin", "drum", "doze"]
@@ -126,6 +128,8 @@ var grieves := false
 
 var pose := ""
 var habit := ""
+## Whether the player wants this one, so nothing but its end ends it.
+var _wanted := false
 var _time := 0.0
 var _habit_time := 0.0
 var _next_habit := randf_range(1.5, 6.0)
@@ -233,9 +237,10 @@ func step(delta: float, temper: Dictionary, holds: bool, busy: bool, calm: bool,
 	smile = lerpf(smile, goal.smile, weight)
 
 
-## Begins with something now, or "" stops with everything. See HABITS.
-func begin(what: String) -> void:
+## Begins with something now, or "" stops with everything. See HABITS. With `wanted` it goes on whatever happens.
+func begin(what: String, wanted := false) -> void:
 	habit = what
+	_wanted = wanted
 	_habit_time = 0.0
 
 
@@ -251,7 +256,7 @@ func _end() -> void:
 
 
 func _choose(delta: float, lively: float, holds: bool, busy: bool, calm: bool, alone: bool) -> void:
-	if habit and (not calm or holds and habit not in ONE_HANDED or busy and habit not in THINKING):
+	if habit and not _wanted and (not calm or holds and habit not in ONE_HANDED or busy and habit not in THINKING):
 		_end()
 	if grieves:
 		pose = "table"
@@ -444,6 +449,73 @@ func _do(hands: Array[Hand], goal: Dictionary, t: float, all: float) -> void:
 					hands[i].curl = 0.3
 					hands[i].chest = 0.0
 					hands[i].head = 1.0
+		"palm":
+			# The hand goes to the forehead, and the head shakes slowly behind it.
+			goal.nod = 0.3
+			goal.lean = 0.08
+			goal.lids = 1.0
+			goal.shake = 0.07 * sin(t * 6.5) * there
+			right_hand.at = chin + Vector3(-0.02, 0.1, 0.045)
+			right_hand.along = Vector3(0.4, 1, -0.1)
+			right_hand.out = Vector3(0, 0.1, -1)
+			right_hand.elbow = Vector3(-0.7, -1, 0.3)
+			right_hand.curl = 0.25
+			right_hand.chest = 0.0
+			right_hand.head = 1.0
+		"bow":
+			# A hand on the heart, and a bow over the table.
+			var low := smoothstep(0.4, 1.0, t) * smoothstep(all - 0.4, all - 1.0, t)
+			var heart := lerpf(0.5, shoulder.y, 0.62)
+			goal.lean = 0.3 * low
+			goal.nod = 0.34 * low
+			goal.lids = 0.85 * low
+			goal.smile = 1.0
+			right_hand.at = Vector3(0.02, heart, front(0.03, heart) + 0.035)
+			right_hand.along = Vector3(1, 0.3, 0.1)
+			right_hand.out = Vector3(0, 0, -1)
+			right_hand.elbow = Vector3(-1, -0.6, 0.05)
+			right_hand.curl = 0.1
+			right_hand.chest = 1.0
+			right_hand.head = 0.0
+		"bump":
+			# A fist over the table for everybody there.
+			var push := pow(maxf(0, sin(t * 7)), 3) * there
+			goal.lean = 0.2
+			goal.nod = 0.1 * push
+			goal.smile = 1.0
+			right_hand.at = Vector3(-0.15, Look.TABLE_HEIGHT + 0.27, 0.4)
+			right_hand.by = Vector3(0, 0.01, 0.05) * push
+			right_hand.along = Vector3(0.12, 0.05, 1)
+			right_hand.out = Vector3(0.25, -1, 0)
+			right_hand.elbow = Vector3(-1, -0.7, -0.2)
+			right_hand.curl = 1.0
+			right_hand.chest = 0.0
+			right_hand.head = 0.0
+		"cheer":
+			# A fist goes up beside the head, and comes down hard, three times.
+			var up := 0.5 + 0.5 * cos(t * 9)
+			goal.lean = -0.04
+			goal.nod = 0.1 * (1 - up) * there
+			goal.smile = 1.0
+			right_hand.at = Vector3(-0.3, chin.y + 0.02, 0.16)
+			right_hand.by = Vector3(0, 0.1, -0.02) * up
+			right_hand.along = Vector3(0.1, 1, 0.15)
+			right_hand.out = Vector3(0, 0.1, 1)
+			right_hand.elbow = Vector3(-0.7, -1, 0.1)
+			right_hand.curl = 1.0
+			right_hand.chest = 0.0
+			right_hand.head = 0.0
+		"gasp":
+			# It starts back, with a hand at its cheek.
+			goal.lean = -0.12
+			goal.nod = -0.06
+			right_hand.at = chin + Vector3(-0.1, 0.03, 0.03)
+			right_hand.along = Vector3(0.25, 1, 0)
+			right_hand.out = Vector3(-0.3, 0, 1)
+			right_hand.elbow = Vector3(-0.7, -1, 0.3)
+			right_hand.curl = 0.15
+			right_hand.chest = 0.0
+			right_hand.head = 1.0
 		"ruffle":
 			goal.shake = 0.13 * sin(t * 36) * smoothstep(0.1, 0.35, t) * smoothstep(all, all - 0.5, t)
 			goal.lids = 0.9

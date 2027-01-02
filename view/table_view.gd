@@ -36,7 +36,9 @@ var _attraction_decks := {}  # seat: Card3D, only for players who have one
 var _lives: Array[LifeToken] = []
 var _pile_counts := {}
 var _arrows := Arrow3D.new()
+var _veil := Veil.new()
 var _coming := AttackWords.new()
+var _fight_signs := FightSigns.new()
 var _came_from := {}  # id: [zone, seat], for cards that are new on the table
 var _was := {}  # id before this change: Card3D
 var effects := Effects.new()
@@ -85,6 +87,9 @@ var _undealt := false
 var _dealing := false
 ## Whose hand lies before us.
 var _open_hand := 0
+## The cards that were never played, as far as somebody turned them up or shows them after the game: {[seat, "hand" or
+## "next", place]: card}
+var _last := {}
 
 
 func _init(with_game: TableGame, with_look: Look, with_rig: CameraRig, with_hud: Hud, with_faces: CardFaces, with_sounds: Sounds, sitting: Array[TableCharacter]) -> void:
@@ -111,7 +116,10 @@ func _ready() -> void:
 	_back.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	add_child(_places)
 	add_child(_arrows)
+	add_child(_veil)
+	_veil.gone.connect(_spare.bind({}))
 	add_child(_coming)
+	add_child(_fight_signs)
 	add_child(effects)
 	add_child(moments)
 	add_child(_input)
@@ -119,6 +127,7 @@ func _ready() -> void:
 	add_child(_story)
 	add_child(hand)
 	add_child(TargetSigns.new(self, _input))
+	add_child(TurnRope.new(self))
 	attention = Attention.new(people, rig, self)
 	add_child(attention)
 	_choose_effects()
@@ -139,6 +148,9 @@ func _ready() -> void:
 	hud.card_picked.connect(pick)
 	hud.pile_wanted.connect(_show_pile)
 	hud.view_wanted.connect(look_from)
+	hud.last_cards_wanted.connect(_show_last)
+	hud.emote_wanted.connect(game.emote)
+	game.emoted.connect(_story.show_emote)
 	hud.views.offer(game.state.names, game.seat)
 	hud.views.mark(rig.view)
 	rig.view_changed.connect(hud.views.mark)
@@ -203,6 +215,15 @@ func deal() -> void:
 	_dealing = false
 	for i in Sounds.LONGEST:
 		sounds.play("draw", _layout.pile(i % people.size(), "library").origin)
+
+
+## After the game: turns up the next card of a library, or a hand.
+func _show_last(what: String, seat: int) -> void:
+	sounds.play("draw", _layout.pile(seat, "library").origin)
+	if what == "next_card":
+		game.turn_up(seat)
+	else:
+		game.show_hand(seat)
 
 
 ## The cards that a character holds.
@@ -305,9 +326,12 @@ func refresh(events: Array) -> void:
 	_going_along.clear()
 	_follow(events)
 	_sort_options()
+	game.foresee()
 	_place_cards()
 	_place_hidden_cards()
 	_draw_arrows()
+	_fight_signs.show_for(game.outcome, cards)
+	darken()
 	_show_turn()
 	_story.tell(events)
 	hud.show_game(game, _plain, _by_player, _loose_cards(), _piles(), _ordered())
@@ -456,7 +480,27 @@ func _choose_hand() -> void:
 func _hand_of(seat: int) -> Array:
 	if _undealt:
 		return []
-	return game.state.view.hand if seat == game.seat else TableGame.hand_of(game.state.view, seat)
+	var hand: Array = game.state.view.hand if seat == game.seat else TableGame.hand_of(game.state.view, seat)
+	return hand + _last_cards(seat, hand.is_empty())
+
+
+## What somebody shows after the game. What they drew since then goes into their hand as well.
+func _last_cards(seat: int, with_hand: bool) -> Array:
+	var all := game.unplayed()
+	var out := []
+	for which: String in ["hand", "next"] if with_hand else ["next"]:
+		var numbers: Array = all[seat].get(which, []) if all else []
+		for i in numbers.size():
+			if not _last.has([seat, which, i]):
+				# The engine has no numbers for these any more. Ours are below all others.
+				var card := CardBook.as_card(faces.definition.call(numbers[i]), numbers[i])
+				card.id = -10000 - _last.size()
+				card.owner = seat
+				card.now.controller = seat
+				_last[[seat, which, i]] = card
+				_came_from[card.id] = ["hand" if which == "hand" else "library", seat]
+			out.append(_last[[seat, which, i]])
+	return out
 
 
 ## The command zone, with the companion beside it, which waits outside the game.
@@ -482,7 +526,7 @@ func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefie
 		card.in_heap = in_heap
 		card.dress(faces.front(data), _back)
 		# Loyalty and defense go up and down all the time, so only a creature that changed stands out.
-		var printed: Dictionary = faces.definition.call(data.card)
+		var printed := faces.printed(data)
 		var usual := Wording.printed_strength(printed) if "creature" in data.now.types else Wording.strength(data)
 		card.write(data, on_battlefield, usual, count, Gained.few(Gained.words(data, printed)))
 		card.fade(data.has("phased_out"))
@@ -594,7 +638,7 @@ func _place_hidden_cards() -> void:
 		var held: Array = _hands[p.id]
 		# The cards of a hand that lies open before us are on the screen, so its player holds as many blank ones.
 		var on_screen: bool = p.id == game.seat or p.id == _open_hand
-		var hidden: int = 0 if _undealt else p.hand_size - (0 if on_screen else _hand_of(p.id).size())
+		var hidden: int = 0 if _undealt else maxi(0, p.hand_size - (0 if on_screen else _hand_of(p.id).size()))
 		if p.lost and held and not hidden:
 			_clear_away(p.id)
 			continue
@@ -708,7 +752,8 @@ func _draw_arrows() -> void:
 		_arrows.add(_point_of({"object": id}), _spot_for.bind(id), Color("ffd76b"))
 	if asks_for() >= 0:
 		_arrows.add(_point_of({"object": asks_for()}), _spot_to_choose, Color("ffd76b"))
-	_coming.show_for(Wording.attacks(game), game.fight.attacks(), _point_of)
+	_coming.hand_shows = hand.fan().shows
+	_coming.show_for(Wording.over_players(game), game.fight.attacks(), _point_of)
 	var combat := _combat()
 	var by := {}  # target: who attacks it
 	for a: Dictionary in combat:
@@ -739,6 +784,58 @@ func _draw_arrows() -> void:
 				_arrows.hop(_over_card(item.id, -1), _over_card(t.object, 1), color_of(item.controller).lightened(0.35), strong)
 			else:
 				_arrows.add(_point_of({"object": item.id}), _point_of(t), Color("e8b02a"), strong)
+
+
+## What the player has to choose from now, if something of it is on the table: {cards: {id: true}, seats: {seat: true}}, with the
+## card for which they choose. Empty while they may do this and that.
+func to_choose() -> Dictionary:
+	var ids := {}
+	var seats := {}
+	var targets := _targets()
+	if targets:
+		for id: int in game.fight.picked + ([_input.aiming.id] if is_instance_valid(_input.aiming) else []):
+			ids[id] = true
+		for one: Dictionary in targets:
+			if one.has("player"):
+				seats[one.player] = true
+			else:
+				ids[one.object] = true
+	elif game.my_turn_to_choose() and not game.fight.is_on() and TableGame.kind_of(game.state.decision) not in ["priority", "pay_mana"]:
+		for seat: int in _by_player:
+			seats[seat] = true
+		for id: int in _by_object:
+			ids[id] = true
+		if seats.is_empty() and not ids.keys().any(func(id: int) -> bool: return cards.has(id) and not cards[id].has_meta("hand")):
+			return {}
+		var announced: Variant = game.state.view.announcing
+		for id: int in [asks_for(), announced.source if announced != null else -1]:
+			ids[id] = true
+	return {"cards": ids, "seats": seats} if ids or seats else {}
+
+
+## Everything that cannot be chosen goes dark.
+func darken() -> void:
+	var bright := to_choose()
+	_veil.goal = 0.0 if bright.is_empty() else Veil.FIGHT if game.fight.is_on() else Veil.DARK
+	# While the light comes back, those that had it keep it.
+	if bright or not _veil.dark:
+		_spare(bright)
+
+
+## How much of the light is gone now.
+func darkness() -> float:
+	return _veil.dark
+
+
+func _spare(bright: Dictionary) -> void:
+	for id: int in cards:
+		cards[id].spared = bright.get("cards", {}).has(id)
+	hand.spared = bright.is_empty() or hand.cards.any(func(card: Card3D) -> bool: return card.spared)
+	for seat in people.size():
+		var yes: bool = bright.get("seats", {}).has(seat)
+		if _lives[seat].spared != yes:
+			_lives[seat].spared = yes
+			Veil.spare(people[seat], yes)
 
 
 ## Where the arrow of a picked creature ends: at the mouse, or at whom it could fight there. While the mouse is
@@ -841,6 +938,29 @@ func _hand_place(seat: int) -> Transform3D:
 	return _layout.laid_down(seat) if people[seat].beaten else people[seat].held_cards()
 
 
+## The line before the cards of a player, from left to right for them: X is as long as it is.
+func rope_line(seat: int) -> Transform3D:
+	var field := _layout.area(seat)
+	var line := _layout.seat_space(seat) * Transform3D(Basis.IDENTITY, Vector3(field.position.x, TableLayout.TOP, field.position.y - TurnRope.BEFORE))
+	return line.scaled_local(Vector3(field.size.x, 1, 1))
+
+
+## Where the head of somebody is on the screen, or from above, where nobody sits, their life total, together with the name
+## beside it.
+func head_of(seat: int) -> Rect2:
+	var camera := rig.camera
+	if plain:
+		var life := Rect2(camera.unproject_position(life_point(seat)), Vector2.ZERO).grow(32)
+		return life.merge(_quarters.names[_layout.place_of(seat)]) if _layout.is_flat() else life
+	var top := people[seat].top()
+	# What is behind us would appear upside down.
+	if camera.is_position_behind(top):
+		return Rect2(camera.get_viewport().get_visible_rect().size / 2, Vector2.ZERO)
+	var middle := camera.unproject_position(people[seat].face())
+	# The top is where a name goes, which is above the hair.
+	return Rect2(middle, Vector2.ZERO).grow(0.7 * (middle.y - camera.unproject_position(top).y))
+
+
 ## Where the picture of somebody weeps on the screen whose character cannot be seen: in the middle of their part of the
 ## table from above, and at one's own seat at its far edge, beyond the cards. Null if the character is there.
 func mourned_at(seat: int) -> Variant:
@@ -852,9 +972,11 @@ func mourned_at(seat: int) -> Variant:
 	return rig.camera.unproject_position(_layout.seat_space(seat) * Vector3(at.x, TableLayout.TOP, at.y))
 
 
-## A card that somebody else holds and that we may see.
+## A card that somebody else holds and that we may see. After the game such cards lie open on the table.
 func _held(seat: int, index: int, count: int) -> Transform3D:
-	return _layout.open_hand(seat, index, count) if plain else TableLayout.held(_hand_place(seat), index, count)
+	if plain:
+		return _layout.open_hand(seat, index, count)
+	return TableLayout.held(_layout.laid_open(seat, people[seat].beaten) if game.is_over() else _hand_place(seat), index, count)
 
 
 ## In the flame, so that what points at it does not cover the number. From above there is none.
@@ -927,7 +1049,8 @@ func _process(delta: float) -> void:
 		var who := people[seat]
 		var fan := _hand_place(seat)
 		var count := _hands[seat].size()
-		who.holding = 0 if _undealt or who.beaten else maxi(count, game.state.view.players[seat].hand_size)
+		var shows: bool = game.is_over() and seat != game.seat and not _hand_of(seat).is_empty()
+		who.holding = 0 if _undealt or who.beaten or shows else maxi(count, game.state.view.players[seat].hand_size)
 		who.alone = false
 		who.busy = seat == thinks
 		for i in count:

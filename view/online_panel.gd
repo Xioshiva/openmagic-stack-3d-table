@@ -3,6 +3,12 @@ extends VBoxContainer
 ## Playing with others, beside the start screen: the way into a room on a server, and who is in it until the game begins.
 ## What the player chose at the left counts here as well: their name, their character and their deck.
 
+## The time limits that the host can choose from, in seconds: for each decision, and to spare for the whole game.
+const CLOCKS := {
+	"No time limit": {}, "Relaxed, 90 s + 5 min": {"free": 90.0, "reserve": 300.0},
+	"Normal, 45 s + 2 min": {"free": 45.0, "reserve": 120.0}, "Quick, 20 s + 1 min": {"free": 20.0, "reserve": 60.0},
+}
+
 var client: OnlineClient
 var start: StartScreen
 
@@ -141,7 +147,10 @@ func _show_room() -> void:
 	var me: Dictionary = room.seats[client.seat]
 	_add_line([Style.label("Room %s" % room.room, 24, Style.GOLD, true), Style.button("Copy the code", func() -> void: DisplayServer.clipboard_set(room.room))])
 	var format := start.format_called(_format_of_room())
-	_add_line([Style.label("Format: %s" % format.get("name", _format_of_room().left(40)))])
+	_add_line([Style.label("Format: %s" % format.get("name", _format_of_room().left(40)))] + ([_clock_choice()] if host else []))
+	var limit := OnlineGame.limit_of(room)
+	if limit and not host:
+		_add_line([Style.label(Fuse.words(limit), 14)])
 	for i: int in room.seats.size():
 		var one: Dictionary = room.seats[i]
 		var parts: Array = [Style.label(_words_for(one, i), 17, Style.CREAM if one.get("connected", true) else Color(Style.CREAM, 0.5))]
@@ -163,6 +172,25 @@ func _show_room() -> void:
 	_add_line([Style.button("Leave the room", client.leave)])
 	for line in client.chat.slice(-3):
 		_add_line([Style.label("%s: %s" % [line.who, line.text], 14)])
+
+
+## The host chooses how long everybody may think.
+func _clock_choice() -> OptionButton:
+	var out := OptionButton.new()
+	out.tooltip_text = "How long everybody may think about a decision, and the spare time for the whole game. When somebody takes too long, a fuse burns before them. At its end the game goes on without their answer"
+	for name: String in CLOCKS:
+		out.add_item(name)
+	var now := OnlineGame.limit_of(client.room)
+	# A host with another program may have set something else.
+	var which := CLOCKS.values().find(now)
+	if which < 0:
+		which = CLOCKS.size()
+		out.add_item("As it is")
+	out.select(which)
+	out.item_selected.connect(func(at: int) -> void:
+		var limit: Dictionary = (CLOCKS.values() + [now])[at]
+		_ask({"type": "options", "options": {"clock": {"free_s": int(limit.free), "reserve_s": int(limit.reserve)} if limit else null}}))
+	return out
 
 
 func _words_for(one: Dictionary, at: int) -> String:

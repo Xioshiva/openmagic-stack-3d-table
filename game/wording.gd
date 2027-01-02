@@ -286,7 +286,7 @@ static func _attack_question(game: TableGame, your: String) -> String:
 			return "%s has to attack. Click %s." % [_name(game, plan.picked[0]), where]
 		return "Whom %s attack? Click %s." % ["does " + _name(game, plan.picked[0]) if plan.picked.size() == 1 else "do these %d" % plan.picked.size(), where]
 	if plan.size():
-		return "%s\nClick a creature to change it." % "\n".join(attacks_told(game))
+		return "%s\nClick a creature to change it." % "\n".join(attacks_told(game) + foreseen(game))
 	var must := "" if plan.may_end else "Somebody has to attack this time. "
 	if plan.everybody().size() > 1:
 		return must + "Click one or more of %s creatures, and then whom they attack." % your
@@ -300,7 +300,7 @@ static func _block_question(game: TableGame, me: int) -> String:
 	if plan.picked:
 		return "Which attacker %s block?" % ("does " + _name(game, plan.picked[0]) if plan.picked.size() == 1 else "do these %d" % plan.picked.size())
 	var after := "Click a creature to change it." if plan.size() else "Click a creature to block with."
-	return "%s\n%s" % ["\n".join(attacks_told(game, me)), after]
+	return "%s\n%s" % ["\n".join(attacks_told(game, me) + foreseen(game)), after]
 
 
 ## Who is attacked now or by the plan: {target: [how many attack it, their damage, how many of them are blocked]}.
@@ -325,6 +325,86 @@ static func coming(sum: Array) -> String:
 	return "%d damage\n%s" % [sum[1], how]
 
 
+## What stands above everybody who is attacked, and above whoever gains or loses life in the fight: {target: words}. Where the
+## engine has foreseen the fight, it is what becomes of them.
+static func over_players(game: TableGame) -> Dictionary:
+	var out := {}
+	var by := attacks(game)
+	for target: Dictionary in by:
+		var after := foreseen_for(game, target)
+		out[target] = coming(by[target]) if after.is_empty() else ending(after, game.state.view.players[target.player])
+	for after: Dictionary in game.outcome.get("players", []):
+		if not out.has({"player": after.player}):
+			out[{"player": after.player}] = ending(after, game.state.view.players[after.player])
+	return out
+
+
+## What the engine foresees for this player: {player, damage, life, poison, lost}. Nothing for a permanent, or if it does not say.
+static func foreseen_for(game: TableGame, target: Dictionary) -> Dictionary:
+	if not target.has("player") or game.outcome.is_empty():
+		return {}
+	for one: Dictionary in game.outcome.players:
+		if one.player == target.player:
+			return one
+	var now: Dictionary = game.state.view.players[target.player]
+	return {"player": target.player, "damage": 0, "life": now.life, "poison": now.get("poison", 0), "lost": false}
+
+
+## What becomes of a player in a fight, in two short lines.
+static func ending(after: Dictionary, now: Dictionary) -> String:
+	var lines := PackedStringArray()
+	if after.damage or after.life == now.life:
+		lines.append("%d damage" % after.damage if after.damage else "no damage")
+	if after.lost:
+		lines.append("loses the game")
+	elif after.poison != now.get("poison", 0):
+		lines.append("%d → %d poison" % [now.get("poison", 0), after.poison])
+	elif after.life != now.life:
+		lines.append("%d → %d life" % [now.life, after.life])
+	return "\n".join(lines)
+
+
+## What the engine foresees for the creatures in a fight, in a sentence for each who loses some.
+static func foreseen(game: TableGame) -> PackedStringArray:
+	var out := PackedStringArray()
+	if game.outcome.is_empty():
+		return out
+	var gone := {}  # seat: names
+	for id: int in game.outcome.gone:
+		var card := game.permanent(id)
+		if card:
+			gone.get_or_add(card.now.controller, []).append_array(_names(game, [id]))
+	for seat: int in gone:
+		out.append("%s %s." % ["You lose" if seat == game.seat else "%s loses" % game.state.names[seat], _some(gone[seat])])
+	if game.outcome.may_go:
+		out.append("%s may die." % _some(_names(game, game.outcome.may_go)))
+	if game.outcome.at_risk:
+		out.append("If blocked, %s could die." % _some(_names(game, game.outcome.at_risk)))
+	if game.outcome.unsure:
+		out.append("A trigger may still change this.")
+	return out
+
+
+static func _names(game: TableGame, ids: Array) -> Array:
+	return ids.map(func(id: int) -> String: return _name(game, id) if _name(game, id) else "a face-down card")
+
+
+## Two names, or how often there is the same one, or only how many they are.
+static func _some(names: Array) -> String:
+	if names.size() > 1 and names.count(names[0]) == names.size():
+		return "%d × %s" % [names.size(), names[0]]
+	return " and ".join(PackedStringArray(names)) if names.size() < 3 else "%d creatures" % names.size()
+
+
+## The same for one card, while somebody reads it, or "".
+static func doom(game: TableGame, id: int) -> String:
+	if id in game.outcome.get("gone", []):
+		return "As it stands, it does not survive this fight."
+	if id in game.outcome.get("may_go", []):
+		return "As it stands, it may die in this fight."
+	return "Somebody could block and kill it." if id in game.outcome.get("at_risk", []) else ""
+
+
 ## Who attacks whom with how much, a sentence for each who is attacked, or only for `one` of the players and what
 ## they protect. What is blocked does not count.
 static func attacks_told(game: TableGame, one := -1) -> PackedStringArray:
@@ -337,7 +417,7 @@ static func attacks_told(game: TableGame, one := -1) -> PackedStringArray:
 			continue
 		var whom: String = "you" if target == {"player": game.seat} else game.name_of(target)
 		var sum: Array = by[target]
-		var damage := "%d damage" % sum[1]
+		var damage := "%d damage" % foreseen_for(game, target).get("damage", sum[1])
 		if one < 0:
 			out.append("%s: %s, %s" % [whom, _creatures(sum[0]), damage])
 		elif sum[2]:
@@ -411,6 +491,11 @@ static func pile_title(number: int) -> String:
 	return ["First pile", "Second pile"][number]
 
 
+## "1:05 min" or "52 seconds"
+static func time(seconds: int) -> String:
+	return "%d:%02d min" % [seconds / 60, seconds % 60] if seconds >= 60 else "1 second" if seconds == 1 else "%d seconds" % seconds
+
+
 static func counted(cards: int) -> String:
 	return "1 card" if cards == 1 else "%d cards" % cards
 
@@ -481,7 +566,11 @@ static func all_about(game: TableGame, card: Dictionary, me: int, printed := {})
 		lines.append(now.name if now.name else "A face-down card")
 		var strong := strength(card)
 		lines.append(card.kind if card.has("says") else type_line(now, card.token) + ("   " + strong if strong else ""))
+		if lies and card.damage and "creature" in now.types:
+			lines.append("%d damage on it so far. Its toughness is %s." % [card.damage, now.toughness])
 		lines.append_array(about(card, game.state.names if game else [], me, mates(game, card.get("id", -1)) if game else [], partner(game, card) if game else "", lies))
+		if lies and doom(game, card.id):
+			lines.append(doom(game, card.id))
 		if card.text:
 			lines.append(rules(card.text))
 	var gained := Gained.words(card, printed)
@@ -497,9 +586,9 @@ static func all_about(game: TableGame, card: Dictionary, me: int, printed := {})
 
 
 ## The same in a few words, for writing them on the card.
-static func notes(card: Dictionary) -> PackedStringArray:
+static func notes(card: Dictionary, with_damage := true) -> PackedStringArray:
 	var out := PackedStringArray()
-	if card.damage:
+	if card.damage and with_damage:
 		out.append("%d damage" % card.damage)
 	for kind: String in card.counters:
 		if kind not in ["loyalty", "defense"]:
@@ -590,6 +679,26 @@ static func strength(card: Dictionary) -> String:
 	if "battle" in now.types and card.counters.has("defense"):
 		out.append("▼%s" % card.counters.defense)
 	return " ".join(out)
+
+
+## The strength as it stands on a card on the table: what is left after damage, in one or two parts with another color each,
+## as [words, 1 if that is more than what is printed on it, or -1 if it is less, or 0].
+static func shown_strength(card: Dictionary, printed: String) -> Array:
+	var whole := strength(card)
+	if not whole:
+		return []
+	var now: Dictionary = card.now
+	if "creature" not in now.types or now.power == null:
+		return [[whole, 0 if whole == printed else 1]]
+	var usual := printed.get_slice(" ", 0).split("/")
+	var left: int = now.toughness - card.damage
+	# Nothing can be said about "*".
+	var power := signi(now.power - usual[0].to_int()) if usual.size() == 2 and usual[0].is_valid_int() else 0
+	var toughness := -1 if card.damage else signi(left - usual[1].to_int()) if usual.size() == 2 and usual[1].is_valid_int() else 0
+	var rest := whole.trim_prefix("%s/%s" % [now.power, now.toughness])
+	if power == toughness:
+		return [["%s/%s%s" % [now.power, left, rest], power]]
+	return [["%s/" % now.power, power], ["%s%s" % [left, rest], toughness]]
 
 
 ## The same for a card that is not in play, from the engine's definition of it.
