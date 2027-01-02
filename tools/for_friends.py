@@ -5,7 +5,7 @@
 Runs on both systems, and needs there:
 - GODOT, the program of the editor, with its export templates for Windows and Linux
 - Rust, and `pip install ziglang cargo-zigbuild` for the library for Linux
-- On Linux, MinGW for the library for Windows (Ubuntu: gcc-mingw-w64-x86-64)
+- On Linux, MinGW for the library for Windows (Ubuntu or Debian: gcc-mingw-w64-x86-64)
 
 Only files that git knows get into it, so looks with their models and pictures stay out. What is changed but not
 committed yet goes into the zip as CHANGES.diff, because whoever gets the program has to be able to get its source. NOTE is a
@@ -79,6 +79,11 @@ def add_texts(godot, folder, note):
     address = f"https://raw.githubusercontent.com/godotengine/godot/{version}-stable/COPYRIGHT.txt"
     with urllib.request.urlopen(address) as answer:
         (licences / "GODOT-COPYRIGHT.txt").write_bytes(answer.read())
+    # What the compilers add to the rules engine.
+    rust = run("rustc", "--print", "sysroot", stdout=subprocess.PIPE).stdout.strip()
+    shutil.copy(pathlib.Path(rust, "share/doc/rust/COPYRIGHT-library.html"), licences / "RUST-COPYRIGHT.html")
+    if not ON_WINDOWS:
+        shutil.copy("/usr/share/doc/mingw-w64-common/copyright", licences / "MINGW-COPYRIGHT.txt")
     friends = ROOT / "tools" / "friends"
     commit = git("rev-parse", "--short", "HEAD").strip()
     changes = git("diff", "HEAD")
