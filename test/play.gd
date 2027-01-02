@@ -52,6 +52,7 @@ func _run() -> void:
 			await _test_shown_cards(engine)
 			await _test_abilities(engine)
 			await _test_order(engine)
+			await _test_own_bots(engine)
 	_check(_attacks > 5, "too few attacks")
 	_check(_blocks > 5, "too few blocks: %d" % _blocks)
 	_check(_ended > 3, "too few games were played to their end: %d" % _ended)
@@ -89,6 +90,95 @@ func _test_together(engine: RefCounted, setup: Dictionary) -> void:
 	while engine.record().length() < together.length() and engine.run_bots(1) > 0:
 		pass
 	_check(engine.record() == together, "bots play another game when they go on by themselves")
+
+
+## Bots that are programs of their own. Here they are scripts for a shell, and most of them leave each choice to a bot of the
+## engine, which they may. So the game has to be the same as without them.
+func _test_own_bots(engine: RefCounted) -> void:
+	if OS.has_feature("windows"):
+		print("no shell for the test of bots that are programs")
+		return
+	const ECHO := "while read -r line; do echo rules; done"
+	const KEEP := "while read -r line; do printf '%s\\n' \"$line\" >> seen; echo rules; done"
+	var commit := FileAccess.get_file_as_string("res://engine/Cargo.toml").get_slice("rules-core", 1).get_slice("rev = \"", 1).get_slice("\"", 0)
+	var folder := ProjectSettings.globalize_path("user://test-bots")
+	OS.execute("rm", ["-rf", folder])
+	for one: Array in [
+		["echo", ECHO, {}],
+		["keep", KEEP, {"guess": true, "engine": commit}],
+		["slow", "sleep 0.4; " + ECHO, {"most_players": 2}],
+		["gone", "read -r line; echo rules", {}],
+		["odd", "while read -r line; do echo hello; done", {}],
+		["old", ECHO, {"guess": true, "engine": "0123456"}],
+		["away", ECHO, {"program": "../echo/play.sh"}],
+		["wrong", ECHO, {"colour": "green"}],
+	]:
+		var there := folder.path_join(one[0])
+		DirAccess.make_dir_recursive_absolute(there)
+		FileAccess.open(there.path_join("play.sh"), FileAccess.WRITE).store_string("#!/bin/sh\n%s\n" % one[1])
+		FileAccess.set_unix_permissions(there.path_join("play.sh"), 0x1C0)
+		FileAccess.open(there.path_join("bot.json"), FileAccess.WRITE).store_string(JSON.stringify({"name": "be " + one[0], "program": "play.sh"}.merged(one[2], true)))
+	var found := {}
+	for one: Dictionary in engine.own_bots(folder):
+		found[one.id] = one
+	_check(found.size() == 8 and found["bots/slow"].name == "be slow" and found["bots/slow"].most_players == 2, "bots of the player: %s" % [found])
+	for id: String in found:
+		_check((found[id].problem != "") == (id in ["bots/old", "bots/away", "bots/wrong"]), "%s can play: %s" % [id, found[id]])
+
+	var deck: Dictionary = engine.parse_deck("24 Mountain\n26 Goblin Piker\n10 Shock")
+	# What they chose, how long the longest wait was, and how often nothing was decided yet.
+	var play := func(bot: String, chosen: String) -> Dictionary:
+		engine.chosen_bot = chosen
+		var seats: Array = [{"name": "Ann", "deck": deck, "bot": "rules"}, {"name": "Bo", "deck": deck, "bot": bot}]
+		_check(engine.start({"format": "open", "seed": 9, "seats": seats}), "%s: %s" % [bot, engine.problem])
+		var out := {"longest": 0, "waits": 0}
+		var begun := Time.get_ticks_msec()
+		while engine.waiting_for() >= 0 and not _failed:
+			var before := Time.get_ticks_msec()
+			_check(engine.run_bots_on(2000) > 0 or engine.thinking, "%s does nothing: %s" % [bot, engine.problem])
+			out.longest = maxi(out.longest, Time.get_ticks_msec() - before)
+			out.waits += int(engine.thinking)
+			_check(not engine.thinking or engine.only_passed, "a bot that thinks shows nothing new")
+			_check(Time.get_ticks_msec() - begun < 60000, "a game with %s takes too long" % bot)
+		out.trouble = engine.bot_trouble()
+		out.game = JSON.stringify(JSON.parse_string(engine.record()).actions)
+		return out
+	var usual: Dictionary = play.call("rules", "")
+	_check(usual.trouble == "" and usual.waits == 0, "nobody waits for the engine's bots: %s" % [usual.trouble])
+	for id: String in found:
+		var with: Dictionary = play.call(id, id)
+		_check(with.game == usual.game, "%s lets the engine's bot choose, but plays another game" % id)
+		_check((with.trouble == "") == (id in ["bots/echo", "bots/keep", "bots/slow"]), "%s has a problem: %s" % [id, with.trouble])
+		_check(with.longest < 200, "the table waits %d ms for %s" % [with.longest, id])
+		if id == "bots/slow":
+			_check(with.waits > 20, "nobody had to wait for the slow bot: %d" % with.waits)
+	# The table goes on drawing meanwhile, and still asks Ann in the end.
+	engine.chosen_bot = "bots/slow"
+	var setup := {"format": "open", "seed": 9, "first_player": 1, "seats": [{"name": "Ann", "deck": deck}, {"name": "Bo", "deck": deck, "bot": "bots/slow"}]}
+	_check(engine.start(setup), engine.problem)
+	var game := TableGame.new(engine, setup)
+	game.settings = {"stops": "useful", "auto_pay": true, "delay": 0.0}
+	await game.run()
+	await game.choose(game.state.decision.options[0])
+	var frames := [0]
+	var count := func() -> void: frames[0] += 1
+	process_frame.connect(count)
+	while game.state.view.turn < 3 and not _failed:
+		await game.choose(game.state.decision.options[0])
+	process_frame.disconnect(count)
+	_check(frames[0] > 20 and game.problem == "" and game.bot_trouble == "", "%d pictures while a bot thinks. %s" % [frames[0], game.problem])
+	var stranger: Dictionary = play.call("bots/echo", "")
+	_check("wasn't chosen" in stranger.trouble and stranger.game == usual.game, "a setup starts a program that nobody chose: %s" % stranger.trouble)
+	# It hears everything that it may know, and the cards in its guess are not where they really are.
+	var lines := FileAccess.get_file_as_string(folder.path_join("keep/seen")).strip_edges().split("\n")
+	_check(lines.size() > 30, "the program got %d questions" % lines.size())
+	for line in lines:
+		var heard: Dictionary = JSON.parse_string(line)
+		_check(heard.question and heard.options.size() == heard.view.decision.options.size() and heard.guess is Dictionary and heard.view.viewer == 1, "a question for a program: %s" % line.left(300))
+	_check("\n".join(lines).contains("Player 1 draws"), "the program hears what happens")
+	OS.execute("rm", ["-rf", folder])
+	engine.own_bots(folder)
+	engine.chosen_bot = ""
 
 
 ## In whole games where Ann does nothing, so that all questions come from her settings.

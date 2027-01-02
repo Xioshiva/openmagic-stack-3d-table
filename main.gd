@@ -112,7 +112,7 @@ func _ready() -> void:
 ## has no other way to show that everything is in it.
 func _check_itself() -> void:
 	_settings.delay = 0.0
-	start.wish.merge({"watch": true, "opponents": 1, "format": "sixty_card", "bot_decks": [], "deck": ""}, true)
+	start.wish.merge({"watch": true, "opponents": 1, "format": "sixty_card", "bot_decks": [], "deck": "", "bot": ""}, true)
 	start._fill()
 	start._begin()
 	while game and not game.is_over() and not game.problem:
@@ -321,6 +321,7 @@ func _has_opening() -> bool:
 
 func begin(wish: Dictionary) -> void:
 	_keep_picture()
+	engine.chosen_bot = start.wish.bot
 	if not engine.start(wish.setup):
 		_curtain.visible = false
 		start.show_problem(engine.problem)
@@ -337,6 +338,7 @@ func resume(saved: Dictionary) -> void:
 		return
 	_keep_picture()
 	faces_of(packs[0])
+	engine.chosen_bot = start.wish.bot
 	if not engine.start_from_record(saved.record):
 		_curtain.visible = false
 		start.show_problem(Saves.why_not(engine.problem))

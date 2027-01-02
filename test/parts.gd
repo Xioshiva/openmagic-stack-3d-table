@@ -3299,6 +3299,44 @@ func _test_guide() -> void:
 	start._fill()
 	_check(start.wish.begins == StartScreen.BY_CHANCE and begins.item_count == 3 and begins.selected == 0, "whoever should begin is gone")
 	start.free()
+	_test_own_bots()
+
+
+## The player's own bots stand below those of the engine, and only play where they can.
+func _test_own_bots() -> void:
+	var usual := StartScreen.own_bots
+	StartScreen.own_bots = "user://test-own-bots"
+	for about: Array in [["two", {"name": "think ahead", "program": "bot.json", "most_players": 2}], ["none", {"name": "be away", "program": "nothing"}]]:
+		var there := StartScreen.own_bots.path_join(about[0])
+		DirAccess.make_dir_recursive_absolute(there)
+		FileAccess.open(there.path_join("bot.json"), FileAccess.WRITE).store_string(JSON.stringify(about[1]))
+	var start: StartScreen = load("res://view/start_screen.tscn").instantiate()
+	start.engine = ClassDB.instantiate("RulesEngine")
+	start.look = Look.new()
+	start.looks = [start.look]
+	start.options = OPTIONS.duplicate()
+	root.add_child(start)
+	var bots: OptionButton = start.get_node("%Bots")
+	var names := range(bots.item_count).map(bots.get_item_text)
+	_check(names == ["play well", "play anything they can", "be away", "think ahead"] and bots.selected == 0, "bots to choose from: %s" % [names])
+	_check(bots.is_item_disabled(2) and "no program" in bots.get_item_tooltip(2) and not bots.is_item_disabled(3), "only those that can play: %s" % bots.get_item_tooltip(2))
+	var begun := []
+	start.begun.connect(func(wish: Dictionary) -> void: begun.append(wish.setup.seats.map(func(one: Dictionary) -> String: return one.get("bot", ""))))
+	bots.item_selected.emit(3)
+	start._begin()
+	_check(begun[-1] == ["", "bots/two"], "the chosen bot plays: %s" % [begun[-1]])
+	start._change("opponents", 2)
+	_check(bots.is_item_disabled(3) and bots.selected == 0, "with three players it can't")
+	start._begin()
+	_check(begun[-1] == ["", "rules", "rules"], "so others play: %s" % [begun[-1]])
+	start._change("opponents", 1)
+	_check(bots.selected == 3, "and it is still chosen for two")
+	start.free()
+	for name: String in ["two", "none"]:
+		DirAccess.remove_absolute(StartScreen.own_bots.path_join(name).path_join("bot.json"))
+		DirAccess.remove_absolute(StartScreen.own_bots.path_join(name))
+	DirAccess.remove_absolute(StartScreen.own_bots)
+	StartScreen.own_bots = usual
 
 
 ## One player's cards, flat and large.
