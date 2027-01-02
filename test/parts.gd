@@ -157,6 +157,7 @@ func _run() -> void:
 	await _test_picking()
 	await _test_views()
 	await _test_pictures()
+	await _test_abilities()
 	await _test_saved_decks()
 	await _test_deck_import()
 	print("failed" if _failed else "ok: %d checks" % _checks)
@@ -490,6 +491,94 @@ func _test_pictures() -> void:
 	pictures.free()
 	DirAccess.remove_absolute(Pictures.folder)
 	Pictures.folder = usual
+
+
+## An ability is on a card of its own, with the picture of its card and no other words than its own.
+func _test_abilities() -> void:
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var book := CardBook.new(engine)
+	var prince := book.called("Charming Prince")
+	var modes: Array = prince.abilities[0].triggered.do.modes
+	var played := {"id": 9, "source": 4, "controller": 0, "name": "Charming Prince", "text": prince.text, "own_text": prince.text, "triggered": true}
+	var said := func(more: Dictionary, choosing := false) -> String: return Wording.ability(played.merged(more, true), prince, choosing)
+	_check(said.call({"modes": []}, true).begins_with("When this enters: choose 1:\n1. scry 2.\n2. gain 3 life.\n3. exile target"), "the modes have no numbers: " + said.call({"modes": []}, true))
+	_check(said.call({"modes": [1]}) == "When this enters: gain 3 life.", "more than the chosen mode: " + said.call({"modes": [1]}))
+	_check(said.call({"modes": [0, 1]}) == "When this enters:\n• scry 2.\n• gain 3 life.", "two modes: " + said.call({"modes": [0, 1]}))
+	_check(said.call({"parts": [{"effects": modes[1].effects}]}) == "When this enters: gain 3 life.", "the chosen mode on the stack: " + said.call({"parts": [{"effects": modes[1].effects}]}))
+	_check(said.call({"parts": [{"effects": []}, {"effects": modes[0].effects}]}) == "When this enters: scry 2.", "what comes with every mode counts as one")
+	_check(said.call({"parts": [{"effects": [{"draw": 5}]}]}) == prince.text, "something else than the card says")
+	var guardian := {"text": "Flying. {1}{W}: choose a color, then do this: that.", "own_text": "{1}{W}: choose a color, then do this: that.", "modes": []}
+	_check(Wording.ability(guardian, {}) == guardian.own_text, "a choice while it resolves is no mode")
+	_check(Wording.ability({"text": "One: this. // Two: that.", "modes": []}, {}) == "One: this.\nTwo: that.", "without words of its own, it is not the whole card")
+
+	var faces := CardFaces.new()
+	var noting := Noting.new()
+	faces.definition = book.definition
+	faces.called = book.called
+	faces.pictures = noting
+	faces.add_child(noting)
+	var number := book.find("Invasion of Gobakhan")
+	var source := CardBook.as_card(book.definition(number), number)
+	var ability := CardBook.as_ability(CardBook.as_card(book.definition(number), number, {"id": 9}), source, {"name": source.now.name, "kind": "triggered"}, "Do this.")
+	_check(TableLayout.is_wide(source) and not TableLayout.is_wide(ability), "the ability of a battle lies on its side")
+	_check(Wording.all_about(null, ability, 0) == "Invasion of Gobakhan\nTriggered ability\nDo this.", "beside an ability stands more than it does: " + Wording.all_about(null, ability, 0))
+	_check(ability.kind == "Triggered ability" and ability.text == "Do this." and ability.id == 9, "the card of an ability: %s" % ability)
+	var front := faces.front(ability)
+	_check(noting.files.values() == ["Invasion of Gobakhan"] and front != faces.front(source) and front == faces.front(ability.duplicate(true)), "looks for the picture of its card: %s" % noting.files)
+	_check(faces._to_draw.is_empty(), "it is drawn before there is anything to see of its card")
+	var key := CardFaces.key_of(source)
+	var image := Image.create(488, 680, true, Image.FORMAT_RGBA8)
+	faces._show(key, image)
+	_check(faces._to_draw.size() == 1 and faces._art_of(faces._to_draw[0].whole).is_empty(), "without a picture it is drawn like other cards without one")
+	faces._show(CardFaces.key_of(ability), image)
+	faces._drawn.erase(key)
+	faces._paint(key, ImageTexture.create_from_image(image))
+	var art := faces._art_of(faces._to_draw[-1].whole)
+	_check(faces._to_draw.size() == 2 and art.art.get_size() == Vector2(680, 488) and Rect2(Vector2.ZERO, art.art.get_size()).encloses(art.region), "it is not drawn again with the picture of its card: %s" % art)
+	var painted: Texture2D = faces._materials[key].albedo_texture
+	faces._show(key, image)
+	_check(faces._materials[key].albedo_texture == painted, "a drawn card takes the place of a picture")
+	var before: Texture2D = front.albedo_texture
+	faces._show(CardFaces.key_of(ability), image)
+	_check(front.albedo_texture != before, "an ability keeps its first look")
+
+	# What died before its ability was seen has no picture, and its name does not get a wrong one.
+	var gone := CardBook.as_ability(CardBook.as_card(book.called("Shock"), -1), null, {"name": "Shock"}, "Do that.")
+	faces.front(gone)
+	_check(not faces._materials.has(CardFaces.key_of(CardBook.as_card(book.called("Shock"), book.find("Shock")))) and faces._to_draw[-1].key == CardFaces.key_of(gone) and faces._art_of(faces._to_draw[-1].whole).is_empty(), "an ability without its card")
+
+	# It stands at the right as long as the player chooses, whatever the others did before.
+	var hud: Hud = load("res://view/hud.tscn").instantiate()
+	hud.faces = faces
+	root.add_child(hud)
+	hud.add_child(faces)
+	await process_frame
+	hud.showcase(source, "Bo casts it", 60)
+	hud.show_ability(ability)
+	hud.fade_showcase(false, 0.1)
+	_check(hud._showcase.visible and hud._showcase_card.texture == front.albedo_texture and not hud._showcase_text.is_visible_in_tree(), "the ability is not shown while you choose")
+	hud.preview(source, true)
+	hud.fade_showcase(false, 0.1)
+	_check(hud._showcase.visible, "a target at the left hides the ability")
+	hud.preview(source, false, 300)
+	hud.show_ability({})
+	hud.show_ability(ability)
+	_check(not hud._preview.visible and hud._preview_box.offset_bottom < -300, "the words about a card in the hand go away from it")
+	hud.preview(source)
+	hud.preview({})
+	hud.show_ability({})
+	hud.fade_showcase(false, 0.1)
+	_check(hud._showcase.visible and hud._showcase_card.texture != front.albedo_texture and hud._showcase_text.is_visible_in_tree(), "the play of somebody else does not come back")
+	hud._showcase_until = 0
+	hud.fade_showcase(false, 1)
+	_check(not hud._showcase.visible, "it stays for ever")
+	hud.queue_free()
+	await process_frame
+	var places: Array[Vector2] = [Vector2(1300, 64), Vector2(178, 64)]
+	_check(Hud.clear_of([Vector2(800, 300)], places, Hud.SHOWCASE) == places[0], "it goes away from its place without need")
+	_check(Hud.clear_of([Vector2(800, 300), Vector2(1400, 300)], places, Hud.SHOWCASE) == places[1], "it covers a target")
+	_check(Hud.clear_of([Vector2(300, 300), Vector2(1400, 300)], places, Hud.SHOWCASE) == places[0], "it moves for nothing")
 
 
 ## Before a game, the start screen waits for the pictures. The player can begin without them.

@@ -20,6 +20,10 @@ var _turned := {}
 var _to_draw: Array[Dictionary] = []
 ## What to draw if a picture from the cache cannot be read.
 var _drafts := {}
+## The fronts that are drawn, because there is no picture of the card yet.
+var _drawn := {}
+## The abilities of each card, which are drawn with its picture: {key of the card: [what to draw]}.
+var _abilities := {}
 var _drawing := false
 var _tasks: Array[int] = []
 var _viewport: SubViewport
@@ -36,7 +40,9 @@ func _ready() -> void:
 	_viewport.add_child(_drawer)
 	add_child(_viewport)
 	if pictures:
-		pictures.found.connect(func(key: String, picture: Texture2D) -> void: _paint(key, picture))
+		pictures.found.connect(func(key: String, picture: Texture2D) -> void:
+			_drawn.erase(key)
+			_paint(key, picture))
 		pictures.broken.connect(func(key: String) -> void: _draw_soon(_drafts[key]))
 
 
@@ -49,7 +55,7 @@ func _exit_tree() -> void:
 ## Cards with the same key look the same.
 static func key_of(card: Dictionary) -> String:
 	var now: Dictionary = card.now
-	return "%s%s|%s|%s" % ["token " if card.get("token") else "", now.name, "".join(PackedStringArray(now.colors)), card.card if card.get("token") else ""]
+	return "%s%s|%s|%s%s" % ["token " if card.get("token") else "", now.name, "".join(PackedStringArray(now.colors)), card.card if card.get("token") else "", "|%s|%s" % [card.kind, card.says] if card.has("says") else ""]
 
 
 ## Its name without the words of stickers, and without the lines that such words can go on.
@@ -78,6 +84,9 @@ func front(card: Dictionary) -> StandardMaterial3D:
 		material.metallic_specular = 0.08
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_materials[key] = material
+		if card.has("says"):
+			_wait_for_card(key, card)
+			return material
 		var strength := Wording.printed_strength(definition.call(card.card))
 		if "creature" in card.now.types or not strength:
 			strength = Wording.strength(card)
@@ -99,6 +108,36 @@ func front(card: Dictionary) -> StandardMaterial3D:
 		else:
 			_draw_soon(draft)
 	return _materials[key]
+
+
+## An ability is drawn when there is something to see of its card, and again when its picture comes.
+func _wait_for_card(key: String, ability: Dictionary) -> void:
+	var whole := ability.duplicate()
+	whole.erase("says")
+	whole.text = definition.call(whole.card).get("text", "")
+	var draft := {"key": key, "card": ability, "strength": "", "whole": whole}
+	_abilities.get_or_add(key_of(whole), []).append(draft)
+	# Of a card that is gone there is only what was seen of it before.
+	if _materials[key_of(whole)].albedo_texture if _materials.has(key_of(whole)) else whole.card < 0 or picture(whole):
+		_draw_soon(draft)
+
+
+## The picture of a card without its frame, for its abilities: {art, region}, or {} if there is none. The whole card can be
+## seen in the same game, as the rules of Scryfall want it.
+func _art_of(whole: Dictionary) -> Dictionary:
+	var key := key_of(whole)
+	var odd: bool = definition.call(whole.card).get("layout", "normal") in ["split", "fuse", "aftermath", "room", "flip"]
+	if odd or _drawn.has(key) or not _materials.has(key) or not _materials[key].albedo_texture:
+		return {}
+	var art := large_picture(whole)
+	var place := Rect2(0.1, 0.13, 0.8, 0)
+	if TableLayout.is_wide(whole):
+		place = Rect2(0.25, 0.13, 0.5, 0)
+	elif "Saga" in whole.now.subtypes:
+		place = Rect2(0.52, 0.2, 0.4, 0)
+	elif "Class" in whole.now.subtypes:
+		place = Rect2(0.08, 0.2, 0.4, 0)
+	return {"art": art, "region": Rect2(place.position * art.get_size(), Vector2(1, CardDrawer.EMBLEM.size.y / CardDrawer.EMBLEM.size.x) * place.size.x * art.get_width())}
 
 
 func _draw_soon(draft: Dictionary) -> void:
@@ -155,6 +194,8 @@ func _paint(key: String, picture: Texture2D) -> void:
 	material.emission = Color.WHITE
 	material.emission_energy_multiplier = 0.85
 	changed.emit(key)
+	for draft: Dictionary in _abilities.get(key, []):
+		_draw_soon(draft)
 
 
 func _draw_all() -> void:
@@ -163,13 +204,14 @@ func _draw_all() -> void:
 	_drawing = true
 	while _to_draw and is_inside_tree():
 		var next: Dictionary = _to_draw.pop_front()
-		if _materials[next.key].albedo_texture:
+		if _materials[next.key].albedo_texture and not next.has("whole"):
 			continue
 		var wide := TableLayout.is_wide(next.card)
 		_viewport.size = Vector2i(SIZE.y, SIZE.x) if wide else SIZE
 		_drawer.size = _viewport.size
 		_drawer.strength = next.strength
 		_drawer.card = next.card
+		_drawer.picture = _art_of(next.whole) if next.has("whole") else {}
 		_drawer.queue_redraw()
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
@@ -215,5 +257,6 @@ func _finish(key: String, wide: bool, image: Image) -> void:
 
 func _show(key: String, image: Image) -> void:
 	# The picture may have been quicker.
-	if not _materials[key].albedo_texture:
+	if not _materials[key].albedo_texture or _drawn.has(key):
+		_drawn[key] = true
 		_paint(key, ImageTexture.create_from_image(image))

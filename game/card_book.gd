@@ -82,6 +82,22 @@ static func as_card(printed: Dictionary, number: int, item := {}) -> Dictionary:
 	}
 
 
+## An ability as a card of its own. It looks like the card that it comes from, and says nothing but what this ability
+## does: `says`. `card` is from `as_card`, `source` is the card as it is now, or null if it is gone, `played` is on the
+## stack or being announced.
+static func as_ability(card: Dictionary, source: Variant, played: Dictionary, says: String) -> Dictionary:
+	if played.get("name"):
+		card.now.name = played.name
+	if source != null:
+		# A copy has the name and the colours of another card.
+		card.now.merge({"colors": source.now.colors, "types": source.now.types, "supertypes": source.now.supertypes, "subtypes": source.now.subtypes}, true)
+		card.token = source.get("token", false)
+	card.says = says
+	card.text = says
+	card.kind = "Triggered ability" if played.get("triggered", played.get("kind") == "triggered") else "Activated ability"
+	return card
+
+
 ## How much mana "{2}{G}{G}" is.
 static func worth(cost: Variant) -> int:
 	var out := 0

@@ -51,6 +51,8 @@ const LISTED := 60
 ## How big the pictures beside the table are.
 const PREVIEW := Vector2(286, 400)
 const SHOWCASE := Vector2(257, 360)
+## Where the steps and their marks end.
+const BESIDE_STEPS := 178.0
 ## How many lines of the log are always there to read.
 const LAST_LINES := 3
 ## As TableLayout.QUESTION, while there are hints above the question.
@@ -71,6 +73,8 @@ var by_keys := false
 
 var _main: Button
 var _showcase_shows := {}
+## The ability that the player chooses something for. It takes the place of what others do.
+var _ability := {}
 var _showcase_until := 0
 var _showcase_on := false
 var _preview_right := false
@@ -407,8 +411,9 @@ func covered_at_right() -> float:
 	return GUIDED if guide else TableLayout.QUESTION
 
 
-## Puts every name above or beside its character, and one's own into the corner.
-func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> void:
+## Puts every name above or beside its character, and one's own into the corner. `aims` is where everything is that can
+## be chosen for an ability now.
+func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aims := PackedVector2Array()) -> void:
 	var screen := _root.size
 	var free := Rect2(8, 8, screen.x - 16, screen.y - 136)
 	# The buttons in the corner and the last lines of the log.
@@ -431,8 +436,18 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 			at = camera.unproject_position(top - Vector3(0, 0.22, 0) + camera.global_basis.x * 0.36)
 		plate.position = free_place(Rect2(at, plate.size), taken, free)
 		taken.append(Rect2(plate.position, plate.size).grow(4))
+	var right := screen.x - 16
 	for one: Control in [_showcase, _preview_box] if _preview_right else [_showcase]:
-		one.position = beside_corner(corner, taken.slice(2), screen.x - 16, one.size, _prompt.position.y - 8)
+		one.position = beside_corner(corner, taken.slice(2), right, one.size, _prompt.position.y - 8)
+		if not _ability:
+			continue
+		if one == _showcase:
+			# Beside the steps, if it would be over something that can be chosen.
+			one.position = clear_of(aims, [one.position, Vector2(BESIDE_STEPS, one.position.y)], one.size)
+			if one.position.x == BESIDE_STEPS:
+				_preview_box.position.x = maxf(_preview_box.position.x, BESIDE_STEPS + one.size.x + 8)
+				continue
+		right = one.position.x - 8
 
 
 ## Where a large picture at the right goes, which ends at `right` if it can. What stands in the corner may be long in a
@@ -446,6 +461,15 @@ static func beside_corner(corner: Rect2, names: Array[Rect2], right: float, size
 		at.x = corner.position.x - size.x
 		at.y = top_below(names, at.x, size.y, end)
 	return at
+
+
+## The first of these places where a picture of this size is over none of these points, or the first one of all.
+static func clear_of(points: PackedVector2Array, places: Array[Vector2], size: Vector2) -> Vector2:
+	for at in places:
+		var area := Rect2(at, size).grow(36)
+		if not Array(points).any(area.has_point):
+			return at
+	return places[0]
 
 
 ## Where a large picture at the right starts, so that it leaves the names above it free. `left` is where it
@@ -504,9 +528,25 @@ func showcase(card: Dictionary, text: String, seconds: float) -> void:
 	_showcase_on = true
 
 
+## Shows what one ability does, without the rest of its card, as long as the player chooses targets or a mode for it.
+func show_ability(card: Dictionary) -> void:
+	if card == _ability:
+		return
+	_ability = card
+	_refresh_showcase()
+	_put_preview(_preview_right, _preview_over)
+
+
+func shows_ability() -> bool:
+	return not _ability.is_empty()
+
+
 func _refresh_showcase() -> void:
-	if _showcase_shows:
-		_show_picture(_showcase_card, _showcase_shows, SHOWCASE)
+	var shows := _ability if _ability else _showcase_shows
+	if shows:
+		_show_picture(_showcase_card, shows, SHOWCASE)
+	# The question is in its own place.
+	(_showcase_text.get_parent() as Control).visible = _ability.is_empty()
 
 
 ## `stays` while the player may still answer it.
@@ -514,8 +554,10 @@ func fade_showcase(stays: bool, delta: float) -> void:
 	if _showcase_on and not stays and Time.get_ticks_msec() > _showcase_until:
 		_showcase.modulate.a = move_toward(_showcase.modulate.a, 0, delta * 5)
 		_showcase_on = _showcase.modulate.a > 0
-	# A card that the player looks at takes its place.
-	_showcase.visible = _showcase_on and not (_preview_right and _preview_box.visible)
+	# A card that the player looks at takes its place, but not that of an ability, whose targets one looks at.
+	_showcase.visible = not _ability.is_empty() or _showcase_on and not (_preview_right and _preview_box.visible)
+	if _ability:
+		_showcase.modulate.a = 1.0
 
 
 # ---- A big view of one card ----
@@ -542,8 +584,8 @@ func _put_preview(on_right: bool, over := 0.0) -> void:
 		_preview_box.offset_bottom += 48
 	else:
 		# Beside the steps and their marks.
-		_preview_box.offset_left += 162
-		_preview_box.offset_right += 162
+		_preview_box.offset_left += BESIDE_STEPS - 16
+		_preview_box.offset_right += BESIDE_STEPS - 16
 	if over:
 		_preview_box.anchor_top = 1
 		_preview_box.anchor_bottom = 1

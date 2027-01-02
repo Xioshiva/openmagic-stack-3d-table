@@ -281,6 +281,7 @@ func refresh(events: Array) -> void:
 	_show_turn()
 	_story.tell(events)
 	hud.show_game(game, _plain, _by_player, _loose_cards(), _piles(), _ordered())
+	hud.show_ability(_asking())
 
 
 ## The places on the cloth, and whose turn it is.
@@ -508,11 +509,34 @@ func _send_away(card: Card3D) -> void:
 
 ## What is on the stack, in the shape of a card.
 func as_card(item: Dictionary) -> Dictionary:
-	var number: Variant = item.get("card")
-	if number == null:
-		var source: Variant = find(item.source)
-		number = source.card if source != null else null
-	return CardBook.as_card(faces.definition.call(number) if number != null else {}, number if number != null else -1, item)
+	var source: Variant = find(item.source) if item.get("card") == null else null
+	var number: Variant = source.card if source != null else item.get("card")
+	# What an ability comes from may be gone.
+	var printed: Dictionary = faces.definition.call(number) if number != null else faces.called.call(item.name) if faces.called.is_valid() else {}
+	var card := CardBook.as_card(printed, number if number != null else -1, item)
+	if item.get("card") != null:
+		return card
+	var choosing: bool = game.my_turn_to_choose() and TableGame.kind_of(game.state.decision) == "choose_mode"
+	return CardBook.as_ability(card, source, item, Wording.ability(item, printed, choosing))
+
+
+## Where the targets are that you can choose for an ability now, on the screen.
+func _aims(camera: Camera3D) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if hud.shows_ability() and game.my_turn_to_choose():
+		for o: Dictionary in game.state.decision.options:
+			var aim := TableGame.aim_of(o)
+			if aim:
+				out.append(camera.unproject_position(_point_of(aim).call()))
+	return out
+
+
+## The ability for which you choose targets or a mode now, as a card, or {}. A spell lies on the stack already.
+func _asking() -> Dictionary:
+	var played: Variant = game.state.view.get("announcing")
+	if played == null or played.card != null or not game.my_turn_to_choose():
+		return {}
+	return as_card(played.merged({"id": played.source}))
 
 
 func _place_hidden_cards() -> void:
@@ -859,7 +883,7 @@ func _process(delta: float) -> void:
 	var put_down: bool = own.beaten and not game.state.view.players[game.seat].hand_size
 	for card: Card3D in _hands[game.seat]:
 		card.visible = (own.visible or put_down) and not plain
-	hud.place_plates(camera, people, game.seat)
+	hud.place_plates(camera, people, game.seat, _aims(camera))
 	hud.fade_showcase(_may_answer(), delta)
 
 
