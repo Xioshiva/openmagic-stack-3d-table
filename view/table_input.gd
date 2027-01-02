@@ -65,7 +65,7 @@ func _process(delta: float) -> void:
 		_unseen[seat] = 0.0 if life_is_seen(seat) else _unseen[seat] + delta
 	var seats: Array[int] = []
 	seats.assign(range(_unseen.size()))
-	view.hud.tell_about(seat_pointed_at(), _by_keys, seats.filter(func(i: int) -> bool: return _unseen[i] > UNSEEN), seats.filter(view.can_pick))
+	view.hud.tell_about(seat_pointed_at(), _by_keys or view.plain, seats.filter(func(i: int) -> bool: return _unseen[i] > UNSEEN), seats.filter(view.can_pick))
 
 
 ## Whether the life total in front of this player is on the screen, with nobody and no window before it.

@@ -285,7 +285,59 @@ func _test_views() -> void:
 	await create_timer(ViewMenu.FOLDS * 2).timeout
 	_check(not menu.is_open and is_equal_approx(menu.get_combined_minimum_size().y, folded), "it does not fold shut")
 	menu.free()
+
+	# Q and E turn the view for as long as they are held, and nobody turns while they write.
+	_check(not InputMap.get_actions().any(func(action: String) -> bool: return not action.begins_with("ui_") and InputMap.action_get_events(action).any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode in [KEY_Q, KEY_E])), "Q and E do something else too")
+	rig.go_home(true)
+	var turned := func(key: Key) -> float:
+		var before: float = rig._to.turn
+		_hold(key, true)
+		for i in 10:
+			rig._process(0.05)
+		_hold(key, false)
+		rig._process(0.05)
+		return rig._to.turn - before
+	_check(is_equal_approx(turned.call(KEY_E), 0.5 * CameraRig.TURNS) and rig.view == "", "E does not turn the view to the right")
+	_check(is_equal_approx(turned.call(KEY_Q), -0.5 * CameraRig.TURNS), "Q does not turn it to the left")
+	var line := LineEdit.new()
+	root.add_child(line)
+	line.grab_focus()
+	_check(turned.call(KEY_E) == 0.0, "the view turns while somebody writes")
+	line.free()
+
+	# From above, the camera stays over the board: it does not turn or tilt, only goes closer to the mouse and back.
+	rig.go_above(true)
+	var told := [0]
+	rig.not_turned.connect(func() -> void: told[0] += 1)
+	_check(turned.call(KEY_E) == 0.0 and rig.view == CameraRig.ABOVE, "the view from above turns")
+	_check(told == [1], "whoever wants to turn it is told %d times that it stays" % told[0])
+	_check(rig.camera.global_basis.is_equal_approx(Basis(Vector3.RIGHT, -PI / 2)), "from above, the camera does not look straight down")
+	var screen := rig.get_viewport().get_visible_rect().size
+	var mouse := screen * Vector2(0.75, 0.3)
+	var ground := Plane(Vector3.UP, Look.TABLE_HEIGHT)
+	var below := func() -> Vector3: return ground.intersects_ray(rig.camera.project_ray_origin(mouse), rig.camera.project_ray_normal(mouse))
+	var settle := func() -> void:
+		for i in 60:
+			rig._process(0.1)
+	var point: Vector3 = below.call()
+	var was: Transform3D = rig.camera.transform
+	rig._go_closer(0.7, mouse)
+	settle.call()
+	_check(rig.camera.position.y < was.origin.y - 0.3 and point.distance_to(below.call()) < 0.01 and rig.view == CameraRig.ABOVE, "the wheel does not go closer to what is under the mouse: %s, %s" % [point, below.call()])
+	for i in 9:
+		rig._go_closer(1.2, Vector2.ZERO)
+	rig._move(Vector2(3, 3))
+	settle.call()
+	_check(rig.camera.transform.is_equal_approx(was), "the whole board does not come back: %s, %s" % [rig.camera.transform, was])
 	rig.free()
+
+
+static func _hold(key: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 static func _new_rig() -> CameraRig:
@@ -2478,7 +2530,7 @@ func _test_saves() -> void:
 # ---- The screens ----
 
 func _test_keys() -> void:
-	for one: Array in [["table_next", KEY_RIGHT], ["table_previous", KEY_LEFT], ["table_use", KEY_ENTER], ["table_main", KEY_SPACE], ["table_back", KEY_ESCAPE], ["view_home", KEY_1], ["view_above", KEY_2], ["full_control", KEY_F], ["full_screen", KEY_F11], ["pass_on", KEY_ENTER], ["undo", KEY_Z], ["show_phases", KEY_L]]:
+	for one: Array in [["table_next", KEY_RIGHT], ["table_previous", KEY_LEFT], ["table_use", KEY_ENTER], ["table_main", KEY_SPACE], ["table_back", KEY_ESCAPE], ["view_home", KEY_1], ["view_above", KEY_2], ["full_control", KEY_F], ["full_screen", KEY_F11], ["pass_on", KEY_ENTER], ["undo", KEY_Z], ["show_phases", KEY_L], ["quick_tap", KEY_T]]:
 		var e := InputEventKey.new()
 		e.physical_keycode = one[1]
 		e.pressed = true
@@ -3159,6 +3211,7 @@ func _test_picking() -> void:
 	var input: TableInput = view._input
 	var signs: TargetSigns = view.get_children().filter(func(n: Node) -> bool: return n is TargetSigns)[0]
 	var on_screen := func(at: Vector3) -> Vector2: return main.rig.camera.unproject_position(at)
+	await _test_plain(main)
 	for i in 4:
 		await physics_frame
 	for seat in 4:
@@ -3235,6 +3288,35 @@ func _test_picking() -> void:
 	for i in 3:
 		await process_frame
 	main.free()
+
+
+## From above there is a plain board with everybody's numbers, and nothing else. Afterwards we are back at our seat.
+func _test_plain(main: Node) -> void:
+	var view: TableView = main.view
+	var rig: CameraRig = main.rig
+	var world: Node3D = main._world
+	var layers := world.find_children("*", "CanvasLayer", true, false)
+	_check(rig.view == CameraRig.ABOVE and view.plain and not world.visible and not world.can_process(), "from above, the room or the island can be seen, or moves")
+	_check(layers.all(func(layer: CanvasLayer) -> bool: return not layer.visible), "from above, the edge of the picture is dark")
+	_check(main._light.environment.background_color == Plain.GROUND, "from above, the light is that of the room")
+	for i in 3:
+		await physics_frame
+	view._process(0.01)
+	view._input._process(0.01)
+	for seat in 4:
+		_check(view._input.seat_at(rig.camera.unproject_position(view.life_point(seat))) == seat, "from above, the life total of seat %d cannot be clicked" % seat)
+		_check(main.hud._plates[seat].wanted and main.hud._plates[seat].get_node("%Cards").visible, "from above, the cards of seat %d are not counted" % seat)
+		for card: Card3D in view._hands[seat]:
+			_check(not card.visible or card.is_flying(), "from above, somebody holds cards")
+		for name: String in ["library", "graveyard"]:
+			_check(view._layout.pile(seat, name).basis.orthonormalized().z.z > 0.99 or name == "library", "a %s of seat %d is not upright" % [name, seat])
+	_check(view._layout.facing and view._lives.all(func(life: LifeToken) -> bool: return life.plain and not life._bowl.any(func(part: Node) -> bool: return part.visible)), "from above, fires burn")
+	rig.go_home(true)
+	view._process(0.01)
+	_check(not view.plain and world.visible and world.can_process() and layers.all(func(layer: CanvasLayer) -> bool: return layer.visible), "the room does not come back")
+	_check(main._light.environment.background_color != Plain.GROUND and not Quality.plain, "the light of the room does not come back")
+	_check(not view._layout.facing and view._lives.all(func(life: LifeToken) -> bool: return not life.plain and life._bowl.all(func(part: Node) -> bool: return part.visible)), "the fires do not come back")
+	_check(view._hands.slice(1).all(func(hand: Array) -> bool: return hand.size() == 7 and hand.all(func(card: Card3D) -> bool: return card.visible)), "the others do not hold their cards again")
 
 
 func _opening_of(main: Node) -> Opening:

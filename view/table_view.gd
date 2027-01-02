@@ -66,6 +66,8 @@ var _foes: Array = []
 var _input := TableInput.new(self)
 var _story := TableStory.new(self)
 var _hand_down := 0.0
+## Whether we look from above at a plain board, where nobody sits and everything lies so that we can read it. See Plain.
+var plain := false
 ## While Opening shows the table, one's own character is there to be seen too.
 var filming := false
 ## Before the cards are dealt, nobody holds any.
@@ -88,7 +90,8 @@ func _init(with_game: TableGame, with_look: Look, with_rig: CameraRig, with_hud:
 
 func _ready() -> void:
 	_layout = TableLayout.new(game.setup.seats.size(), game.seat)
-	_layout.facing = game.settings.get("face_me", false)
+	plain = rig.view == CameraRig.ABOVE
+	_layout.facing = _faces_me()
 	_back = StandardMaterial3D.new()
 	_back.albedo_texture = faces.back
 	_back.roughness = 0.5
@@ -114,6 +117,7 @@ func _ready() -> void:
 		var life: LifeToken = LIFE_TOKEN.instantiate()
 		life.color = color_of(seat)
 		life.position = _layout.life(seat)
+		life.plain = plain
 		add_child(life)
 		_lives.append(life)
 	game.changed.connect(_on_changed)
@@ -124,6 +128,24 @@ func _ready() -> void:
 	hud.views.offer(game.state.names, game.seat)
 	hud.views.mark(rig.view)
 	rig.view_changed.connect(hud.views.mark)
+	rig.view_changed.connect(func(_view: String) -> void: _lay_out())
+	refresh([])
+
+
+func _faces_me() -> bool:
+	return plain or game.settings.get("face_me", false)
+
+
+## The view from above has its own way to lay out the cards. They glide from one to the other.
+func _lay_out() -> void:
+	var facing := _faces_me()
+	if plain == (rig.view == CameraRig.ABOVE) and _layout.facing == facing:
+		return
+	plain = rig.view == CameraRig.ABOVE
+	_layout.facing = _faces_me()
+	for life in _lives:
+		life.plain = plain
+	_piled.clear()
 	refresh([])
 
 
@@ -195,11 +217,7 @@ func look_from(which: String) -> void:
 func use_settings() -> void:
 	var had_letters := Zzz.are_shown
 	_choose_effects()
-	var facing: bool = game.settings.get("face_me", false)
-	if _layout.facing != facing:
-		_layout.facing = facing
-		_piled.clear()
-		refresh([])
+	_lay_out()
 	if had_letters != Zzz.are_shown:
 		for card: Card3D in cards.values():
 			card.write_again()
@@ -271,7 +289,7 @@ func _show_turn() -> void:
 	var piles: Array[String] = ["library", "graveyard", "exile"]
 	if game.state.view.players.any(func(p: Dictionary) -> bool: return p.get("commanders") or _command(p) or p.get("attractions_left")):
 		piles.append("command")
-	_places.show_for(_layout, colors, piles, game.state.view.active)
+	_places.show_for(_layout, colors, piles, game.state.view.active, plain)
 
 
 ## Keeps cards the same thing when they change zones, although the engine numbers them anew.
@@ -318,7 +336,7 @@ func _place_cards() -> void:
 		for i in hand.size():
 			var c: Dictionary = hand[i]
 			var before_us: bool = p.id == _open_hand or p.id == game.seat
-			_put(wanted, c, TableLayout.hand(rig.camera, i, hand.size(), false) if before_us else TableLayout.held(people[p.id].held_cards(), i, hand.size()), false)
+			_put(wanted, c, TableLayout.hand(rig.camera, i, hand.size(), false) if before_us else _held(p.id, i, hand.size()), false)
 			# One's own cards wait below the edge while another hand is open.
 			cards[c.id].set_meta("hand" if before_us else "held", [i, hand.size(), p.id])
 			cards[c.id].quick = before_us
@@ -442,7 +460,7 @@ func _start_of(data: Dictionary) -> Transform3D:
 			return _layout.pile(from[1], "library", 24, true)
 		"hand":
 			if from[1] != game.seat:
-				return people[from[1]].held_cards()
+				return _hand_place(from[1])
 		"graveyard", "exile", "command":
 			return _layout.pile(from[1], from[0], 10)
 	return _layout.seat_space(owner) * Transform3D(Basis.IDENTITY, Vector3(0, Look.TABLE_HEIGHT + 0.5, 0.5))
@@ -461,7 +479,7 @@ func _send_away(card: Card3D) -> void:
 		# Not before a blow that it may still strike.
 		create_tween().tween_callback(func() -> void: card.goal = card.goal.scaled_local(Vector3.ONE * 0.05)).set_delay(0.4)
 	else:
-		card.goal = people[owner].held_cards() if to_hand else _layout.pile(owner, "library", 24, true)
+		card.goal = _hand_place(owner) if to_hand else _layout.pile(owner, "library", 24, true)
 		_launch(card)
 	create_tween().tween_callback(card.queue_free).set_delay(1.1)
 
@@ -653,7 +671,17 @@ func _over_card(id: int, side: int) -> Callable:
 
 
 func hand_point(seat: int) -> Vector3:
-	return life_point(seat) + Vector3(0, 0.1, 0) if seat == game.seat else people[seat].held_cards().origin
+	return life_point(seat) + Vector3(0, 0.1, 0) if seat == game.seat else _hand_place(seat).origin
+
+
+## Where the cards are that somebody holds: in front of their character, or from above at their life total.
+func _hand_place(seat: int) -> Transform3D:
+	return Transform3D(Basis(Vector3.RIGHT, -PI / 2), life_point(seat)) if plain else people[seat].held_cards()
+
+
+## A card that somebody else holds and that we may see.
+func _held(seat: int, index: int, count: int) -> Transform3D:
+	return _layout.open_hand(seat, index, count) if plain else TableLayout.held(people[seat].held_cards(), index, count)
 
 
 ## In the flame, so that what points at it does not cover the number.
@@ -702,7 +730,7 @@ func _process(delta: float) -> void:
 			card.goal = TableLayout.hand(camera, at[0], at[1], card == hovered, _hand_down if at[2] == _open_hand else AWAY)
 		elif card.has_meta("held"):
 			var at: Array = card.get_meta("held")
-			card.goal = TableLayout.held(people[at[2]].held_cards(), at[0], at[1])
+			card.goal = _held(at[2], at[0], at[1])
 		elif card.has_meta("stack"):
 			var at: Array = card.get_meta("stack")
 			card.goal = _layout.stack(camera, at[0], at[1], TableLayout.is_wide(card.data))
@@ -724,13 +752,15 @@ func _process(delta: float) -> void:
 	var thinks: int = state.waiting_for if state.waiting_for != null else state.active
 	for seat in _hands.size():
 		var who := people[seat]
-		var fan := who.held_cards()
+		var fan := _hand_place(seat)
 		var count := _hands[seat].size()
 		who.holding = 0 if _undealt or seat == game.seat else game.state.view.players[seat].hand_size
 		who.alone = false
 		who.busy = seat == thinks
 		for i in count:
 			_hands[seat][i].goal = TableLayout.held(fan, i, count, who.lifted if i == who.lifted_card % count else 0.0)
+			# From above, they are only seen on their way there. The name of the player says how many there are.
+			_hands[seat][i].visible = not plain or _hands[seat][i].is_flying()
 	# One's own character would sit in front of the camera, or cover a corner of the view from the next chair.
 	var own := people[game.seat]
 	var there := camera.global_position - own.global_position

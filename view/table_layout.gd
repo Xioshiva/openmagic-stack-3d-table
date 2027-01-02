@@ -348,6 +348,16 @@ static func held(fan: Transform3D, index: int, count: int, lifted := 0.0) -> Tra
 	return fan * turned
 
 
+## From above nobody is there to hold cards, so those that we may see lie open in a row over that player's part of the table.
+func open_hand(seat: int, index: int, count: int) -> Transform3D:
+	const SIZE := 1.5
+	var field := area(seat)
+	var middle := seat_space(seat) * Vector3(field.get_center().x, TOP + 0.1, field.get_center().y)
+	var wide := field.size.x if absf(seat_space(seat).basis.x.x) > 0.5 else field.size.y
+	var step := minf(Card3D.WIDTH * SIZE + GAP, (wide - Card3D.WIDTH * SIZE) / maxi(count - 1, 1))
+	return Transform3D(Basis.from_scale(Vector3.ONE * SIZE), middle + Vector3((index - (count - 1) / 2.0) * step, index * 0.002, 0))
+
+
 ## What is on the stack floats over the middle of the table, as large as in a hand: the first thing at the left, and what
 ## resolves next at the right, before the others. Two players have cards in the middle, so there it begins at the right.
 ## The middle belongs to attackers in a fight, and then it is smaller and above the table.

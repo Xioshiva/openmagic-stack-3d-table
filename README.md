@@ -75,7 +75,7 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   what others cast and past your stops, and only asks you about blocks. Z takes back a spell that you are still paying
   for, or who fights whom. Who attacks or blocks is only settled by its button or Space, never by Enter.
 - Mana that nobody has used yet floats over the life of its owner, as glowing marbles. Click a land and then **Tap** to get
-  mana before you need it. With Q held down one click is enough, and Q pressed twice taps everything that gives mana for
+  mana before you need it. With T held down one click is enough, and T pressed twice taps everything that gives mana for
   nothing, except creatures; a land with more than one kind of mana asks which. Z takes back
   the last land that you tapped, until you do anything else. Mana is lost when a step ends, so the game waits for you while
   you could still use some, and the button says what you would lose.
@@ -122,10 +122,13 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   over to the bottom of the library or the graveyard. A click sends a card there, or back. Nothing counts before you press
   **Confirm** or Space. Other cards that go back in any order work the same way.
 - When a spell shows you cards, such as somebody's hand, the game waits until you press **Done**.
-- Hold the right mouse button to turn the view, the middle one or W A S D to move it, X and C also turn it, and use
-  the wheel to go closer. A game begins with the view from above, and **Options** can change that to your seat. The small
+- Hold Q or E to turn the view, or the right mouse button, which also tilts it. The middle one or W A S D move it, and the
+  wheel goes closer. A game begins with the view from above, and **Options** can change that to your seat. The small
   menu at the top right folds open to all views, and marks the one you have. Keys do the same: 1 is your seat, 2 the view
   from above, 3 to 7 the other seats.
+- The view from above is for reading. It shows only the board, without the island, the characters and the room, all cards
+  are upright for you, and the names with the sizes of the hands and libraries always show. It does not turn or tilt. The
+  wheel goes closer to what is under the mouse, and the mouse buttons and W A S D then move the board.
   The words on the cards turn to where you look from.
 - Every number of players has a table of its own shape: an hourglass for two, a clover for three, a compass for four, a
   flower for five and a crown for six, where you sit at its foot and three look at you from between its points. The start screen
@@ -243,9 +246,10 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
+| `view/plain.gd` | The colors and the light of the view from above | Change the numbers at the top |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
 | `view/game_menu.gd`, `view/option_list.gd` | The options: the first page, and what is on the others | Add a line to a page, and its setting to `_settings` in `main.gd` |
-| `view/mana_pool.gd`, `view/floating_mana.gd` | The marbles of floating mana, and tapping for it with Q | Change the colors and the size at the top |
+| `view/mana_pool.gd`, `view/floating_mana.gd` | The marbles of floating mana, and tapping for it with T | Change the colors and the size at the top |
 | `view/shortcuts.gd` | The keys for passing, taking back, showing the steps and the journal | Change them under Input Map, or leave it out in `main.gd` |
 | `view/stop_marks.gd` | The marks for stops and the switch for full control | Leave out `offer_stops` in `main.gd` |
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
