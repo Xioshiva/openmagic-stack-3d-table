@@ -494,7 +494,7 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aim
 		var plate := _plates[seat]
 		if not plate.visible:
 			continue
-		plate.width = Quarters.PLATE if board and seat != own else 0.0
+		plate.width = Quarters.PLATE / board.zoom if board and seat != own else 0.0
 		if seat == own:
 			plate.position = Vector2(16, screen.y - plate.size.y - 16)
 			continue

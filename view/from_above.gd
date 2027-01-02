@@ -225,7 +225,7 @@ func lines(place: int, high: float, above: PackedFloat32Array, many: int) -> Lin
 	for i in count:
 		apart -= above[i]
 	apart /= maxi(count - 1, 1)
-	if apart < (GAP - 0.01 if count > 1 else 0.0):
+	if not _fits(count, apart, high):
 		return null
 	apart = minf(apart, LOOSE)
 	out.high.resize(count)
@@ -252,7 +252,7 @@ func _lines_on_cloth(place: int, high: float, above: PackedFloat32Array, many: i
 	for i in count:
 		apart -= above[i]
 	apart /= maxi(count - 1, 1)
-	if apart < (GAP - 0.01 if count > 1 else 0.0):
+	if not _fits(count, apart, high):
 		return null
 	var covered := _covered(place) + (WORDS / 2 if players <= WIDE_PARTS else 0.0)
 	var from_edge := INSIDE

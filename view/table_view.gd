@@ -187,7 +187,7 @@ func _shape_now() -> TableShape:
 
 func _plan_of(which: String) -> Quarters:
 	var screen := get_viewport().get_visible_rect().size
-	if not _plans.has(which) or _plans[which].screen != screen:
+	if not _plans.has(which) or _plans[which].shown_on != screen:
 		_plans[which] = FromAbove.new(people.size(), screen) if which == CameraRig.ABOVE else Quarters.new(people.size(), screen)
 	return _plans[which]
 
@@ -1028,7 +1028,8 @@ func head_of(seat: int) -> Rect2:
 	var camera := rig.camera
 	if plain:
 		var life := Rect2(camera.unproject_position(life_point(seat)), Vector2.ZERO).grow(32)
-		return life.merge((_layout.shape as Quarters).names[_layout.place_of(seat)]) if _layout.is_flat() else life
+		var plan := _layout.shape as Quarters
+		return life.merge(plan.shown(plan.names[_layout.place_of(seat)])) if plan else life
 	var top := people[seat].top()
 	# What is behind us would appear upside down.
 	if camera.is_position_behind(top):

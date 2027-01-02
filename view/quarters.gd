@@ -39,15 +39,19 @@ const STEP := 13.0
 ## How high a card is at most, and at least.
 const HIGHEST := 200.0
 const LOWEST := 52.0
+## On a smaller screen than this, everything is as large as on this one, and then drawn smaller.
+const SMALLEST := Vector2(1280, 720)
 ## Cards rather lie on each other than be less high than this, and one that lies under the next still shows half of itself.
 const EASY := 92.0
 const PILES: Array[String] = ["command", "library", "graveyard", "exile"]
 
 ## The same for this table.
 var easy := EASY
-## The size of the screen, and how many metres one pixel is.
+## The size of the screen, and how many metres one pixel is. It is `zoom` times as large as the one that is `shown_on`.
 var screen: Vector2
 var dot: float
+var shown_on: Vector2
+var zoom: float
 ## How far the camera leans here, in degrees, and where it is, see `pose`.
 var lean: float
 var _camera: Dictionary
@@ -75,7 +79,9 @@ func _init(how_many: int, on_screen: Vector2, leans := LEAN) -> void:
 	super(0)
 	players = how_many
 	name = "Quarters"
-	screen = on_screen
+	shown_on = on_screen
+	screen = planned(on_screen)
+	zoom = screen.y / maxf(on_screen.y, 1)
 	dot = 2 * FAR * tan(deg_to_rad(FOV) / 2) / screen.y
 	step = Vector2(0.013, 0.002)
 	lean = leans
@@ -88,6 +94,12 @@ func _init(how_many: int, on_screen: Vector2, leans := LEAN) -> void:
 	least = LOWEST * dot / Card3D.HEIGHT
 	for place in cells.size():
 		put_piles(place, lines(place, largest(), [0, 0], PILES.size()), PILES)
+
+
+## The screen for which everything is planned, with the same shape as this one.
+static func planned(on_screen: Vector2) -> Vector2:
+	var real := on_screen.max(Vector2.ONE)
+	return real * maxf(1, maxf(SMALLEST.x / real.x, SMALLEST.y / real.y))
 
 
 ## Gives everybody a part. Returns who has their outer edge at the top.
@@ -199,7 +211,7 @@ func lines(place: int, high: float, above: PackedFloat32Array, many: int) -> Lin
 	for i in count:
 		apart -= above[i]
 	apart /= maxi(count - 1, 1)
-	if apart < (GAP - 0.01 if count > 1 else 0.0):
+	if not _fits(count, apart, high):
 		return null
 	var beside: Array[int] = []
 	beside.resize(count)
@@ -221,6 +233,11 @@ func lines(place: int, high: float, above: PackedFloat32Array, many: int) -> Lin
 	return out
 
 
+## Whether so many lines are as far `apart` as they have to be. One line of the smallest cards has to fit wherever it is.
+func _fits(count: int, apart: float, high: float) -> bool:
+	return apart >= GAP - 0.01 if count > 1 else apart >= 0 or high <= LOWEST
+
+
 ## Puts the piles with these names there.
 func put_piles(place: int, where: Lines, which: Array[String]) -> void:
 	for i in which.size():
@@ -237,6 +254,7 @@ func in_space(place: int, point: Vector2) -> Vector2:
 ## Where the camera goes for a screen of this size, so that the table reaches from TOP to the hand: how far beyond the middle
 ## of the screen it looks, towards us, and how far it is from there.
 static func pose(on_screen: Vector2, leans := LEAN) -> Dictionary:
+	on_screen = planned(on_screen)
 	var turned := deg_to_rad(leans)
 	var half := on_screen.y / 2
 	# How many pixels high something is that is as far away as it is high.
@@ -258,6 +276,11 @@ func _shrink(y: float) -> float:
 func seen(point: Vector2) -> Vector2:
 	var by := _shrink(point.y)
 	return Vector2(screen.x / 2 + (point.x - screen.x / 2) * by, screen.y / 2 + (at(point).y - _camera.ahead) * cos(deg_to_rad(lean)) * by / dot)
+
+
+## The same for a part of the board, on the real screen.
+func shown(there: Rect2) -> Rect2:
+	return Rect2(seen(there.position) / zoom, Vector2.ZERO).expand(seen(there.end) / zoom)
 
 
 ## All parts together.

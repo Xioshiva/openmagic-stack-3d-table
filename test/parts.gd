@@ -113,6 +113,7 @@ func _run() -> void:
 	_test_shapes()
 	_test_quarters()
 	_test_from_above()
+	_test_small_screens()
 	_test_island()
 	_test_wide_table()
 	_test_library()
@@ -1270,6 +1271,31 @@ func _test_from_above() -> void:
 			for many: Array in [[0, 0, 0], [1, 2, 0], [0, 3, 3], [5, 4, 2], [9, 7, 4], [22, 12, 8]]:
 				layout.piles.assign(["library", "graveyard"] if many[0] == 5 else Quarters.PILES)
 				_test_part(layout, board, many, "%s, %s cards" % [about, many])
+
+
+## However small a window is, and without any, both tables are there and every card has a place.
+func _test_small_screens() -> void:
+	for screen: Vector2 in [Vector2(64, 64), Vector2(0, 0), Vector2(640, 360), Vector2(800, 600), Vector2(1000, 562), Vector2(1024, 600), Vector2(1280, 720), Vector2(600, 1400), Vector2(3600, 500)]:
+		for players in range(1, TableShape.MOST + 1):
+			for board: Quarters in [Quarters.new(players, screen), FromAbove.new(players, screen)]:
+				var about := "%s with %d players at %s" % ["from above" if board is FromAbove else "essential", players, screen]
+				_check(board.screen.x >= Quarters.SMALLEST.x - 0.1 and board.screen.y >= Quarters.SMALLEST.y - 0.1, "%s: it is planned for a smaller screen: %s" % [about, board.screen])
+				_check(screen.x < 1 or (board.screen / board.zoom).is_equal_approx(screen), "%s: the screen has another shape: %s" % [about, board.screen])
+				_check(board.cells.all(func(cell: Rect2) -> bool: return cell.is_finite() and cell.size.x > Quarters.STRIP and cell.size.y > Quarters.LOWEST), "%s: somebody has hardly any room: %s" % [about, board.cells])
+				_check(range(players).all(func(place: int) -> bool: return board.lines(place, board.largest(), [0, 0], 4) != null), "%s: two lines of cards have no room" % about)
+				var layout := TableLayout.new(players, 0)
+				layout.facing = true
+				layout.shape = board
+				var view := {"battlefield": [], "combat": []}
+				for seat in players:
+					for i in 40:
+						view.battlefield.append(_permanent(seat * 100 + i, seat, ["creature", "land", "artifact"][i % 3], i % 5 == 0))
+				# A single card with so many others under it that nobody has the room for it
+				for i in 40:
+					view.battlefield.append(_permanent(900 + i, 0, "artifact").merged({"attached_to": 0}, true))
+				var places := layout.battlefield(view)
+				_check(places.size() == view.battlefield.size() and places.values().all(func(one: Dictionary) -> bool: return (one.place as Transform3D).is_finite() and absf(one.place.basis.determinant()) > 0), "%s: a card has no place" % about)
+				_check(range(players).all(func(seat: int) -> bool: return layout.piles.all(func(which: String) -> bool: return layout.pile(seat, which).is_finite())), "%s: a pile has no place" % about)
 
 
 ## The name and the life of everybody have their place in their part, and a point there belongs to them.

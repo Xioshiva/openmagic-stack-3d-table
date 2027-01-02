@@ -335,7 +335,19 @@ class Rows:
 				_try(board, place, high, piles, [[0, back, front], [3, 0, back]])
 				if _shows == 1:
 					return 1
+		if _shows < 0 and high <= Quarters.LOWEST:
+			# All in one line, as in a hand that is much too full.
+			_kinds = [[], [], _kinds[2] + _kinds[1] + _kinds[0], []]
+			_long[2] = _joined(_long[2], _joined(_long[1], _long[0]))
+			_above[2] = _above[2] + _above[1] + _above[0]
+			_try(board, place, high, piles, [[0, 1, 0], [1, 1, 0], [2, 0, 1]])
 		return _shows
+
+	static func _joined(first: PackedFloat32Array, then: PackedFloat32Array) -> PackedFloat32Array:
+		var out := first.duplicate()
+		for i in range(1, then.size()):
+			out.append(first[-1] + then[i])
+		return out
 
 	## Each of `ways` is which kind, the first line for it, and how many lines it may have.
 	func _try(board: Quarters, place: int, high: float, piles: int, ways: Array) -> void:
