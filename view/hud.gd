@@ -551,10 +551,9 @@ static func beside_corner(corner: Rect2, names: Array[Rect2], right: float, size
 	return at
 
 
-## How much larger a picture of this width gets while it is new. In the essential view it stays beside the board, where the
-## name and the life of a player are.
-static func grows_to(width: float, beside_board: bool) -> float:
-	return clampf((Quarters.LEFT - 4 - AT_EDGE) / width, 1, CLOSE) if beside_board else CLOSE
+## How much larger a picture gets while it is new, if it has so much room. No room is asked for if it is zero.
+static func grows_to(size: Vector2, room := Vector2.ZERO) -> float:
+	return clampf(minf(room.x / size.x, room.y / size.y), 1, CLOSE) if room else CLOSE
 
 
 ## From where a picture grows by CLOSE, so that it neither ends below this nor begins above the screen: how far below its
@@ -641,8 +640,10 @@ func _show_play(play: Dictionary) -> void:
 	if _ability:
 		return
 	_showcase.scale = Vector2.ONE * 0.9
+	# In the essential view it stays between the log and the steps, beside the board with the names and the life totals.
+	var room := Vector2(Quarters.LEFT - 4 - AT_EDGE, _turn.global_position.y - _above_steps()) if _essential else Vector2.ZERO
 	_comes_close = create_tween()
-	_comes_close.tween_property(_showcase, "scale", Vector2.ONE * grows_to(_showcase.size.x, _essential), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_comes_close.tween_property(_showcase, "scale", Vector2.ONE * grows_to(_showcase.size, room), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_comes_close.tween_interval(CLOSE_FOR)
 	_comes_close.tween_property(_showcase, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 

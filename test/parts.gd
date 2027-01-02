@@ -614,9 +614,9 @@ func _test_abilities() -> void:
 		var from := Hud.grows_from(top, 430, 700)
 		var begins := top + from * (1 - Hud.CLOSE)
 		_check(begins >= 7.9 and (begins + 430 * Hud.CLOSE <= 700.1 or is_equal_approx(begins, 8) or from == 430), "what comes close at %d goes over the edge: from %f to %f" % [top, begins, begins + 430 * Hud.CLOSE])
-	var beside := Hud.grows_to(Hud.SHOWCASE_LEFT.x, true)
-	_check(beside > 1 and Hud.AT_EDGE + Hud.SHOWCASE_LEFT.x * beside < Quarters.LEFT, "what comes close covers a name in the essential view")
-	_check(Hud.grows_to(Hud.SHOWCASE.x, false) == Hud.CLOSE, "what others play does not come close")
+	_check(Hud.grows_to(Vector2(200, 400), Vector2(220, 480)) == 1.1, "what comes close is larger than its room")
+	_check(Hud.grows_to(Vector2(200, 400), Vector2(220, 390)) == 1.0, "what comes close gets smaller")
+	_check(Hud.grows_to(Hud.SHOWCASE) == Hud.CLOSE, "what others play does not come close")
 	hud.queue_free()
 	await process_frame
 	var places: Array[Vector2] = [Vector2(1300, 64), Vector2(178, 64)]
