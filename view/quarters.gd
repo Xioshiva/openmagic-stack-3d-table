@@ -3,7 +3,8 @@ extends TableShape
 ## The board of the essential view. It is made for the screen and not for people who sit around it: everybody has an equal
 ## part of it, like four who each take a quarter of a square table. We are at the bottom left, and turns go around the way
 ## the hands of a clock do. In every part the lands lie at the outer edge and the creatures towards the middle, and a strip
-## beside them has the name, the life and the piles of that player.
+## at the left has the name and the life of that player. All cards are equally large, also those on the piles, which lie
+## on the same lines as the others.
 ##
 ## Everything here is in pixels of the screen first. `at` makes them places on the table.
 
@@ -23,9 +24,14 @@ const INSIDE := 9.0
 const STRIP := 136.0
 const NAME := 84.0
 const LIFE := 70.0
-## A card on a pile.
-const PILE := Vector2(50, 70)
-const PILE_GAP := 7.0
+## Between two lines of cards, and between two piles.
+const GAP := 7.0
+## Those who fight step forward by so much.
+const STEP := 13.0
+## How high a card is at most, and at least.
+const HIGHEST := 200.0
+const LOWEST := 52.0
+const PILES: Array[String] = ["command", "library", "graveyard", "exile"]
 
 ## The size of the screen, and how many metres one pixel is.
 var screen: Vector2
@@ -35,15 +41,22 @@ var cells: Array[Rect2] = []
 var names: Array[Rect2] = []
 
 
+## Where cards of one size lie in the part of one player. The first line is at the outer edge.
+class Lines:
+	## How high the middle of the cards is on the screen, and where the room beside the piles begins and ends.
+	var high: Array[float] = []
+	var from: Array[float] = []
+	var to := 0.0
+	## The middle of each pile.
+	var piles: Array[Vector2] = []
+
+
 func _init(how_many: int, on_screen: Vector2) -> void:
 	super(how_many)
 	name = "Quarters"
 	screen = on_screen
 	dot = 2 * FAR * tan(deg_to_rad(FOV) / 2) / screen.y
-	size = PILE.x * dot / Card3D.WIDTH
-	least = 52 * dot / Card3D.HEIGHT
-	most = 200 * dot / Card3D.HEIGHT
-	step = Vector2(0.013, 0.004)
+	step = Vector2(0.013, 0.002)
 	seats.clear()
 	turns.clear()
 	fields.clear()
@@ -64,6 +77,11 @@ func _init(how_many: int, on_screen: Vector2) -> void:
 	cells.append_array(bottom)
 	for place in cells.size():
 		_settle(place, place > 0 and place <= across)
+	most = largest() * dot / Card3D.HEIGHT
+	size = most
+	least = LOWEST * dot / Card3D.HEIGHT
+	for place in cells.size():
+		put_piles(place, lines(place, largest(), [0, 0], PILES.size()), PILES)
 
 
 static func _row(room: Rect2, count: int) -> Array[Rect2]:
@@ -84,26 +102,80 @@ func _settle(place: int, at_top: bool) -> void:
 	fields.append(Rect2(-field.size * dot / 2, field.size * dot))
 	middles.append(Rect2())
 	alone.append(Rect2())
-	# From the outer edge towards the middle: the name, the life, the piles.
+	# From the outer edge towards the middle: the name and the life, and beyond them there may be room for a pile.
 	var outer := cell.position.y if at_top else cell.end.y
 	var inwards := 1.0 if at_top else -1.0
-	var strip := cell.position.x + STRIP / 2
-	var far := INSIDE
 	names.append(Rect2(cell.position.x + INSIDE / 2, outer + INSIDE if at_top else outer - INSIDE - NAME, STRIP - INSIDE, NAME))
-	if place > 0:
-		far += NAME
-	var there := {"life": Vector2(strip, outer + inwards * (far + LIFE / 2))}
-	far += LIFE + PILE.y / 2
-	for row: Array in [["library", "graveyard"], ["command", "exile"]]:
-		for i in 2:
-			there[row[i]] = Vector2(strip + (i - 0.5) * (PILE.x + PILE_GAP), outer + inwards * far)
-		far += PILE.y + PILE_GAP
-	var to_seat := seats[-1].affine_inverse()
-	for which: String in there:
-		var on_table := at(there[which])
-		var own := to_seat * Vector3(on_table.x, 0, on_table.y)
-		there[which] = Vector2(own.x, own.z)
-	piles.append(there)
+	piles.append({"life": in_space(place, Vector2(cell.position.x + STRIP / 2, outer + inwards * (_covered(place) - LIFE / 2)))})
+
+
+## How much of the strip the name and the life need, from the outer edge on. Our own name is beside the hand.
+func _covered(place: int) -> float:
+	return INSIDE + LIFE + (NAME if place > 0 else 0.0)
+
+
+## How high cards can be so that two lines of them always fit.
+func largest() -> float:
+	return minf(HIGHEST, (_deep() - GAP) / 2)
+
+
+## How high the room for the lines is in the smallest part.
+func _deep() -> float:
+	return cells.map(func(cell: Rect2) -> float: return cell.size.y).min() - 2 * INSIDE - STEP
+
+
+## How many lines there can be for cards that are so high.
+func most_lines(place: int, high: float) -> int:
+	return floori((cells[place].size.y - 2 * INSIDE - STEP + GAP) / (high + GAP) + 0.001)
+
+
+## The lines for cards that are so high, or null if there is no room. What is attached to them looks out above them by so
+## much on each line. So many piles lie beyond the life total if they fit there, and otherwise beside the cards, from the
+## outer edge on.
+func lines(place: int, high: float, above: PackedFloat32Array, many: int) -> Lines:
+	var out := Lines.new()
+	var cell := cells[place]
+	var at_top := turns[place] != 0
+	var wide := high * Card3D.WIDTH / Card3D.HEIGHT
+	var strip := maxf(STRIP, wide + 2 * INSIDE)
+	var count := above.size()
+	var apart := cell.size.y - 2 * INSIDE - STEP - count * high
+	for i in count:
+		apart -= above[i]
+	apart /= maxi(count - 1, 1)
+	if apart < (GAP - 0.01 if count > 1 else 0.0):
+		return null
+	var beside: Array[int] = []
+	beside.resize(count)
+	var from_edge := INSIDE
+	for i in count:
+		if at_top:
+			from_edge += above[i]
+		out.high.append(cell.position.y + from_edge + high / 2 if at_top else cell.end.y - from_edge - high / 2)
+		if out.piles.size() < many and from_edge >= _covered(place):
+			out.piles.append(Vector2(cell.position.x + strip / 2, out.high[i]))
+		from_edge += high + apart + (0.0 if at_top else above[i])
+	while out.piles.size() < many:
+		for i in mini(count, many - out.piles.size()):
+			out.piles.append(Vector2(cell.position.x + strip + beside[i] * (wide + GAP) + wide / 2, out.high[i]))
+			beside[i] += 1
+	for i in count:
+		out.from.append(cell.position.x + strip + beside[i] * (wide + GAP) + (GAP if beside[i] else 0.0))
+	out.to = cell.end.x - INSIDE
+	return out
+
+
+## Puts the piles with these names there.
+func put_piles(place: int, where: Lines, which: Array[String]) -> void:
+	for i in which.size():
+		piles[place][which[i]] = in_space(place, where.piles[i])
+
+
+## A point of the screen in the own space of a player.
+func in_space(place: int, point: Vector2) -> Vector2:
+	var there := at(point)
+	var own := seats[place].affine_inverse() * Vector3(there.x, 0, there.y)
+	return Vector2(own.x, own.z)
 
 
 ## Where this point of the screen is on the table while the whole board is to be seen.

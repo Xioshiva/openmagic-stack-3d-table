@@ -136,9 +136,10 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   you have begun, such as an attack, goes on.
 - The essential view has nothing but what a game needs. Everybody has an equal part of the screen, like four who each take a
   quarter of a square table: you at the bottom left, and the others as the clock goes, as many as there are. In each part
-  the lands lie at the outer edge and the creatures towards the middle, as large as they fit, and a strip at the left has
-  the name, the hand, the life and the piles. Attackers stay there too, and arrows show whom they attack. The part of
-  whoever's turn it is shines, and that of a player who is out turns grey.
+  the lands lie at the outer edge and the creatures towards the middle, and the name, the hand and the life are at the left,
+  next to the piles. All cards of everybody are equally large, also those on a library or a graveyard, and as large as they
+  fit. Attackers stay where they are, and arrows show whom they attack. The part of whoever's turn it is shines, and that of
+  a player who is out turns grey.
 - The view from above shows the table without the island, the characters and the room. In both of these views all cards are
   upright for you, and the names with the sizes of the hands and libraries always show. They do not turn or tilt. The
   wheel goes closer to what is under the mouse, and the mouse buttons and W A S D then move the board.

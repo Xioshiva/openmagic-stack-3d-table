@@ -992,17 +992,15 @@ func _test_quarters() -> void:
 				if seat != 1:
 					strip.append(board.names[layout.place_of(seat)])
 				strip.append(Rect2(board.on_screen(_flat(layout.life(seat))), Vector2.ZERO).grow(30))
-				for which: String in ["library", "graveyard", "exile", "command"]:
-					strip.append(_bounds(board, [layout.pile(seat, which)]))
 				for i in strip.size():
 					_check(cell.encloses(strip[i]) and strip[i].end.x <= cell.position.x + Quarters.STRIP, "part %d of the strip of seat %d is somewhere else %s: %s" % [i, seat, about, strip[i]])
-					for k in i:
-						_check(not strip[i].intersects(strip[k]), "parts %d and %d of the strip of seat %d lie on each other %s" % [k, i, seat, about])
+				_check(strip.size() < 2 or not strip[0].intersects(strip[1]), "the name and the life of seat %d lie on each other %s" % [seat, about])
 				for point: Vector2 in [cell.get_center(), cell.position + cell.size * 0.05, cell.end - cell.size * 0.05]:
 					var there := board.at(point)
 					_check(layout.seat_on(Vector3(there.x, 0, there.y)) == seat, "a point in the part of seat %d is not theirs %s" % [seat, about])
 			_check(layout.seat_on(Vector3(board.at(Vector2(60, 300)).x, 0, 0)) == -1, "the list of the steps belongs to somebody " + about)
-			for many: Array in [[0, 0, 0], [1, 2, 0], [5, 4, 2], [9, 7, 4], [22, 12, 8]]:
+			for many: Array in [[0, 0, 0], [1, 2, 0], [0, 3, 3], [5, 4, 2], [9, 7, 4], [22, 12, 8]]:
+				layout.piles.assign(["library", "graveyard"] if many[0] == 5 else Quarters.PILES)
 				_test_part(layout, board, many, "%s, %s cards" % [about, many])
 
 
@@ -1022,16 +1020,29 @@ func _test_part(layout: TableLayout, board: Quarters, many: Array, about: String
 		for seat in range(1, layout.players):
 			view.combat.append({"attacker": seat * 1000, "defender": {"player": 0}, "blockers": []})
 	var places := layout.battlefield(view)
+	var large := Vector2(Card3D.WIDTH, Card3D.HEIGHT) * layout.size / board.dot
+	_check(large.y >= (80.0 if many[0] < 9 else 64.0 if many[0] < 20 else Quarters.LOWEST), "cards are too small to read %s: %s" % [about, large])
 	for seat in layout.players:
 		var cell := board.cells[layout.place_of(seat)]
-		cell = cell.grow_individual(-Quarters.STRIP, 0, 0, 0)
 		var all: Array = view.battlefield.filter(func(c: Dictionary) -> bool: return c.now.controller == seat)
+		# The name, the life and the piles belong to nobody else, and neither does what lies above them.
+		var taken: Array[Rect2] = [Rect2(board.on_screen(_flat(layout.life(seat))), Vector2.ZERO).grow(30)]
+		if seat != layout.me:
+			taken.append(board.names[layout.place_of(seat)])
+		for which in layout.piles:
+			var seen := _bounds(board, [layout.pile(seat, which)])
+			_check(seen.size.is_equal_approx(large), "the %s of seat %d is not as large as other cards %s: %s" % [which, seat, about, seen.size])
+			_check(cell.encloses(seen), "the %s of seat %d is not in their part %s: %s in %s" % [which, seat, about, seen, cell])
+			for other in taken:
+				_check(not seen.intersects(other), "the %s of seat %d lies on something else %s" % [which, seat, about])
+			taken.append(seen)
 		var lowest := {"creature": [INF, -INF], "land": [INF, -INF]}
 		for c: Dictionary in all:
 			var place: Transform3D = places[c.id].place
 			var seen := _bounds(board, [place])
 			_check(cell.grow(3).encloses(seen), "%s %d of seat %d is not in their part %s: %s in %s" % [c.now.types[0], c.id, seat, about, seen, cell])
-			_check(minf(seen.size.x, seen.size.y) > (36 if many[0] < 20 else 30), "%s %d of seat %d is too small to read %s: %s" % [c.now.types[0], c.id, seat, about, seen.size])
+			_check(seen.size.is_equal_approx(Vector2(large.y, large.x) if c.tapped else large), "%s %d of seat %d is not as large as other cards %s: %s" % [c.now.types[0], c.id, seat, about, seen.size])
+			_check(taken.all(func(other: Rect2) -> bool: return not seen.grow(-3).intersects(other)), "%s %d of seat %d lies on a pile, the life or the name %s" % [c.now.types[0], c.id, seat, about])
 			var up := -place.basis.z.normalized()
 			_check(up.dot(Vector3.RIGHT if c.tapped else Vector3.FORWARD) > 0.999, "%s %d of seat %d does not lie upright %s" % [c.now.types[0], c.id, seat, about])
 			if lowest.has(c.now.types[0]):
@@ -1043,7 +1054,8 @@ func _test_part(layout: TableLayout, board: Quarters, many: Array, about: String
 				for other: Dictionary in all:
 					if other.id < c.id and other.attached_to == null:
 						var both := seen.intersection(_bounds(board, [places[other.id].place]))
-						_check(minf(both.size.x, both.size.y) < 14, "%d and %d of seat %d lie on each other %s: %s" % [other.id, c.id, seat, about, both.size])
+						var hidden := both.get_area() / large.x / large.y
+						_check(hidden < (0.25 if many[0] < 9 else 0.62), "%d and %d of seat %d lie on each other %s: %s" % [other.id, c.id, seat, about, hidden])
 		if many[0] and many[1]:
 			_check(lowest.creature[1] < lowest.land[0] if board.turns[layout.place_of(seat)] == 0 else lowest.creature[0] > lowest.land[1], "the lands of seat %d are not at the outer edge %s: %s" % [seat, about, lowest])
 

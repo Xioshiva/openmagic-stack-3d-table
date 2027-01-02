@@ -314,10 +314,18 @@ func _show_turn() -> void:
 		# From above, the part of a player who is out turns grey.
 		colors.append(Plain.OUT if plain and game.state.view.players[seat].lost else color_of(seat))
 		_lives[seat].active = seat == game.state.view.active
-	var piles: Array[String] = ["library", "graveyard", "exile"]
+	_places.show_for(_layout, colors, _kinds_of_piles(), game.state.view.active, plain)
+
+
+## The piles that this game has. In the essential view, where every pile takes room from other cards, exile is there as soon
+## as somebody has a card in it.
+func _kinds_of_piles() -> Array[String]:
+	var out: Array[String] = ["library", "graveyard"]
 	if game.state.view.players.any(func(p: Dictionary) -> bool: return p.get("commanders") or _command(p) or p.get("attractions_left")):
-		piles.append("command")
-	_places.show_for(_layout, colors, piles, game.state.view.active, plain)
+		out.push_front("command")
+	if not _layout.is_flat() or game.state.view.exile:
+		out.append("exile")
+	return out
 
 
 ## Keeps cards the same thing when they change zones, although the engine numbers them anew.
@@ -345,9 +353,13 @@ func _place_cards() -> void:
 	var picked := game.fight.picked
 	_fights = _combat()
 	_foes = game.fight.targets()
-	if _laid_for.is_empty() or not _same_cards(on_table, _laid_for[0]) or _laid_for[1] != _fights or _laid_for[2] != picked or _laid_for[3] != _layout.facing or _laid_for[4] != _layout.shape:
+	var piles := _kinds_of_piles()
+	if _laid_for.is_empty() or not _same_cards(on_table, _laid_for[0]) or _laid_for[1] != _fights or _laid_for[2] != picked or _laid_for[3] != _layout.facing or _laid_for[4] != _layout.shape or _laid_for[5] != piles:
+		_layout.piles = piles
 		_laid = _layout.battlefield(view.merged({"battlefield": on_table, "combat": _fights, "picked": picked}, true))
-		_laid_for = [on_table, _fights.duplicate(true), picked.duplicate(), _layout.facing, _layout.shape]
+		_laid_for = [on_table, _fights.duplicate(true), picked.duplicate(), _layout.facing, _layout.shape, piles]
+		# In the essential view the piles lie on the same lines.
+		_piled.clear()
 	var places := _laid
 	for c: Dictionary in on_table:
 		var place: Transform3D = places[c.id].place
