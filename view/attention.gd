@@ -50,7 +50,7 @@ func _process(delta: float) -> void:
 	if view:
 		_watch_mouse(delta)
 	for i in moving.size():
-		var there: Variant = moving[i].call()
+		var there: Variant = _find(moving[i])
 		if there != null and not _follows.has(i):
 			notice(moving[i], 0.04, 1.6, [], 0.8)
 			_follows[i] = true
@@ -64,12 +64,17 @@ func _process(delta: float) -> void:
 				mind.sudden = []
 				mind.left = 0
 		mind.left -= delta
-		var there: Variant = mind.now[0].call() if mind.now else null
+		var there: Variant = _find(mind.now[0]) if mind.now else null
 		if mind.left <= 0 or there == null:
 			there = _next(mind)
 		if there != null:
 			mind.who.looking_at = there
 			mind.who.wide = mind.now[1]
+
+
+## Where this function says, or null. What gave it may be gone, such as the opening, which a click ends early.
+static func _find(where: Callable) -> Variant:
+	return where.call() if where.is_valid() else null
 
 
 ## Something happens at a point that this function finds. All but these seats notice it, if they do.
@@ -133,7 +138,7 @@ func _next(mind: Mind) -> Variant:
 			break
 		mind.now = mind.plan.pop_front()
 		mind.left = mind.now[2]
-		var there: Variant = mind.now[0].call()
+		var there: Variant = _find(mind.now[0])
 		if there != null:
 			return there
 	mind.left = 0.5

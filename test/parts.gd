@@ -5138,6 +5138,12 @@ func _test_opening() -> void:
 		await process_frame
 		opening._process(0.05)
 	_check(main._board.position.y < -0.1, "the island rises")
+	# Somebody has just looked up when a key ends it.
+	opening._present(1)
+	var eyes: Attention = main.view.attention
+	eyes._process(0.5)
+	var from_there := opening._home_at
+	_check(Attention._find(from_there) != null, "what gives a point is not asked")
 	var key := InputEventKey.new()
 	key.keycode = KEY_SPACE
 	key.pressed = true
@@ -5145,6 +5151,10 @@ func _test_opening() -> void:
 	await process_frame
 	await process_frame
 	_begun(main, "a key ends the opening")
+	_check(Attention._find(from_there) == null, "what is gone still gives a point")
+	for i in 4:
+		eyes._process(0.6)
+	_check(eyes._minds.all(func(mind: Attention.Mind) -> bool: return mind.left > 0), "after the opening, somebody looks at nothing else any more")
 	# As in a game from the disk, which brings its answers to triggers
 	main._played.answers = {"a": {"answer": "yes", "ways": ["yes", "no"], "name": "A card", "text": ""}}
 	main.play_again()
