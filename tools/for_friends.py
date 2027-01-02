@@ -11,7 +11,7 @@ Only files that git knows get into it, so looks with their models and pictures s
 committed yet goes into the zip as CHANGES.diff, because whoever gets the program has to be able to get its source. NOTE is a
 sentence about this version for START-HERE.txt.
 
-Both programs share CardTable.pck, which has everything but the programs and the rules engine.
+Both programs share TappedOutIsle.pck, which has everything but the programs and the rules engine.
 """
 import os
 import pathlib
@@ -32,7 +32,7 @@ WINDOWS = "x86_64-pc-windows-msvc" if ON_WINDOWS else "x86_64-pc-windows-gnu"
 # Takes longer to build than usual, and makes the library smaller.
 SMALL = {"CARGO_PROFILE_RELEASE_LTO": "fat", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "1", "CARGO_PROFILE_RELEASE_STRIP": "symbols"}
 # What may be started on Linux.
-STARTS = ("start-on-linux.sh", "CardTable.x86_64")
+STARTS = ("start-on-linux.sh", "TappedOutIsle.x86_64")
 
 
 def run(*command, **more):
@@ -59,14 +59,14 @@ def build_engine(into):
 
 
 def export(godot, source, folder):
-    """Both programs, with one CardTable.pck for both."""
+    """Both programs, with one TappedOutIsle.pck for both."""
     run(godot, "--headless", "--path", source, "--import")
     packs = []
-    for preset, program in (("Windows", "CardTable.exe"), ("Linux", "CardTable.x86_64")):
+    for preset, program in (("Windows", "TappedOutIsle.exe"), ("Linux", "TappedOutIsle.x86_64")):
         run(godot, "--headless", "--path", source, "--export-release", preset, folder / program)
-        packs.append((folder / "CardTable.pck").read_bytes())
+        packs.append((folder / "TappedOutIsle.pck").read_bytes())
     if packs[0] != packs[1]:
-        sys.exit("The two programs need different CardTable.pck files, so they cannot share one.")
+        sys.exit("The two programs need different TappedOutIsle.pck files, so they cannot share one.")
 
 
 def add_texts(godot, folder, note):
@@ -94,7 +94,7 @@ def add_texts(godot, folder, note):
 
 def check(folder):
     """Lets the program for this system play a game by itself."""
-    program = folder / ("CardTable.exe" if ON_WINDOWS else "CardTable.x86_64")
+    program = folder / ("TappedOutIsle.exe" if ON_WINDOWS else "TappedOutIsle.x86_64")
     said = run(program, "--headless", "--", "--check", stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
     if "check: ok" not in said or "SCRIPT ERROR" in said:
         sys.exit(said)
@@ -119,7 +119,7 @@ def main():
         sys.exit(__doc__)
     godot, out = sys.argv[1:3]
     with tempfile.TemporaryDirectory() as place:
-        source, folder = pathlib.Path(place, "source"), pathlib.Path(place, "CardTable")
+        source, folder = pathlib.Path(place, "source"), pathlib.Path(place, "TappedOutIsle")
         for name in git("ls-files", "-z").split("\0"):
             if name and (ROOT / name).is_file():
                 (source / name).parent.mkdir(parents=True, exist_ok=True)
