@@ -206,11 +206,10 @@ func _show_out(seat: int, wait: float) -> void:
 	_out[seat] = true
 	var eyes := view.attention
 	_later(wait, func() -> void:
-		# From above nobody is seen, and nobody moves. Their picture weeps instead, and when we look from a seat again, all
-		# this is long over.
+		# From above nobody moves. When we look from a seat again, all this is long over.
 		view.people[seat].give_up(view.plain, view.effects.strong)
-		if view.plain and view.effects.strong:
-			view.hud.mourn(seat, view.middle_from_above.bind(seat)))
+		if view.effects.strong:
+			view.hud.mourn(seat, view.mourned_at.bind(seat)))
 	eyes.notice(eyes.face(seat), 0.09, 2.6, [seat], 1.0, wait + 0.4)
 	eyes.turn_to(seat, eyes.before(seat), 0.2, 4.0, wait + 0.6)
 	# The flames need a moment to go out.
@@ -416,7 +415,8 @@ func _show_keywords(about: Dictionary, wait: float) -> void:
 		var later := KeywordMoments.POISONED if by and by.powers & CardPowers.DEATHTOUCH else 0.0
 		view.moments.withstand(target, by.goal.origin if by else target.goal.origin + Vector3.FORWARD, wait + later)
 		_stir(target, CardPowers.INDESTRUCTIBLE, wait + later)
-	if not by or not by.powers:
+	# What was hit can be gone already, and then there is no place for any of this.
+	if not by or not by.powers or not target and not about.to.has("player"):
 		return
 	if by.powers & CardPowers.DEATHTOUCH and target and target.data and "creature" in target.data.now.types and view.effects.strong:
 		view.moments.poison(target, wait)

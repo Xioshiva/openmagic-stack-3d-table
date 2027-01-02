@@ -14,6 +14,10 @@ signal picked_put_back
 signal plan_cleared
 signal fight_confirmed
 signal order_confirmed
+## The hand is kept, if the cards that it costs are chosen first. Then not yet, or for good.
+signal keep_wanted
+signal mulligan_wanted_again
+signal mulligan_ended
 signal pile_wanted(seat: int, which: String)
 signal concede_wanted
 signal take_back
@@ -49,6 +53,8 @@ const PREVIEW := Vector2(286, 400)
 const SHOWCASE := Vector2(257, 360)
 ## How many lines of the log are always there to read.
 const LAST_LINES := 3
+## As TableLayout.QUESTION, while there are hints above the question.
+const GUIDED := 446.0
 
 var faces: CardFaces
 var colors: Array[Color] = []
@@ -68,6 +74,8 @@ var _showcase_shows := {}
 var _showcase_until := 0
 var _showcase_on := false
 var _preview_right := false
+## How far up from the lower edge the card in the hand reaches that the words are about, or 0.
+var _preview_over := 0.0
 var _nudge: Tween
 ## The big words that are there now.
 var _announced: Array[Label] = []
@@ -231,6 +239,9 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 	if game.fight.is_on():
 		_show_fight(game)
 		return
+	if game.mulligan.is_on():
+		_show_mulligan(game.mulligan)
+		return
 	if game.state.can_take_back:
 		Style.sign(_add_button("Take back", func() -> void: take_back.emit()), "untap")
 	if game.order.is_on():
@@ -246,6 +257,9 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 		return
 	for i in plain.size():
 		var o: Dictionary = plain[i]
+		if TableGame.choice_of(o) == "keep" and game.mulligan.need:
+			_add_button(Wording.button(game, o), keep_wanted.emit, true)
+			continue
 		var last := TableGame.choice_of(o) in ["pass", "done", "keep", "auto_pay", "yes"]
 		_add_button(Wording.button(game, o), func() -> void: chosen.emit(o), last and not _main and not Wording.gives_up(game, o))
 	var again := game.asks_again()
@@ -255,6 +269,17 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 			_add_button(Answers.WORDS[answer], func() -> void: always.emit(answer)).tooltip_text = "Whenever this ability asks, until the game is over. You can change it in the options, under Gameplay"
 	if answered:
 		_add_button("Ask me again", func() -> void: always.emit(""))
+
+
+## Which cards go to the bottom for a mulligan: they are clicked in the hand, and nothing counts before the button for it.
+func _show_mulligan(plan: MulliganPlan) -> void:
+	if plan.can_go_back:
+		Style.sign(_add_button("Back", mulligan_wanted_again.emit), "untap")
+	var end := _add_button("End mulligan", mulligan_ended.emit, true)
+	end.disabled = not plan.is_done()
+	if end.disabled:
+		end.tooltip_text = "First choose what goes to the bottom of your library"
+		_main = null
 
 
 ## Who attacks or blocks: first a creature, then whom it fights, and at the end one button for all of it.
@@ -271,8 +296,8 @@ func _show_fight(game: TableGame) -> void:
 			_add_button("Pick all", func() -> void: rest_picked.emit())
 		_add_button("Put it back" if plan.picked.size() == 1 else "Put them back", func() -> void: picked_put_back.emit())
 		return
-	if plan.attacks() and plan.rest().size() > 1:
-		Style.sign(_add_button("Attack with all" if plan.everybody().size() == 1 else "Pick all" if plan.size() == 0 else "Pick the others", func() -> void: rest_picked.emit()), "attack")
+	if plan.attacks() and plan.rest():
+		Style.sign(_add_button("Attack with the others" if plan.size() else "Attack with all", func() -> void: rest_picked.emit()), "attack")
 	if plan.size():
 		Style.sign(_add_button("Start over", func() -> void: plan_cleared.emit()), "untap")
 	for o: Dictionary in game.state.decision.options:
@@ -375,6 +400,11 @@ func tell_about(seat: int, all := false, unseen: Array[int] = [], named: Array[i
 ## Whether the question or the steps of the turn lie over this point of the screen.
 func covers(point: Vector2) -> bool:
 	return [_prompt, _phases].any(func(one: Control) -> bool: return one.is_visible_in_tree() and one.get_global_rect().has_point(point))
+
+
+## How much of the lower edge the question covers at the right, in pixels. Hints for a first game make it wider.
+func covered_at_right() -> float:
+	return GUIDED if guide else TableLayout.QUESTION
 
 
 ## Puts every name above or beside its character, and one's own into the corner.
@@ -490,16 +520,19 @@ func fade_showcase(stays: bool, delta: float) -> void:
 
 # ---- A big view of one card ----
 
-## `on_right` for a card at the left, so that its picture does not cover it.
-func preview(card: Dictionary, on_right := false) -> void:
+## `on_right` for a card at the left, so that its picture does not cover it. A card that is large on the screen already, and
+## reaches so many pixels up from the lower edge, needs only the words.
+func preview(card: Dictionary, on_right := false, in_hand := 0.0) -> void:
 	_shown_card = card
-	if card and on_right != _preview_right:
-		_put_preview(on_right)
+	if card and (on_right != _preview_right or in_hand != _preview_over):
+		_put_preview(on_right, in_hand)
 	_refresh_preview()
 
 
-func _put_preview(on_right: bool) -> void:
+func _put_preview(on_right: bool, over := 0.0) -> void:
 	_preview_right = on_right
+	_preview_over = over
+	_preview.visible = over == 0
 	_preview.custom_minimum_size = PREVIEW
 	_preview_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN if on_right else Control.GROW_DIRECTION_END
 	_preview_box.grow_vertical = Control.GROW_DIRECTION_END if on_right else Control.GROW_DIRECTION_BOTH
@@ -511,6 +544,12 @@ func _put_preview(on_right: bool) -> void:
 		# Beside the steps and their marks.
 		_preview_box.offset_left += 162
 		_preview_box.offset_right += 162
+	if over:
+		_preview_box.anchor_top = 1
+		_preview_box.anchor_bottom = 1
+		_preview_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_preview_box.offset_bottom = -over - 24
+		_preview_box.offset_top = _preview_box.offset_bottom
 
 
 func previews(card: Variant) -> bool:
@@ -539,7 +578,7 @@ func _explain() -> void:
 		var high := func(words: Label, text: String) -> float:
 			return words.get_theme_font("font").get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, _explained.custom_minimum_size.x, words.get_theme_font_size("font_size")).y + 4
 		# At the right, the question is below it.
-		var room: float = _root.size.y - _preview.custom_minimum_size.y - high.call(_preview_text, _preview_text.text) - (100.0 + _prompt.size.y if _preview_right else 70.0)
+		var room: float = _root.size.y - (_preview_over if _preview_over else _preview.custom_minimum_size.y) - high.call(_preview_text, _preview_text.text) - (100.0 + _prompt.size.y if _preview_right else 70.0)
 		for line in Keywords.lines(_shown_card):
 			room -= high.call(_explained, line)
 			if room > 0:
@@ -831,7 +870,7 @@ func announce(text: String) -> void:
 
 ## The face of somebody who is out, large and in tears, for a moment. `where` is as in Sorrow.
 func mourn(seat: int, where: Callable) -> void:
-	if seat < portraits.size() and portraits[seat]:
+	if seat < portraits.size() and portraits[seat] and where.call() != null:
 		var face := Sorrow.new(portraits[seat], clampf(_root.size.y * 0.24, 120, 260), where)
 		_root.add_child(face)
 		# Below the names, the question and the menus.

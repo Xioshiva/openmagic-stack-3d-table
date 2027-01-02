@@ -66,6 +66,10 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - Lists from other programs and websites work as they are, with set codes, foil marks and categories. Above the field, the table
   says what it read. From Archidekt and MTGTop8, which allow it, the table gets the deck itself: put the link to the deck there
   and press **Load**. For other sites, such as Moxfield, export the deck there, copy the list and paste it.
+- Your hand lies at the lower edge of the screen, half hidden, and is as large in every view. Go there with the mouse and it
+  slides up, and the card under the mouse is large enough to read. Under **Options**, **Size of my hand** makes it smaller or larger.
+- After a mulligan that costs cards, press **Keep this hand** and click the cards for the bottom of your library. Click one again
+  to take it back, or go **Back** and take another mulligan. Nothing counts before you press **End mulligan**.
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
   more than one way to use it, a menu opens.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
@@ -84,6 +88,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   choose now can be clicked there too.
 - Under the large picture of a card you read what its short words mean, such as flying or scry. Whoever knows them can switch off
   **Explain words on cards** in the options.
+- In a fight, whoever's turn it is, the game waits for you at every step in which you can use something: before anybody attacks,
+  before and after blocks, and after the damage. The question says what has happened, and the button what comes next. If
+  nobody attacks, it only waits before that.
 - **Stops** are steps where the game always waits for you. Click the marks beside a step at the left, one for your
   own turns and one for your opponents'. A stop also interrupts going on to a later step or to the next turn. They
   stay for the next game.
@@ -142,7 +149,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   key skips it. A game from the disk and another game with the same players have a shorter one.
 - A star whale with its calf, an airship and a ring of stardust fly around the table. The ring takes the colour of what
   is cast. Until a game begins, cards fly in it too.
-- The others hold as many cards as they have in hand, look into them now and then and pull one up while they think.
+- Everybody's character holds as many cards as they have in hand, and only their backs can be seen. Yours too, when you look from
+  another seat. The others look into them now and then and pull one up while they think.
 - The dice are for your hands only: grab one and throw it. The worlds and the dragon are for that too: click them.
 - Everybody's life is a fire in a bowl, in their colour. It burns lower the less life they have, flares up when that
   changes, and is out when they are.
@@ -177,13 +185,14 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   drag over the table.
 - Whoever is out of the game takes fright, sinks down with their face in their hands and weeps, while their fire goes out
   and their cards lie before them. The others look at them for a moment, and the game goes on at once. Without **blows,
-  sparks and the shaking view** in the options they only sink down. The small pictures beside the names mourn as well.
+  sparks and the shaking view** in the options they only sink down. From above, where nobody sits, their picture weeps over
+  their part of the table instead, and so does your own when you are out. The small pictures beside the names mourn as well.
 - **Journal**, also on J, tells everything that happened so far, with the time, the turn and the step: what was drawn,
   tapped, cast, countered, attacked with and lost. Point at the name of a card to see it. You can search, leave out kinds
   of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
   only tells what you were allowed to see, and a saved game keeps it.
 - **Options** has three pages. **Gameplay** sets whether mana is paid for you (Auto tap), whether your triggers are put in order for you, whether the steps of the turn
-  are shown (also on L), whether everyone's cards face you, how often you are asked and the pace, and lists all keys, by
+  are shown (also on L), whether everyone's cards face you, how often you are asked, the pace and the size of your hand, and lists all keys, by
   the names that they have on your keyboard. **Audio** has the volume of everything, the music, the effects and the room,
   and whether the table is heard while you use another window.
 - **Graphics** has the full screen, blows, sparks and the shaking view, and three levels. You can change each part
@@ -249,6 +258,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/signs.gd` | Draws own signs for mana, as letters of a font | Change the shapes |
 | `view/portraits.gd` | Round pictures of the characters, from a picture of each face | Take them with `looks/take_portraits.gd`, see [the README of looks](looks/README.md) |
 | `view/table_layout.gd` | Where cards lie, and how big they are | Change how rows are laid; the zones are in `looks/table_shape.gd` |
+| `view/hand_view.gd` | Your own hand on the screen, seen by a camera of its own | Change its sizes, at the top |
 | `view/table_story.gd` | Sounds, blows, sparks, faces and words for what happens | Change what an event does |
 | `view/attention.gd` | What every character looks at, each with a mind of their own | Change how likely each thing is, or call `notice` when something happens |
 | `view/opening.gd` | How a game begins: the island rises, everybody is shown and the cards are dealt | Change its times, or set `openings` in `main.gd` to `NEVER` |
@@ -256,6 +266,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `looks/arm.gd` | Bends an arm of a skeleton to a point, never further than a wrist goes, and closes its fingers around cards | Reuse it with any skeleton that has the bones in [the README of looks](looks/README.md) |
 | `looks/idle.gd` | What characters do who hold no cards or wait: how their hands lie, and habits such as stretching, scratching or nodding off | Add to `POSES` and `HABITS`, or set `rest` in your look |
 | `looks/tears.gd` | Tears that fall from the eyes of whoever is out of the game | Change their size and how they fall, or `give_up` in `table_character.gd` for the rest of it |
+| `view/sorrow.gd` | The weeping picture of whoever is out, for when their character is not to be seen | Change how long it stays, or its shader in `view/ui` |
 | `looks/dye.gd` | Gives a character other colours when it sits at the table a second time | Change its shader, or the colours under `again` in your look |
 | `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |

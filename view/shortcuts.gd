@@ -29,7 +29,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("pass_on", false, true) and not view._input.chosen_by_keys():
 		_go_on(false)
 	elif event.is_action_pressed("undo", false, true):
-		if game.state.can_take_back:
+		if game.mulligan.is_on():
+			view.plan_anew(game.mulligan.undo)
+		elif game.state.can_take_back:
 			game.take_back()
 		elif game.fight.size() or game.fight.picked:
 			view.plan_anew(game.fight.clear)

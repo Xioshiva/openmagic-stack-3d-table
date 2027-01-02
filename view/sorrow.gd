@@ -1,12 +1,13 @@
 class_name Sorrow
 extends TextureRect
 ## The round picture of somebody who is out, large over their part of the table: it hangs its head, loses its colours and
-## weeps, and fades away by itself. For the view from above, where no characters sit.
+## weeps, and fades away by itself. For the view from above, where no characters sit, and for one's own, who is not on the
+## screen.
 
 ## How long it is there, in seconds.
 const STAYS := 4.2
 
-## Where its middle is on the screen, or null once we look from somewhere else.
+## Where its middle is on the screen, or null once their character can be seen.
 var _where: Callable
 
 
