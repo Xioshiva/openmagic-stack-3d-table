@@ -232,7 +232,8 @@ impl RulesEngine {
         self.note(found).map(|f| dictionary(&f)).unwrap_or_default()
     }
 
-    /// Starts a game from `{"format", "seed", "seats": [{"name", "deck", "bot"}]}`.
+    /// Starts a game from `{"format", "seed", "seats": [{"name", "deck", "bot"}]}`. With `first_player`, that seat begins,
+    /// and without it somebody by chance.
     #[func]
     fn start(&mut self, setup: VarDictionary) -> bool {
         let started = self.begin(&setup.to_variant());
@@ -358,7 +359,12 @@ impl RulesEngine {
         let format = self.format(setup["format"].as_str().unwrap_or("sixty_card"))?;
         let seed = setup["seed"].as_i64().unwrap_or_default() as u64;
         let seats: Vec<Seat> = serde_json::from_value(setup["seats"].clone()).map_err(|e| e.to_string())?;
-        self.with_bots(Session::start(self.db.clone(), &format, seats, seed)?)
+        let first = setup["first_player"].as_u64();
+        if first.is_some_and(|p| p >= seats.len() as u64) {
+            return Err("nobody sits where the first player should".into());
+        }
+        let first = first.map(|p| PlayerId(p as u8));
+        self.with_bots(Session::start_with(self.db.clone(), &format, seats, seed, first)?)
     }
 
     fn with_bots(&self, session: Session) -> Outcome<Running> {
