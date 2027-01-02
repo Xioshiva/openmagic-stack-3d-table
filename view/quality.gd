@@ -34,6 +34,8 @@ const LIMITS: Array[int] = [30, 60, 120, 0]
 ## Pictures a second while the player uses another window.
 const AWAY := 30
 
+## An environment with this mark is sharp as far as one sees. Others get soft in the distance on the highest level.
+const CRISP := &"crisp"
 const _GROUP := "quality"
 
 ## The steps that are used now, see PRESETS.
@@ -67,7 +69,7 @@ static func use(wanted: Dictionary, environment: Environment, light: WorldEnviro
 
 	# Far walls get a little soft, as in a photograph, so that the table stands out.
 	var lens := CameraAttributesPractical.new()
-	lens.dof_blur_far_enabled = now.light >= 2 and not plain
+	lens.dof_blur_far_enabled = now.light >= 2 and not plain and not environment.has_meta(CRISP)
 	lens.dof_blur_far_distance = 4.0
 	lens.dof_blur_far_transition = 2.5
 	lens.dof_blur_amount = 0.05

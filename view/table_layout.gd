@@ -64,9 +64,9 @@ func _point(seat: int, at: Vector2, up := 0.0) -> Vector3:
 	return seat_space(seat) * Vector3(at.x, TOP + up, at.y)
 
 
-## A battle is printed sideways, so it also lies like that.
+## A battle is printed sideways, so it also lies like that. What it does is on an upright card, see CardBook.as_ability.
 static func is_wide(card: Dictionary) -> bool:
-	return card.has("now") and "battle" in card.now.types
+	return card.has("now") and "battle" in card.now.types and not card.has("says")
 
 
 ## The seat with whose cards this one lies: a battle is attacked in front of the player who protects it.
@@ -321,6 +321,13 @@ static func held(fan: Transform3D, index: int, count: int, lifted := 0.0) -> Tra
 	var turned := Transform3D(Basis(Vector3.BACK, -angle), Vector3(0, -PIVOT, 0)) * Transform3D(fronts, Vector3(0, PIVOT + 0.022 * lifted, (index - count / 2.0) * 0.0012))
 	turned.basis = turned.basis.scaled_local(Vector3.ONE * HELD)
 	return fan * turned
+
+
+## Where somebody who is out has put down their cards, as a fan with the backs up: beside their life if only two play.
+## With more, their permanents are gone, and the cards lie there.
+func laid_down(seat: int) -> Transform3D:
+	var at := Vector2(0.47, 0.9) if players == 2 else Vector2(0, 0.73)
+	return Transform3D(seat_space(seat).basis * Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), _point(seat, at, 0.006))
 
 
 ## From above nobody is there to hold cards, so those that we may see lie open in a row over that player's part of the table.

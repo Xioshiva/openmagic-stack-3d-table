@@ -33,6 +33,7 @@ var _wished_at := 0
 var _begun := false
 ## The question that the player has to answer. Changed settings count from the next one on.
 var _asked: Variant = null
+var _knows_payments := true
 
 
 ## Takes the place of the RulesEngine for TableGame: it answers with what the server sent.
@@ -191,6 +192,19 @@ func _tell_settings() -> void:
 	var now := wishes()
 	if now != _wished and client.tell(now):
 		_wished = now
+
+
+## The server says what it would tap. One that is too old for that does not know the question, and is not asked again.
+func payment(option: int) -> Dictionary:
+	if not _knows_payments or not client.is_open():
+		return {}
+	var answer := await client.ask(_payment_request(option).merged({"game": number}))
+	if answer.type == "error" and answer.code == "bad_request":
+		_knows_payments = false
+	var out := _payment_in(answer)
+	if not out.get("objects", []).all(func(id: Variant) -> bool: return id is int):
+		return {}
+	return out
 
 
 # ---- Following the server ----

@@ -14,11 +14,17 @@ class Still extends RefCounted:
 	## The option that it takes for the player, and the settings that it was told last.
 	var automatic: Variant = null
 	var prefs := {}
+	## What it would tap for each option, and with -1 for what is being cast. `priced` are the options that it was asked about.
+	var payments := {}
+	var priced := []
 
 	func handle(_seat: int, request: Dictionary) -> Dictionary:
 		if request.type == "automatic":
 			prefs = request.prefs
 			return {"type": "automatic", "revision": state.revision, "option": automatic}
+		if request.type == "payment":
+			priced.append(request.get("option", -1))
+			return {"type": "payment", "revision": state.revision, "payment": payments.get(priced[-1])}
 		asked += int(request.type == "choose")
 		return state
 
@@ -106,6 +112,7 @@ func _run() -> void:
 	_test_layout()
 	_test_shapes()
 	_test_island()
+	_test_library()
 	_test_tapped()
 	_test_attackers()
 	_test_names()
@@ -140,6 +147,7 @@ func _run() -> void:
 	await _test_screens()
 	await _test_sounds()
 	await _test_told()
+	await _test_out()
 	await _test_room_to_start()
 	_test_messages()
 	await _test_formats()
@@ -147,6 +155,7 @@ func _run() -> void:
 	_test_idle()
 	_test_few_characters()
 	_test_unseen()
+	_test_sorrow()
 	_test_bodies()
 	_test_arms()
 	await _test_seats()
@@ -154,6 +163,7 @@ func _run() -> void:
 	await _test_picking()
 	await _test_views()
 	await _test_pictures()
+	await _test_abilities()
 	await _test_saved_decks()
 	await _test_deck_import()
 	print("failed" if _failed else "ok: %d checks" % _checks)
@@ -487,6 +497,94 @@ func _test_pictures() -> void:
 	pictures.free()
 	DirAccess.remove_absolute(Pictures.folder)
 	Pictures.folder = usual
+
+
+## An ability is on a card of its own, with the picture of its card and no other words than its own.
+func _test_abilities() -> void:
+	var engine: RefCounted = ClassDB.instantiate("RulesEngine")
+	engine.use_real_cards()
+	var book := CardBook.new(engine)
+	var prince := book.called("Charming Prince")
+	var modes: Array = prince.abilities[0].triggered.do.modes
+	var played := {"id": 9, "source": 4, "controller": 0, "name": "Charming Prince", "text": prince.text, "own_text": prince.text, "triggered": true}
+	var said := func(more: Dictionary, choosing := false) -> String: return Wording.ability(played.merged(more, true), prince, choosing)
+	_check(said.call({"modes": []}, true).begins_with("When this enters: choose 1:\n1. scry 2.\n2. gain 3 life.\n3. exile target"), "the modes have no numbers: " + said.call({"modes": []}, true))
+	_check(said.call({"modes": [1]}) == "When this enters: gain 3 life.", "more than the chosen mode: " + said.call({"modes": [1]}))
+	_check(said.call({"modes": [0, 1]}) == "When this enters:\n• scry 2.\n• gain 3 life.", "two modes: " + said.call({"modes": [0, 1]}))
+	_check(said.call({"parts": [{"effects": modes[1].effects}]}) == "When this enters: gain 3 life.", "the chosen mode on the stack: " + said.call({"parts": [{"effects": modes[1].effects}]}))
+	_check(said.call({"parts": [{"effects": []}, {"effects": modes[0].effects}]}) == "When this enters: scry 2.", "what comes with every mode counts as one")
+	_check(said.call({"parts": [{"effects": [{"draw": 5}]}]}) == prince.text, "something else than the card says")
+	var guardian := {"text": "Flying. {1}{W}: choose a color, then do this: that.", "own_text": "{1}{W}: choose a color, then do this: that.", "modes": []}
+	_check(Wording.ability(guardian, {}) == guardian.own_text, "a choice while it resolves is no mode")
+	_check(Wording.ability({"text": "One: this. // Two: that.", "modes": []}, {}) == "One: this.\nTwo: that.", "without words of its own, it is not the whole card")
+
+	var faces := CardFaces.new()
+	var noting := Noting.new()
+	faces.definition = book.definition
+	faces.called = book.called
+	faces.pictures = noting
+	faces.add_child(noting)
+	var number := book.find("Invasion of Gobakhan")
+	var source := CardBook.as_card(book.definition(number), number)
+	var ability := CardBook.as_ability(CardBook.as_card(book.definition(number), number, {"id": 9}), source, {"name": source.now.name, "kind": "triggered"}, "Do this.")
+	_check(TableLayout.is_wide(source) and not TableLayout.is_wide(ability), "the ability of a battle lies on its side")
+	_check(Wording.all_about(null, ability, 0) == "Invasion of Gobakhan\nTriggered ability\nDo this.", "beside an ability stands more than it does: " + Wording.all_about(null, ability, 0))
+	_check(ability.kind == "Triggered ability" and ability.text == "Do this." and ability.id == 9, "the card of an ability: %s" % ability)
+	var front := faces.front(ability)
+	_check(noting.files.values() == ["Invasion of Gobakhan"] and front != faces.front(source) and front == faces.front(ability.duplicate(true)), "looks for the picture of its card: %s" % noting.files)
+	_check(faces._to_draw.is_empty(), "it is drawn before there is anything to see of its card")
+	var key := CardFaces.key_of(source)
+	var image := Image.create(488, 680, true, Image.FORMAT_RGBA8)
+	faces._show(key, image)
+	_check(faces._to_draw.size() == 1 and faces._art_of(faces._to_draw[0].whole).is_empty(), "without a picture it is drawn like other cards without one")
+	faces._show(CardFaces.key_of(ability), image)
+	faces._drawn.erase(key)
+	faces._paint(key, ImageTexture.create_from_image(image))
+	var art := faces._art_of(faces._to_draw[-1].whole)
+	_check(faces._to_draw.size() == 2 and art.art.get_size() == Vector2(680, 488) and Rect2(Vector2.ZERO, art.art.get_size()).encloses(art.region), "it is not drawn again with the picture of its card: %s" % art)
+	var painted: Texture2D = faces._materials[key].albedo_texture
+	faces._show(key, image)
+	_check(faces._materials[key].albedo_texture == painted, "a drawn card takes the place of a picture")
+	var before: Texture2D = front.albedo_texture
+	faces._show(CardFaces.key_of(ability), image)
+	_check(front.albedo_texture != before, "an ability keeps its first look")
+
+	# What died before its ability was seen has no picture, and its name does not get a wrong one.
+	var gone := CardBook.as_ability(CardBook.as_card(book.called("Shock"), -1), null, {"name": "Shock"}, "Do that.")
+	faces.front(gone)
+	_check(not faces._materials.has(CardFaces.key_of(CardBook.as_card(book.called("Shock"), book.find("Shock")))) and faces._to_draw[-1].key == CardFaces.key_of(gone) and faces._art_of(faces._to_draw[-1].whole).is_empty(), "an ability without its card")
+
+	# It stands at the right as long as the player chooses, whatever the others did before.
+	var hud: Hud = load("res://view/hud.tscn").instantiate()
+	hud.faces = faces
+	root.add_child(hud)
+	hud.add_child(faces)
+	await process_frame
+	hud.showcase(source, "Bo casts it", 60)
+	hud.show_ability(ability)
+	hud.fade_showcase(false, 0.1)
+	_check(hud._showcase.visible and hud._showcase_card.texture == front.albedo_texture and not hud._showcase_text.is_visible_in_tree(), "the ability is not shown while you choose")
+	hud.preview(source, true)
+	hud.fade_showcase(false, 0.1)
+	_check(hud._showcase.visible, "a target at the left hides the ability")
+	hud.preview(source, false, 300)
+	hud.show_ability({})
+	hud.show_ability(ability)
+	_check(not hud._preview.visible and hud._preview_box.offset_bottom < -300, "the words about a card in the hand go away from it")
+	hud.preview(source)
+	hud.preview({})
+	hud.show_ability({})
+	hud.fade_showcase(false, 0.1)
+	_check(hud._showcase.visible and hud._showcase_card.texture != front.albedo_texture and hud._showcase_text.is_visible_in_tree(), "the play of somebody else does not come back")
+	hud._showcase_until = 0
+	hud.fade_showcase(false, 1)
+	_check(not hud._showcase.visible, "it stays for ever")
+	hud.queue_free()
+	await process_frame
+	var places: Array[Vector2] = [Vector2(1300, 64), Vector2(178, 64)]
+	_check(Hud.clear_of([Vector2(800, 300)], places, Hud.SHOWCASE) == places[0], "it goes away from its place without need")
+	_check(Hud.clear_of([Vector2(800, 300), Vector2(1400, 300)], places, Hud.SHOWCASE) == places[1], "it covers a target")
+	_check(Hud.clear_of([Vector2(300, 300), Vector2(1400, 300)], places, Hud.SHOWCASE) == places[0], "it moves for nothing")
 
 
 ## Before a game, the start screen waits for the pictures. The player can begin without them.
@@ -839,6 +937,100 @@ func _test_more_moments(view: TableView, ids: Array, me: int) -> void:
 	await _begins(view, [])
 
 
+## Two of four give up at once: they put their cards down and weep, and the game goes on without them.
+func _test_out() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	main.remember = false
+	root.add_child(main)
+	while not main.start:
+		await process_frame
+	main.start.wish.merge({"opponents": 3, "format": "open", "deck": ""}, true)
+	main.start._fill()
+	main._settings.delay = 0.0
+	main._settings.view = CameraRig.HOME
+	main.start._begin()
+	for i in 1200:
+		if main.view and main.game.my_turn_to_choose() and not main.view._undealt and main._sounds._ours.size() == Sounds.files().size():
+			break
+		await process_frame
+	var view: TableView = main.view
+	var game: TableGame = main.game
+	var me := game.seat
+	_check(view.people.size() == 4 and me == 0, "four play")
+	var heard: Array[String] = []
+	main._sounds.began.connect(func(name: String) -> void: heard.append(name))
+	for i in 60:
+		if view._hands[1] and view._hands[2] and view._hands[3]:
+			break
+		await create_timer(0.1).timeout
+	var held: Array = [1, 2, 3].map(func(seat: int) -> int: return view._hands[seat].size())
+	_check(held.min() > 0, "the others hold cards: %s" % [held])
+	for seat: int in [1, 2]:
+		_check(game.engine.handle(seat, {"type": "concede", "seen": 0}).type == "update", "anybody can give up at any time")
+	game.ask({"type": "look"})
+	_check(game.state.view.result == null and game.state.view.players[1].lost and game.state.view.players[2].lost, "two are out, two play on")
+	var words: Array = view.hud._announced
+	_check(words.size() == 2 and not words[0].get_rect().grow(-9).intersects(words[1].get_rect().grow(-9)), "both names can be read: %s" % [words.map(func(one: Label) -> Rect2: return one.get_rect())])
+	await create_timer(1.4).timeout
+	_check(view.people.map(func(one: TableCharacter) -> bool: return one.beaten) == [false, true, true, false], "only those who are out give up")
+	_check(view.mourned_at(1) == null and view.mourned_at(0) is Vector2, "only whoever is not to be seen has a large picture")
+	_check(not view.hud._root.get_children().any(func(one: Node) -> bool: return one is Sorrow), "so there is none for these two")
+	_check(heard.count("loss") in [1, 2], "that is heard: %s" % [heard])
+	_check(view.effects._kept.has("smoke"), "smoke rises from their fire")
+	_check(game.is_over() or game.my_turn_to_choose() or game.running, "the game does not wait for them")
+	for seat: int in [1, 2]:
+		_check(view._hands[seat].size() == held[seat - 1] and view.people[seat].holding == 0, "they let go of their cards, which still lie there")
+		for card: Card3D in view._hands[seat]:
+			var at := card.goal.origin
+			_check(at.y < Look.TABLE_HEIGHT + 0.06 and card.goal.basis.y.normalized().y < -0.95, "face down, on the table: %s" % at)
+	_check(view._hands[3].size() == held[2] and view.people[3].holding == held[2], "the last one still holds them")
+	await create_timer(TableView.LIES + 1.0).timeout
+	_check(view.hud._announced.is_empty(), "the words have faded")
+	_check(view._hands[1].is_empty() and view._hands[2].is_empty() and view._clearing.is_empty(), "later they are gone")
+	# Somebody who was only out of a game within the game sits up again, and nobody gives up twice.
+	game.state.view.players[1].lost = false
+	view._story.tell([])
+	_check(not view.people[1].beaten and view.people[2].beaten, "back in the game around it nobody is sad")
+	game.state.view.players[1].lost = true
+	view._story.tell([])
+	_check(view.people[1].beaten and view.people[1].idle.habit == "", "what happened before we came is not told")
+	view.people[1]._process(0.02)
+	_check(view.people[1].slump > 0.7, "but seen")
+	# Whoever falls in a fight gives up when the blow arrives, not before. From above nobody is there to see it, and after
+	# that it is over.
+	main.rig.go_above(true)
+	for i in 30:
+		if view.plain:
+			break
+		await process_frame
+	view.effects._kept.erase("smoke")
+	game.state.view.players[3].lost = true
+	view._story.tell([{"type": "damage", "source": view.cards.keys()[0], "to": {"player": 3}, "amount": 40, "combat": true}, {"type": "player_lost", "player": 3, "reason": "life"}].map(func(e: Dictionary) -> Dictionary: return {"event": e, "text": ""}))
+	_check(not view.people[3].beaten, "the blow is still on its way")
+	await create_timer(1.0).timeout
+	_check(view.plain and view.people[3].beaten, "and then it has hit")
+	var faces: Array = view.hud._root.get_children().filter(func(one: Node) -> bool: return one is Sorrow)
+	_check(faces.size() == 1 and view.hud._root.get_global_rect().encloses(faces[0].get_global_rect()), "their picture weeps over their part of the table: %s" % [faces])
+	_check([0, 1, 2].all(func(seat: int) -> bool: return view.hud._plates[seat].get_node("%Portrait").visible), "and it stays at the names of all who are out")
+	_check(not view.effects._kept.has("smoke"), "a plain board has no fire, so there is no smoke")
+	main.rig.go_home(true)
+	await create_timer(0.3).timeout
+	_check(not view.hud._root.get_children().any(func(one: Node) -> bool: return one is Sorrow) and not view.hud._plates[1].get_node("%Portrait").visible, "from a seat there are the characters themselves")
+	_check(not view.plain and view.people[3].slump > 0.7 and view.people[3].fright == 0 and view.people[3].idle.habit == "", "whoever fell while we looked from above sits there sadly")
+	# The end: one wins, and who was out stays as they are.
+	game.engine.handle(3, {"type": "concede", "seen": 0})
+	game.ask({"type": "look"})
+	_check(game.is_over(), "the last one is left")
+	await create_timer(0.3).timeout
+	_check(view.people[3].beaten and not view.people[0].beaten and view.people[0].feeling == "happy", "one is happy")
+	view._story._show_out(0, 0.0)
+	_check(view.hud._root.get_children().any(func(one: Node) -> bool: return one is Sorrow), "one's own picture weeps, because one does not see oneself")
+	main.leave()
+	for i in 3:
+		await process_frame
+	main.free()
+
+
 # ---- Where cards lie ----
 
 func _permanent(id: int, seat: int, type: String, tapped := false) -> Dictionary:
@@ -988,6 +1180,39 @@ func _test_island() -> void:
 				var chair := shape.chair(place).origin
 				_check(Vector2(at.x, at.z).distance_to(Vector2(chair.x, chair.z)) > 0.35, "the whale swims through player %d %s: %s" % [place, about, at])
 		around.free()
+
+
+## Around the island, nothing comes between the camera and the table, and weak computers get little of it.
+func _test_library() -> void:
+	# As far as the camera goes, see CameraRig: to the side, behind somebody's chair, and back from there.
+	var out := Vector2(1.4, 1.4).length()
+	for players in range(2, TableShape.MOST + 1):
+		for place in players:
+			var chair := TableShape.of(players).chair(place)
+			out = maxf(out, Vector2(chair.origin.x, chair.origin.z).length() + 0.525)
+	_check(out + 4.6 < Library.FAR, "the camera gets further out than %s: %s" % [Library.FAR, out + 4.6])
+	var usual := Quality.now
+	Quality.now = Quality.PRESETS.low
+	var library := Library.new()
+	root.add_child(library)
+	for box in library.boxes:
+		var closest := Vector2(clampf(0, box.position.x, box.end.x), clampf(0, box.position.z, box.end.z)).length()
+		_check(box.end.y < Library.DEEP or closest > Library.FAR, "something is in the way: %s, %s from the middle" % [box, closest])
+		_check(box.get_center().length() < 20, "something is lost among the stars: %s" % box)
+	var all := library.find_children("*", "GeometryInstance3D", true, false)
+	var few := all.filter(func(one: GeometryInstance3D) -> bool: return one.visible)
+	_check(all.size() <= 14 and few.size() <= 6, "%d steps to draw it, and %d for weak computers" % [all.size(), few.size()])
+	_check(library.find_children("*", "Light3D", true, false).is_empty() and all.all(func(one: GeometryInstance3D) -> bool: return one.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), "its light is painted on")
+	library.free()
+	Quality.now = usual
+	var room := Look.new().room()
+	_check(room.find_children("*", "Light3D", true, false).size() <= 4, "few real lamps")
+	room.free()
+	# A look from a folder has it only without a room of its own.
+	var own := FolderLook.new("user://", {"room": "room.glb"})
+	var none := FolderLook.new("user://", {"velvet": "#102030"})
+	_check(own.deep() == Opening.DEEP and not own.environment().has_meta(Quality.CRISP), "a room of one's own has a floor and far walls")
+	_check(none.deep() > Opening.DEEP and none.environment().has_meta(Quality.CRISP), "and without one, the island comes out of the deep")
 
 
 ## A battle lies in front of whoever protects it, turned so that we can read it.
@@ -1266,7 +1491,72 @@ func _test_clicks(lands: TableGame) -> void:
 	_check(click.call(chief, 8)[1][0] == Signs.text("Cast Chief from the command zone for {4}{R}?"), "there is no tax the first time")
 	chief.state.decision.options.append({"index": 3, "text": "Cast Chief with overload", "choice": {"cast_as": {"object": 8, "way": 1, "name": "Chief", "by": "overload"}}})
 	_check(click.call(chief, 8)[1].size() == 4, "two ways to cast a commander, and one to leave it")
+	await _test_payment_marks(hud)
 	hud.free()
+
+
+## What will be tapped is marked while the player holds a spell, points at a way to cast one, or still has to choose a target.
+func _test_payment_marks(hud: Hud) -> void:
+	var game := _game("precombat_main", 0, "priority", ["pass", {"play_land": 4}, {"cast_as": {"object": 5, "way": 1, "name": "", "by": "flashback"}}, {"cast": 5}, {"cast": 6}])
+	game.settings.auto_pay = true
+	game.engine.payments = {3: {"objects": [1, 2], "cost": "{1}{R}", "life": 0}, 4: {"objects": [2], "cost": "{R}", "life": 0}, -1: {"objects": [3], "cost": "{R}", "life": 0}}
+	var view := TableView.new(game, null, null, hud, null, null, [] as Array[TableCharacter])
+	view._sort_options()
+	var marks := view.payment_marks
+	var hold := func(id: int) -> void:
+		if is_instance_valid(view._input._pressed):
+			view._input._pressed.free()
+		view._input._pressed = null
+		if id:
+			var card := Card3D.new()
+			card.id = id
+			card.set_meta("hand", [0, 1, 0])
+			view._input._pressed = card
+		marks.follow()
+	_check(marks.ids.is_empty() and game.engine.priced.is_empty(), "marks something while nothing is held")
+	hold.call(5)
+	_check(marks.ids.keys() == [1, 2] and game.engine.priced == [3], "marks what the usual way to cast it costs: %s %s" % [marks.ids, game.engine.priced])
+	_check(view._glow_of({"id": 1}, [], []) == "pays" and view._glow_of({"id": 7}, [], []) == "none", "the cards do not show it")
+	marks.follow(0.1)
+	_check(game.engine.priced == [3], "asks again although nothing changed")
+	hold.call(6)
+	_check(marks.ids.keys() == [2], "another spell costs something else")
+	hold.call(4)
+	marks.follow(1.0)
+	_check(marks.ids.is_empty(), "a land costs something")
+	hold.call(5)
+	hold.call(0)
+	_check(marks.ids.size() == 2, "the marks are gone before the game went on")
+	marks.follow(1.0)
+	_check(marks.ids.is_empty(), "the marks stay without a spell")
+	hold.call(5)
+	game.state.revision = 2
+	hold.call(0)
+	_check(marks.ids.is_empty(), "the marks stay after the spell is paid")
+	# A target still has to be chosen.
+	game.state.view.announcing = {"triggered": false, "source": 5}
+	game.state.decision.kind = "choose_target"
+	marks.follow()
+	_check(marks.ids.keys() == [3], "no marks while the spell asks for a target")
+	game.state.view.announcing.triggered = true
+	marks.follow(1.0)
+	_check(marks.ids.is_empty(), "a trigger costs nothing")
+	# A way in a menu.
+	game.state.view.announcing = null
+	game.state.decision.kind = "priority"
+	hud.open_menu(game, [game.state.decision.options[3]], "Cast it?", "Cast")
+	marks.follow()
+	_check(marks.ids.keys() == [1, 2], "the question before a commander does not show what is tapped")
+	hud.close_menu()
+	marks.follow(1.0)
+	# Whoever pays by hand decides that, and an older engine does not know the question.
+	game.settings.auto_pay = false
+	hold.call(5)
+	_check(marks.ids.is_empty(), "marks what the player pays by hand")
+	game.settings.auto_pay = true
+	_check(TableGame._payment_in({"type": "error", "code": "bad_request", "message": "?"}) == {}, "an older engine breaks it")
+	hold.call(0)
+	view.free()
 
 
 ## Stops ask on an empty stack, in the turns that they are for, also on the way to somewhere else.
@@ -3363,6 +3653,61 @@ func _test_unseen() -> void:
 	one.free()
 
 
+## Whoever is out takes fright, sinks down, weeps for a while and stays sad.
+func _test_sorrow() -> void:
+	var one := TableCharacter.pawn(Color.RED)
+	root.add_child(one)
+	var wait := func(seconds: float) -> void:
+		for i in roundi(seconds * 50):
+			one._process(0.02)
+	var high := func() -> float: return one._head.global_position.y
+	wait.call(1)
+	var upright: float = high.call()
+	one.give_up()
+	wait.call(0.3)
+	_check(one.fright > 0.9 and one.slump < 0.01 and high.call() > upright, "first comes a fright")
+	wait.call(2.2)
+	_check(one.fright == 0 and one.slump > 0.95 and one.weeps > 0.9 and high.call() < upright - 0.02, "then it sinks down and weeps: %.2f, %.2f" % [one.slump, one.weeps])
+	_check(one.idle.habit == "weep" and one._tears.are_falling() and one._frown.visible and not one._mouth.visible, "with its face in its hands, and with tears")
+	for side: Node3D in [one._arm, one._other_arm]:
+		_check(side.position.distance_to(one._body.transform * one._head.position) < 0.3, "the hands are at the face: %s" % side.position)
+	wait.call(6)
+	_check(one.weeps == 0 and one.slump > 0.7 and one.idle.habit == "" and one.idle.pose == "table", "later it only sits there")
+	one.feel("happy", 1)
+	wait.call(1.5)
+	_check(one.feeling == "sad" and one.strength > 0, "what it feels in between passes")
+	var wept := false
+	for i in 50 * 30:
+		one._process(0.02)
+		wept = wept or one._tears.are_falling()
+		if one.idle.habit:
+			_check(false, "whoever is sad finds nothing to do: %s" % one.idle.habit)
+			break
+	_check(wept, "a last tear falls now and then")
+	one.take_heart()
+	wait.call(6)
+	_check(one.slump == 0 and not one._frown.visible and not one._tears.are_falling() and absf(high.call() - upright) < 0.02, "and it can sit up again")
+	one.free()
+	one = TableCharacter.pawn(Color.RED)
+	root.add_child(one)
+	one.idle.begin("stretch")
+	one.give_up(true)
+	one._process(0.02)
+	_check(one.slump > 0.7 and one.fright == 0 and one.weeps == 0 and one.idle.habit == "", "who was out long ago does not do it all again")
+	one.go_free()
+	_check(not one.beaten and not one.idle.grieves, "nobody takes that along to another table")
+	one.free()
+	one = TableCharacter.pawn(Color.RED)
+	root.add_child(one)
+	one.give_up(false, false)
+	var moved := 0.0
+	for i in 150:
+		one._process(0.02)
+		moved = maxf(moved, one.fright + one.weeps + absf(one.sob))
+	_check(one.slump > 0.7 and moved == 0 and not one._tears and one.idle.habit == "", "without effects it only sinks down")
+	one.free()
+
+
 func _test_idle() -> void:
 	var idle := Idle.new()
 	# A round body, as measured from a model.
@@ -3650,10 +3995,55 @@ func _test_picking() -> void:
 	for i in 30:
 		signs._process(0.05)
 	_check(signs._signs.all(func(one: Node3D) -> bool: return not one.visible), "the rings go when the choice is over")
+	await _test_aiming(main)
 	main.leave()
 	for i in 3:
 		await process_frame
 	main.free()
+
+
+## While a spell or ability gets a target, an arrow goes from it to what a click would choose, or else to the mouse.
+func _test_aiming(main: Node) -> void:
+	var view: TableView = main.view
+	var input: TableInput = view._input
+	var asked: Dictionary = main.game.state.decision
+	var held: Array = view.hand.cards
+	var source: Card3D = held[0]
+	var to := func(whom: Dictionary) -> Dictionary: return {"index": 0, "text": "", "choice": {"target": whom}}
+	_check(view.asks_for() == -1, "nothing gets a target while a hand is kept")
+	main.game.state.decision = {"player": 0, "question": "", "kind": {"choose_target": {"source": source.id}}, "options": [to.call({"player": 2}), to.call({"object": held[1].id})]}
+	view._sort_options()
+	_check(view.asks_for() == source.id, "the one that gets a target: %d" % view.asks_for())
+	for whom: Dictionary in [{"player": 2}, {"object": held[1].id}]:
+		var there: Vector3 = view._point_of(whom).call()
+		input.at = main.rig.camera.unproject_position(there if whom.has("object") else view._lives[2].global_position + Vector3(0, 0.06, 0))
+		input.hovered = held[1] if whom.has("object") else null
+		_check(view._spot_to_choose().is_equal_approx(there), "the arrow ends at %s, which can be chosen" % whom)
+	input.hovered = null
+	input.at = main.rig.camera.unproject_position(view._lives[1].global_position + Vector3(0, 0.06, 0))
+	_check(not view._spot_to_choose().is_equal_approx(view.life_point(1)), "the arrow goes to somebody who cannot be chosen")
+	input.at = main.rig.camera.unproject_position(Vector3(0, Look.TABLE_HEIGHT, 0))
+	_check(view._spot_to_choose().distance_to(Vector3(0, Look.TABLE_HEIGHT, 0)) < 0.01, "the arrow ends at the mouse: %s" % view._spot_to_choose())
+	input.at = Vector2(-1, -1)
+	var begins: Vector3 = view._point_of({"object": source.id}).call()
+	_check(view._spot_to_choose().is_equal_approx(begins), "there is an arrow without a mouse")
+	# The hand lies on the screen, so the arrow is where the table is seen behind the card.
+	for i in 2:
+		source._process(5)
+	for look: Callable in [main.rig.go_above, main.rig.go_home]:
+		look.call(true)
+		view._process(0.01)
+		begins = view._point_of({"object": source.id}).call()
+		_check(source.on_screen and absf(begins.y - Look.TABLE_HEIGHT) < 0.001, "the arrow does not lie on the table: %s" % begins)
+		var apart: float = main.rig.camera.unproject_position(begins).distance_to(main.rig.camera.unproject_position(source.global_position))
+		_check(apart < 1, "the arrow is not at the card in the hand, but %f away" % apart)
+	input._by_keys = true
+	input.hovered = held[1]
+	_check(view._spot_to_choose().is_equal_approx(view._point_of({"object": held[1].id}).call()), "the keys do not move the arrow")
+	input._by_keys = false
+	input.hovered = null
+	main.game.state.decision = asked
+	view._sort_options()
 
 
 ## The hand on the screen, and the blank cards that one's own character holds.

@@ -1,7 +1,8 @@
 # Looks
 
 A look is everything about the table that is taste: the room, the cloth, who sits there and
-the backs of the cards. Without any, the table shows simple pawns in a plain room.
+the backs of the cards. Without any, the table shows simple pawns in a library among the stars.
+A look without a `room` gets that library, too.
 
 To add one, make a folder with a `look.json` here, in a folder `looks` beside the finished program, or
 in `looks` in Godot's user folder. It is read when the program starts, without the editor. Put an empty file
@@ -99,6 +100,9 @@ Whoever holds no cards rests: the hands lie in the lap, on the belly, folded or 
 the body for that. Now and then they do something of their own. `"rest": {"lap": 2, "crossed": 0, "groom": 3}` says how much
 more often than usual, or never. The poses are `lap`, `folded`, `crossed` and `table`, and the habits `stretch`, `groom`, `scratch`,
 `chin`, `drum`, `doze`, `ruffle` and `wave`.
+
+Whoever is out of the game sinks down and weeps. For that the program uses the shapes `sad`, `surprised` and `blink`, the bones
+of the back, both hands and the ears, as far as a model has them, and the tears fall from its eyes. Nothing has to be set.
 
 The round **portraits** on the start screen and beside names are square pictures of the faces with nothing behind them, in
 `portraits/ID.png`, where `ID` is the `id` of the character. This takes them from the models, in a small window that closes by itself:

@@ -8,6 +8,8 @@ extends Node3D
 const THICK := 0.45
 ## How far a creature is lifted while the player chooses whom it fights.
 const PICKED_UP := 0.035
+## How many seconds the cards still lie there that somebody put down who is out, if the others play on.
+const LIES := 3.5
 const LIFE_TOKEN := preload("res://view/life_token.tscn")
 
 var game: TableGame
@@ -23,6 +25,7 @@ var _layout: TableLayout
 var _back: StandardMaterial3D
 var cards := {}  # id: Card3D
 var _hands: Array[Array] = []  # the cards that the characters hold, by seat: nobody can see which ones
+var _clearing := {}  # seat: true, while the cards of somebody who is out still lie there
 var _libraries: Array[Card3D] = []
 var _attraction_decks := {}  # seat: Card3D, only for players who have one
 var _lives: Array[LifeToken] = []
@@ -62,6 +65,8 @@ var _fights: Array = []
 var _foes: Array = []
 
 var _input := TableInput.new(self)
+## What will be tapped for the spell that the player is about to cast.
+var payment_marks := PaymentMarks.new(self)
 var _story := TableStory.new(self)
 ## The hand that lies before us.
 var hand := HandView.new(self)
@@ -101,6 +106,7 @@ func _ready() -> void:
 	add_child(effects)
 	add_child(moments)
 	add_child(_input)
+	add_child(payment_marks)
 	add_child(_story)
 	add_child(hand)
 	add_child(TargetSigns.new(self, _input))
@@ -278,6 +284,7 @@ func refresh(events: Array) -> void:
 	_show_turn()
 	_story.tell(events)
 	hud.show_game(game, _plain, _by_player, _loose_cards(), _piles(), _ordered())
+	hud.show_ability(_asking())
 
 
 ## The places on the cloth, and whose turn it is.
@@ -505,11 +512,34 @@ func _send_away(card: Card3D) -> void:
 
 ## What is on the stack, in the shape of a card.
 func as_card(item: Dictionary) -> Dictionary:
-	var number: Variant = item.get("card")
-	if number == null:
-		var source: Variant = find(item.source)
-		number = source.card if source != null else null
-	return CardBook.as_card(faces.definition.call(number) if number != null else {}, number if number != null else -1, item)
+	var source: Variant = find(item.source) if item.get("card") == null else null
+	var number: Variant = source.card if source != null else item.get("card")
+	# What an ability comes from may be gone.
+	var printed: Dictionary = faces.definition.call(number) if number != null else faces.called.call(item.name) if faces.called.is_valid() else {}
+	var card := CardBook.as_card(printed, number if number != null else -1, item)
+	if item.get("card") != null:
+		return card
+	var choosing: bool = game.my_turn_to_choose() and TableGame.kind_of(game.state.decision) == "choose_mode"
+	return CardBook.as_ability(card, source, item, Wording.ability(item, printed, choosing))
+
+
+## Where the targets are that you can choose for an ability now, on the screen.
+func _aims(camera: Camera3D) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if hud.shows_ability() and game.my_turn_to_choose():
+		for o: Dictionary in game.state.decision.options:
+			var aim := TableGame.aim_of(o)
+			if aim:
+				out.append(camera.unproject_position(_point_of(aim).call()))
+	return out
+
+
+## The ability for which you choose targets or a mode now, as a card, or {}. A spell lies on the stack already.
+func _asking() -> Dictionary:
+	var played: Variant = game.state.view.get("announcing")
+	if played == null or played.card != null or not game.my_turn_to_choose():
+		return {}
+	return as_card(played.merged({"id": played.source}))
 
 
 func _place_hidden_cards() -> void:
@@ -525,6 +555,9 @@ func _place_hidden_cards() -> void:
 		# The cards of a hand that lies open before us are on the screen, so its player holds as many blank ones.
 		var on_screen: bool = p.id == game.seat or p.id == _open_hand
 		var hidden: int = 0 if _undealt else p.hand_size - (0 if on_screen else _hand_of(p.id).size())
+		if p.lost and held and not hidden:
+			_clear_away(p.id)
+			continue
 		while held.size() < hidden:
 			var card := _new_card(-1)
 			card.collision_layer = 0
@@ -540,6 +573,23 @@ func _place_hidden_cards() -> void:
 			held.pop_back().queue_free()
 
 
+## The cards of somebody who is out have left the game. They still lie where they were put down for a moment, and then
+## they vanish.
+func _clear_away(seat: int) -> void:
+	if _clearing.has(seat):
+		return
+	_clearing[seat] = true
+	create_tween().tween_callback(func() -> void:
+		_clearing.erase(seat)
+		if not game.state.view.players[seat].lost:
+			return
+		var gone: Array = _hands[seat]
+		_hands[seat] = []
+		for card: Card3D in gone:
+			card.goal = card.goal.scaled_local(Vector3.ONE * 0.05)
+			create_tween().tween_callback(card.queue_free).set_delay(0.5)).set_delay(LIES)
+
+
 ## One card that is as thick as a whole deck, face down.
 func _stack_up(deck: Card3D, seat: int, which: String, count: int) -> void:
 	deck.visible = count > 0
@@ -550,6 +600,8 @@ func _stack_up(deck: Card3D, seat: int, which: String, count: int) -> void:
 func _glow_of(card: Dictionary, fights := _combat(), targets := game.fight.targets()) -> String:
 	if game.mulligan.is_on():
 		return "picked" if card.id in game.mulligan.chosen else "usable" if game.mulligan.can(card.id) else "none"
+	if payment_marks.ids.has(card.id):
+		return "pays"
 	if aims(card.id) and TableGame.choice_of(_by_object[card.id][0]) == "band":
 		return "usable"
 	if card.id in game.fight.picked:
@@ -585,6 +637,16 @@ func glow_again(id: int) -> void:
 		card.shine(_glow_of(card.data))
 
 
+## What happens if the player plays the card that they hold, or nothing. With several ways it is the usual one.
+func option_in_hand() -> Dictionary:
+	var card := _input.held_card()
+	var ways: Array = _by_object.get(card.id, []).filter(TableGame.may_cost) if card else []
+	for o: Dictionary in ways:
+		if TableGame.choice_of(o) == "cast":
+			return o
+	return ways[0] if ways else {}
+
+
 func gives_mana(id: int) -> bool:
 	return _mana.has(id)
 
@@ -600,6 +662,8 @@ func _draw_arrows() -> void:
 	_arrows.add(_aim_from, _aim_to, Color("ffd76b"))
 	for id: int in game.fight.picked:
 		_arrows.add(_point_of({"object": id}), _spot_for.bind(id), Color("ffd76b"))
+	if asks_for() >= 0:
+		_arrows.add(_point_of({"object": asks_for()}), _spot_to_choose, Color("ffd76b"))
 	_coming.show_for(Wording.attacks(game), game.fight.attacks(), _point_of)
 	var combat := _combat()
 	var by := {}  # target: who attacks it
@@ -640,9 +704,29 @@ func _spot_for(id: int) -> Vector3:
 	if _input.aiming or get_viewport().gui_get_hovered_control():
 		return here
 	var target := _meant(_input.foe_at(_input.at, null), [id])
-	if target:
-		return _before(target).call()
-	var place: Variant = _on_table(_input.at)
+	return _before(target).call() if target else _mouse_or(here)
+
+
+## The card whose spell or ability has to get a target from the player now, or -1.
+func asks_for() -> int:
+	if not game.my_turn_to_choose() or TableGame.kind_of(game.state.decision) != "choose_target":
+		return -1
+	return TableGame.details_of(game.state.decision).get("source", -1)
+
+
+## Where its arrow ends: at the target that a click would choose, or else at the mouse. There is none while the mouse is over
+## something that has nothing to do with it.
+func _spot_to_choose() -> Vector3:
+	var here := _point_of({"object": asks_for()}).call() as Vector3
+	var target := _input.target_now()
+	if target.has("object") and _by_object.has(target.object) or target.has("player") and _by_player.has(target.player):
+		return _point_of(target).call()
+	return here if get_viewport().gui_get_hovered_control() else _mouse_or(here)
+
+
+## The place on the table under the mouse, or this one if there is none.
+func _mouse_or(here: Vector3) -> Vector3:
+	var place: Variant = _on_table(_input.at) if get_viewport().get_visible_rect().has_point(_input.at) else null
 	return place if place != null else here
 
 
@@ -678,6 +762,11 @@ func _point_of(target: Dictionary) -> Callable:
 		return func() -> Vector3: return life_point(target.player)
 	return func() -> Vector3:
 		var card: Variant = cards.get(target.object)
+		if card and card.on_screen:
+			# The hand lies on the screen, in front of the table. There, this is the place behind it.
+			var behind: Variant = _on_table(rig.camera.unproject_position(card.global_position))
+			if behind != null:
+				return behind
 		return card.global_position + Vector3(0, 0.01, 0) if card else Vector3(0, Look.TABLE_HEIGHT + 0.1, 0)
 
 
@@ -701,12 +790,25 @@ func hand_point(seat: int) -> Vector3:
 
 ## Where the cards are that somebody holds: in front of their character, or from above at their life total.
 func _hand_place(seat: int) -> Transform3D:
-	return Transform3D(Basis(Vector3.RIGHT, -PI / 2), life_point(seat)) if plain else people[seat].held_cards()
+	if plain:
+		return Transform3D(Basis(Vector3.RIGHT, -PI / 2), life_point(seat))
+	return _layout.laid_down(seat) if people[seat].beaten else people[seat].held_cards()
+
+
+## Where the picture of somebody weeps on the screen whose character cannot be seen: in the middle of their part of the
+## table from above, and at one's own seat at its far edge, beyond the cards. Null if the character is there.
+func mourned_at(seat: int) -> Variant:
+	if people[seat].is_visible_in_tree():
+		return null
+	var area := _layout.area(seat)
+	var from_above := rig.camera.global_basis.z.y > 0.9
+	var at := area.get_center() if from_above else Vector2(area.get_center().x, area.position.y)
+	return rig.camera.unproject_position(_layout.seat_space(seat) * Vector3(at.x, TableLayout.TOP, at.y))
 
 
 ## A card that somebody else holds and that we may see.
 func _held(seat: int, index: int, count: int) -> Transform3D:
-	return _layout.open_hand(seat, index, count) if plain else TableLayout.held(people[seat].held_cards(), index, count)
+	return _layout.open_hand(seat, index, count) if plain else TableLayout.held(_hand_place(seat), index, count)
 
 
 ## In the flame, so that what points at it does not cover the number.
@@ -779,7 +881,7 @@ func _process(delta: float) -> void:
 		var who := people[seat]
 		var fan := _hand_place(seat)
 		var count := _hands[seat].size()
-		who.holding = 0 if _undealt else game.state.view.players[seat].hand_size
+		who.holding = 0 if _undealt or who.beaten else maxi(count, game.state.view.players[seat].hand_size)
 		who.alone = false
 		who.busy = seat == thinks
 		for i in count:
@@ -792,9 +894,11 @@ func _process(delta: float) -> void:
 	var from_above := camera.global_basis.z.y > 0.9
 	own.visible = filming or not from_above and Vector2(there.x, there.z).length() > 1.3 and camera.global_position.z < own.global_position.z - 0.2
 	_face_words(camera, delta)
+	# Whoever is out sees their own cards lie there as well, once they are not on the screen any more.
+	var put_down: bool = own.beaten and not game.state.view.players[game.seat].hand_size
 	for card: Card3D in _hands[game.seat]:
-		card.visible = own.visible and not plain
-	hud.place_plates(camera, people, game.seat)
+		card.visible = (own.visible or put_down) and not plain
+	hud.place_plates(camera, people, game.seat, _aims(camera))
 	hud.fade_showcase(_may_answer(), delta)
 
 

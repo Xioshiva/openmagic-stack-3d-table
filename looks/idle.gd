@@ -13,6 +13,8 @@ const SLOW := {"stretch": 4.2, "groom": 7.0, "scratch": 7.5, "wave": 7.5, "drum"
 const HABITS := {
 	"stretch": [1.0, 3.2], "groom": [1.3, 2.9], "scratch": [1.3, 2.1], "chin": [1.5, 5.5], "drum": [1.2, 3.4], "doze": [0.8, 9.0],
 	"ruffle": [1.0, 1.3], "wave": [0.7, 2.4],
+	# Never by chance, see TableCharacter.give_up.
+	"weep": [0.0, 5.6],
 }
 ## Only the free hand is needed for these, or none.
 const ONE_HANDED: Array[String] = ["scratch", "chin", "drum", "doze"]
@@ -118,6 +120,9 @@ var shoulder := Vector3(0.14, 0.74, -0.02)
 var chin := Vector3(0, 0.84, 0.16)
 var cheek := Vector3(0.16, 0.95, 0.1)
 var hand_length := 0.07
+
+## Whoever is out of the game does nothing of all this. The hands lie on the table.
+var grieves := false
 
 var pose := ""
 var habit := ""
@@ -228,7 +233,7 @@ func step(delta: float, temper: Dictionary, holds: bool, busy: bool, calm: bool,
 	smile = lerpf(smile, goal.smile, weight)
 
 
-## Begins with something now. See HABITS.
+## Begins with something now, or "" stops with everything. See HABITS.
 func begin(what: String) -> void:
 	habit = what
 	_habit_time = 0.0
@@ -248,6 +253,9 @@ func _end() -> void:
 func _choose(delta: float, lively: float, holds: bool, busy: bool, calm: bool, alone: bool) -> void:
 	if habit and (not calm or holds and habit not in ONE_HANDED or busy and habit not in THINKING):
 		_end()
+	if grieves:
+		pose = "table"
+		return
 	_next_pose -= delta * lively
 	if _next_pose < 0 or not pose or holds and pose == "crossed":
 		_next_pose = randf_range(9, 22)
@@ -423,6 +431,19 @@ func _do(hands: Array[Hand], goal: Dictionary, t: float, all: float) -> void:
 				goal.nod = -0.16 * smoothstep(0.7, 0.0, since)
 				goal.lean = -0.12
 				goal.shake = 0.12 * sin(since * 30) * smoothstep(0.35, 0.5, since) * smoothstep(1.2, 0.7, since)
+		"weep":
+			# After a fright, the face sinks into both hands.
+			if t > 0.45:
+				for i in 2:
+					var side := 1.0 - 2.0 * i
+					hands[i].at = Vector3(side * (cheek.x + 0.012), chin.y - 0.005, cheek.z + 0.02)
+					hands[i].by = Vector3(0, 0.0035 * sin(t * 21), 0) * there
+					hands[i].along = Vector3(-side * 0.2, 1, 0.1)
+					hands[i].out = Vector3(-side, 0, -0.35)
+					hands[i].elbow = Vector3(side * 0.6, -1, 0.25)
+					hands[i].curl = 0.3
+					hands[i].chest = 0.0
+					hands[i].head = 1.0
 		"ruffle":
 			goal.shake = 0.13 * sin(t * 36) * smoothstep(0.1, 0.35, t) * smoothstep(all, all - 0.5, t)
 			goal.lids = 0.9

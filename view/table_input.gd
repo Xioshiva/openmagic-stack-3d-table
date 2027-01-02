@@ -98,6 +98,13 @@ func seat_pointed_at() -> int:
 	return view.seat_of_library(hovered) if hovered else seat_at(at)
 
 
+## The card from the hand that the mouse button is down on, whether it follows the mouse yet or not, or null.
+func held_card() -> Card3D:
+	if _is_there(dragged):
+		return dragged
+	return _pressed if _is_there(_pressed) and _pressed.has_meta("hand") else null
+
+
 static func _is_there(card: Variant) -> bool:
 	return is_instance_valid(card) and not card.is_queued_for_deletion()
 
@@ -160,6 +167,13 @@ func target_at(point: Vector2, but: Card3D) -> Dictionary:
 			return {"object": card.id}
 		seat = seat_at(point)
 	return {"player": seat} if seat >= 0 else {}
+
+
+## What a click would mean now, in the same words. Cards in the own hand count too.
+func target_now() -> Dictionary:
+	if _by_keys or hovered:
+		return {"object": hovered.id} if _is_there(hovered) else {}
+	return target_at(at, null)
 
 
 ## The same for a creature that fights: a player's part of the table stands for that player.
