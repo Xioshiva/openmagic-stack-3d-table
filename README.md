@@ -485,7 +485,7 @@ godot --headless --path . --script res://test/online.gd -- PATH_TO_SERVER  # a g
 godot --path . --script res://test/watch.gd -- /some/folder 3 0 100     # plays on the table and saves pictures
 ```
 
-The first two run on GitHub for every pull request, on Linux. The third one needs the program `online-server` from
+The first two run on GitHub for every pull request, on Linux, and the first one on Windows, too. The third one needs the program `online-server` from
 openmagic-stack-online under this name, and takes a minute. Everything with a picture was only tried on
 Windows so far. On a Linux computer without a screen, `watch.gd` should work with a virtual one and Mesa's
 software drawing, `xvfb-run -s "-screen 0 1600x900x24" godot --rendering-method gl_compatibility …`; nobody has tried

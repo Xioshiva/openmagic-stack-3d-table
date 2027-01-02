@@ -25,6 +25,7 @@ Whoever hosts and everybody who plays need the same version, so take all files f
 - The table reacts to play: characters show what they think, large spells run over the cloth, commanders have an entrance, and the island grows with the lands.
 - The mana symbols of real cards, at the table too.
 - The table hosts games by itself, and one line invites your friends. The room shows who is there and what it still waits for, plays the deck that you see, and says what the host changed. After closing the program there is a way back to the game. Closing the server's window no longer loses the last moments of a game.
+- Questions say what happens if you say yes, such as "Healer: gain 1 life?", and modes are described in the words of the card.
 - If several effects want the same card, for example to exile it or to put it into a library, you choose which one gets it.
 - A bot can also be a program of your own.
 
