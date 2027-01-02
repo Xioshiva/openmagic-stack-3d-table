@@ -56,16 +56,20 @@ func _process(delta: float) -> void:
 		hovered = dragged
 	else:
 		# Cards move under a mouse that rests, and buttons lie over cards.
-		var free := get_viewport().gui_get_hovered_control() == null and Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).has_point(at)
-		var turning := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
-		hovered = card_at(at) if free and not turning else null
+		hovered = card_at(at) if can_point() else null
 	_show_hovered()
 	_unseen.resize(view.people.size())
 	for seat in _unseen.size():
 		_unseen[seat] = 0.0 if life_is_seen(seat) else _unseen[seat] + delta
 	var seats: Array[int] = []
 	seats.assign(range(_unseen.size()))
-	view.hud.tell_about(seat_pointed_at(), _by_keys, seats.filter(func(i: int) -> bool: return _unseen[i] > UNSEEN), seats.filter(view.can_pick))
+	view.hud.tell_about(seat_pointed_at(), _by_keys or view.plain, seats.filter(func(i: int) -> bool: return _unseen[i] > UNSEEN), seats.filter(view.can_pick))
+
+
+## Whether the mouse is over the table or the hand, and not over a button or busy with the view.
+func can_point() -> bool:
+	var turning := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+	return not turning and get_viewport().gui_get_hovered_control() == null and Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).has_point(at)
 
 
 ## Whether the life total in front of this player is on the screen, with nobody and no window before it.
@@ -110,14 +114,17 @@ func _show_hovered() -> void:
 		return
 	if now != null:
 		var where := view.rig.camera.unproject_position(hovered.global_position).x / get_viewport().get_visible_rect().size.x
-		view.hud.preview(now, where < 0.4 and not hovered.has_meta("hand"))
+		# In the hand, the card itself is large enough to be read.
+		view.hud.preview(now, where < 0.4 and not hovered.has_meta("hand"), view.hand.fan().pointed if hovered.has_meta("hand") and view.hand.is_up else 0.0)
 	elif view.hud.previews(_shown):
 		view.hud.preview({})
 	_shown = now
 
 
+## The hand lies before everything else.
 func card_at(point: Vector2, but: Card3D = null) -> Card3D:
-	return _hit(point, 2, but) as Card3D
+	var held := view.hand.card_at(point)
+	return held if held and held != but else _hit(point, 2, but) as Card3D
 
 
 ## The seat of the character or the life total at this point of the screen, or -1.
@@ -138,8 +145,8 @@ func _hit(point: Vector2, layer: int, but: Card3D) -> Node:
 	var query := PhysicsRayQueryParameters3D.create(from, from + camera.project_ray_normal(point) * 10, layer)
 	query.collide_with_areas = true
 	query.collide_with_bodies = false
-	if but:
-		query.exclude = [but.get_rid()]
+	# The HandView knows better which of its cards is where.
+	query.exclude = (view.hand.cards + ([but] if but else [])).filter(_is_there).map(func(card: Card3D) -> RID: return card.get_rid())
 	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.collider if hit else null
 
@@ -246,7 +253,7 @@ func _release() -> void:
 		view.aim(aimed.id, foe_at(at, aimed) if view.game.fight.can(aimed.id) else target_at(at, aimed))
 	elif not played:
 		_click(card)
-	elif at.y < get_viewport().get_visible_rect().size.y * 0.74:
+	elif view.hand.lets_go(at):
 		_dropped_on = target_at(at, played)
 		view.pick(card.id)
 

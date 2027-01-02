@@ -4,22 +4,8 @@ extends Node3D
 ## tray with a sign for each pile. Whoever's turn it is, their rim shines.
 
 const SIGNS := {"library": 1.0, "graveyard": 2.0, "exile": 3.0, "command": 4.0}
-const CODE := "
-shader_type spatial;
-render_mode depth_draw_never;
-" + Cloth.PATTERN + "
-uniform vec3 gold : source_color = vec3(0.85, 0.62, 0.3);
-instance uniform vec2 size = vec2(0.1, 0.1);
-instance uniform vec4 color : source_color = vec4(1.0);
-instance uniform float lit = 0.0;
-// 0: a field, otherwise which pile
-instance uniform float sign_of = 0.0;
-varying vec2 at;
-varying vec2 place;
-void vertex() {
-	at = VERTEX.xz;
-	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
-}
+## Shapes that both kinds of places are made of. `sign_of` says which pile it is.
+const DRAWN := "
 float box(vec2 p, vec2 half_size, float round) {
 	vec2 beyond = abs(p) - half_size + round;
 	return length(max(beyond, 0.0)) + min(max(beyond.x, beyond.y), 0.0) - round;
@@ -63,6 +49,24 @@ float drawn(vec2 p) {
 	far = min(far, bar(q, vec2(0.42, 0.12), vec2(0.0, -0.66)));
 	return min(far, max(length(q - vec2(0.0, 0.36)) - 0.08, 0.0));
 }
+"
+const CODE := "
+shader_type spatial;
+render_mode depth_draw_never;
+" + Cloth.PATTERN + "
+uniform vec3 gold : source_color = vec3(0.85, 0.62, 0.3);
+instance uniform vec2 size = vec2(0.1, 0.1);
+instance uniform vec4 color : source_color = vec4(1.0);
+instance uniform float lit = 0.0;
+// 0: a field, otherwise which pile
+instance uniform float sign_of = 0.0;
+varying vec2 at;
+varying vec2 place;
+void vertex() {
+	at = VERTEX.xz;
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+" + DRAWN + "
 // How high the rim is at this distance from the edge: a round band, a groove and a thin line.
 float rim(float far, float wide) {
 	float band = clamp(1.0 - pow((far + wide * 0.5) / (wide * 0.5), 2.0), 0.0, 1.0);
@@ -122,18 +126,21 @@ void fragment() {
 }"
 
 static var _paint: ShaderMaterial
+static var _plain_paint: ShaderMaterial
 
 var _fields: Array[MeshInstance3D] = []
 var _drawn := []
+var _plain := false
 
 
-## Draws them for this layout. `piles` are the names of the piles that this game has.
-func show_for(layout: TableLayout, colors: Array[Color], piles: Array[String], active: int) -> void:
-	var now := [layout.players, layout.facing, colors, piles]
+## Draws them for this layout. `piles` are the names of the piles that this game has. `plain` is for the view from above.
+func show_for(layout: TableLayout, colors: Array[Color], piles: Array[String], active: int, plain := false) -> void:
+	var now := [layout.players, layout.facing, colors, piles, plain]
 	var around := range(layout.players).map(func(place: int) -> Color: return colors[(layout.me + place) % layout.players])
 	get_tree().call_group("board", "show_players", around, layout.place_of(active) if active >= 0 else -1)
 	if now != _drawn:
 		_drawn = now
+		_plain = plain
 		_lay(layout, colors, piles)
 	for seat in _fields.size():
 		var goal := 1.0 if seat == active else 0.0
@@ -165,11 +172,13 @@ func _sheet(place: Transform3D, size: Vector2, color: Color, sign_of: float) -> 
 		_paint = Look._shader(CODE, {"fibres": Cloth.fibres()})
 		# Below the shadows of cards
 		_paint.render_priority = -2
+		_plain_paint = Look._shader(Plain.AREA)
+		_plain_paint.render_priority = -2
 	var out := MeshInstance3D.new()
 	var mesh := PlaneMesh.new()
 	mesh.size = size
 	out.mesh = mesh
-	out.material_override = _paint
+	out.material_override = _plain_paint if _plain else _paint
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	out.layers = 2
 	add_child(out)

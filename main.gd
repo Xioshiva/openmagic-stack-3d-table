@@ -29,7 +29,7 @@ var _microphone := Microphone.new()
 ## A game on the server begins as soon as its cards are known.
 var _joining := false
 
-var _settings := {"stops": "useful", "stop_at": Stops.none(), "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "view": CameraRig.ABOVE, "calm": true, "full": false, "microphone": false}
+var _settings := {"stops": "useful", "stop_at": Stops.none(), "end_turn": true, "explain": true, "auto_pay": true, "order_triggers": true, "phases": true, "delay": 0.55, "master": 1.0, "sound": 0.7, "room": 0.5, "music": 0.4, "background": true, "effects": true, "quality": "low", "graphics": {}, "face_me": false, "view": CameraRig.ABOVE, "hand": 1.0, "calm": true, "full": false, "microphone": false}
 var _wish := {}
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
@@ -60,6 +60,8 @@ var _chosen := -1
 
 func _ready() -> void:
 	Style.theme()  # with the signs for mana
+	rig.view_changed.connect(func(_view: String) -> void: _show_scenery())
+	rig.not_turned.connect(func() -> void: hud.say("The view from above does not turn. Key %s goes to your seat, and there it does." % OptionList.name_of("view_home")))
 	add_child(Polish.new())
 	add_child(_curtain)
 	_curtain.close("Setting the table…")
@@ -156,6 +158,20 @@ func build_room(with_look: Look) -> void:
 	_dice.knocked.connect(func(at: Vector3, how: float) -> void:
 		if how > 0.4: _all_look(at, 0.8))
 	_world.add_child(_dice)
+
+
+## From above there is only a plain board: no room, no island and nobody around it. They also do not move then, and the
+## mouse does not find them.
+func _show_scenery() -> void:
+	var plain := rig.view == CameraRig.ABOVE
+	if Quality.plain == plain or not _world:
+		return
+	_world.visible = not plain
+	_world.process_mode = Node.PROCESS_MODE_DISABLED if plain else Node.PROCESS_MODE_INHERIT
+	# These do not hide with the room that they belong to.
+	for layer: CanvasLayer in _world.find_children("*", "CanvasLayer", true, false):
+		layer.visible = not plain
+	_set_quality()
 
 
 ## Every number of players has a table of its own.
@@ -452,6 +468,9 @@ func play(wish: Dictionary, short := false) -> void:
 	hud.plan_cleared.connect(func() -> void: view.plan_anew(game.fight.clear))
 	hud.fight_confirmed.connect(game.confirm_fight)
 	hud.order_confirmed.connect(game.confirm_order)
+	hud.keep_wanted.connect(func() -> void: view.plan_anew(game.mulligan.keep))
+	hud.mulligan_wanted_again.connect(func() -> void: view.plan_anew(game.mulligan.go_back))
+	hud.mulligan_ended.connect(game.end_mulligan)
 	hud.take_back.connect(game.take_back)
 	hud.always.connect(game.always)
 	hud.skip_to.connect(game.skip_to)
@@ -476,6 +495,8 @@ func play(wish: Dictionary, short := false) -> void:
 	move_child(_world, -1)
 	rig.usual = _settings.view
 	if _has_opening():
+		# It shows the island, also if the last game ended with the view from above.
+		rig.view = ""
 		var opening := Opening.new(view, rig, _board, _light.environment, _sounds, short)
 		opening.deep = look.deep()
 		opening.done.connect(_run)
@@ -629,7 +650,8 @@ func _exit_tree() -> void:
 
 
 func _set_quality() -> void:
-	Quality.use(_steps(), look.environment(), _light, get_viewport())
+	Quality.plain = rig.view == CameraRig.ABOVE
+	Quality.use(_steps(), Plain.light() if Quality.plain else look.environment(), _light, get_viewport())
 
 
 func _steps() -> Dictionary:

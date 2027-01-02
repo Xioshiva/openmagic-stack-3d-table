@@ -22,7 +22,7 @@ const KEYS: Array = [
 	[["view_home", "view_above"], "Your seat, and the view from above"],
 	[["view_seat_1", "view_seat_2", "view_seat_3", "view_seat_4", "view_seat_5"], "The seats of the others"],
 	[["W", "A", "S", "D"], "Move the view"],
-	[["X", "C", "Right button"], "Turn the view"],
+	[["Q", "E"], "Turn the view while you hold them"],
 	[["show_phases"], "Show phases"],
 	[["cards_large"], "One player's cards, flat and large"],
 	[["journal"], "Journal"],
@@ -36,6 +36,8 @@ var values: Dictionary
 var stops: OptionButton
 ## The view in which a game begins.
 var opens_with: OptionButton
+## How large the cards in the player's hand are.
+var hand: HSlider
 ## The level of the graphics, and the parts it is made of: {part: OptionButton}, see Quality.STEPS.
 var level: OptionButton
 var parts := {}
@@ -83,6 +85,19 @@ func _gameplay(answers: Answers) -> void:
 	opens_with.selected = maxi(views.find(values.get("view")), 0)
 	# Slow to quick. Even the quickest leaves a moment for each thing that happens.
 	_slider(row, "Pace", 60, 1.45, 1.5 - values.delay, func(v: float) -> void: _set_to("delay", 1.5 - v))
+	var large := HBoxContainer.new()
+	large.add_theme_constant_override("separation", 22)
+	add_child(large)
+	var percent := Style.label("", WORDS)
+	hand = _slider(large, "Size of my hand", 180, HandView.LARGEST, 1.0, func(v: float) -> void:
+		percent.text = "%d %%" % roundi(v * 100)
+		_set_to("hand", v))
+	hand.min_value = HandView.LEAST
+	hand.set_value_no_signal(values.get("hand", 1.0))
+	percent.text = "%d %%" % roundi(hand.value * 100)
+	percent.custom_minimum_size.x = 80
+	percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	large.add_child(percent)
 	if answers and answers.all:
 		_answers(answers)
 	var line := TextureRect.new()

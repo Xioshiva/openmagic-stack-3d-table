@@ -66,6 +66,10 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - Lists from other programs and websites work as they are, with set codes, foil marks and categories. Above the field, the table
   says what it read. From Archidekt and MTGTop8, which allow it, the table gets the deck itself: put the link to the deck there
   and press **Load**. For other sites, such as Moxfield, export the deck there, copy the list and paste it.
+- Your hand lies at the lower edge of the screen, half hidden, and is as large in every view. Go there with the mouse and it
+  slides up, and the card under the mouse is large enough to read. Under **Options**, **Size of my hand** makes it smaller or larger.
+- After a mulligan that costs cards, press **Keep this hand** and click the cards for the bottom of your library. Click one again
+  to take it back, or go **Back** and take another mulligan. Nothing counts before you press **End mulligan**.
 - Cards that glow can be used now. Click one, or drag it from your hand to the table. If there is
   more than one way to use it, a menu opens.
 - Space presses the main button. A click on a later step, at the left, goes on to it. A click on the
@@ -75,7 +79,7 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   what others cast and past your stops, and only asks you about blocks. Z takes back a spell that you are still paying
   for, or who fights whom. Who attacks or blocks is only settled by its button or Space, never by Enter.
 - Mana that nobody has used yet floats over the life of its owner, as glowing marbles. Click a land and then **Tap** to get
-  mana before you need it. With Q held down one click is enough, and Q pressed twice taps everything that gives mana for
+  mana before you need it. With T held down one click is enough, and T pressed twice taps everything that gives mana for
   nothing, except creatures; a land with more than one kind of mana asks which. Z takes back
   the last land that you tapped, until you do anything else. Mana is lost when a step ends, so the game waits for you while
   you could still use some, and the button says what you would lose.
@@ -84,6 +88,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   choose now can be clicked there too.
 - Under the large picture of a card you read what its short words mean, such as flying or scry. Whoever knows them can switch off
   **Explain words on cards** in the options.
+- In a fight, whoever's turn it is, the game waits for you at every step in which you can use something: before anybody attacks,
+  before and after blocks, and after the damage. The question says what has happened, and the button what comes next. If
+  nobody attacks, it only waits before that.
 - **Stops** are steps where the game always waits for you. Click the marks beside a step at the left, one for your
   own turns and one for your opponents'. A stop also interrupts going on to a later step or to the next turn. They
   stay for the next game.
@@ -122,10 +129,13 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   over to the bottom of the library or the graveyard. A click sends a card there, or back. Nothing counts before you press
   **Confirm** or Space. Other cards that go back in any order work the same way.
 - When a spell shows you cards, such as somebody's hand, the game waits until you press **Done**.
-- Hold the right mouse button to turn the view, the middle one or W A S D to move it, X and C also turn it, and use
-  the wheel to go closer. A game begins with the view from above, and **Options** can change that to your seat. The small
+- Hold Q or E to turn the view, or the right mouse button, which also tilts it. The middle one or W A S D move it, and the
+  wheel goes closer. A game begins with the view from above, and **Options** can change that to your seat. The small
   menu at the top right folds open to all views, and marks the one you have. Keys do the same: 1 is your seat, 2 the view
   from above, 3 to 7 the other seats.
+- The view from above is for reading. It shows only the board, without the island, the characters and the room, all cards
+  are upright for you, and the names with the sizes of the hands and libraries always show. It does not turn or tilt. The
+  wheel goes closer to what is under the mouse, and the mouse buttons and W A S D then move the board.
   The words on the cards turn to where you look from.
 - Every number of players has a table of its own shape: an hourglass for two, a clover for three, a compass for four, a
   flower for five and a crown for six, where you sit at its foot and three look at you from between its points. The start screen
@@ -141,7 +151,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   key skips it. A game from the disk and another game with the same players have a shorter one.
 - A star whale with its calf, an airship and a ring of stardust fly around the table. The ring takes the colour of what
   is cast. Until a game begins, cards fly in it too.
-- The others hold as many cards as they have in hand, look into them now and then and pull one up while they think.
+- Everybody's character holds as many cards as they have in hand, and only their backs can be seen. Yours too, when you look from
+  another seat. The others look into them now and then and pull one up while they think.
 - The dice are for your hands only: grab one and throw it. The worlds and the dragon are for that too: click them.
 - Everybody's life is a fire in a bowl, in their colour. It burns lower the less life they have, flares up when that
   changes, and is out when they are.
@@ -179,7 +190,7 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   of things or players, copy it all, or save it as a text file, in `journals` in the program's folder for user files. It
   only tells what you were allowed to see, and a saved game keeps it.
 - **Options** has three pages. **Gameplay** sets whether mana is paid for you (Auto tap), whether your triggers are put in order for you, whether the steps of the turn
-  are shown (also on L), whether everyone's cards face you, how often you are asked and the pace, and lists all keys, by
+  are shown (also on L), whether everyone's cards face you, how often you are asked, the pace and the size of your hand, and lists all keys, by
   the names that they have on your keyboard. **Audio** has the volume of everything, the music, the effects and the room,
   and whether the table is heard while you use another window.
 - **Graphics** has the full screen, blows, sparks and the shaking view, and three levels. You can change each part
@@ -246,6 +257,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `view/signs.gd` | Draws own signs for mana, as letters of a font | Change the shapes |
 | `view/portraits.gd` | Round pictures of the characters, from a picture of each face | Take them with `looks/take_portraits.gd`, see [the README of looks](looks/README.md) |
 | `view/table_layout.gd` | Where cards lie, and how big they are | Change how rows are laid; the zones are in `looks/table_shape.gd` |
+| `view/hand_view.gd` | Your own hand on the screen, seen by a camera of its own | Change its sizes, at the top |
 | `view/table_story.gd` | Sounds, blows, sparks, faces and words for what happens | Change what an event does |
 | `view/attention.gd` | What every character looks at, each with a mind of their own | Change how likely each thing is, or call `notice` when something happens |
 | `view/opening.gd` | How a game begins: the island rises, everybody is shown and the cards are dealt | Change its times, or set `openings` in `main.gd` to `NEVER` |
@@ -256,9 +268,10 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `looks/gaze.gd`, `looks/eyes.gd` | How eyes jump, rest and blink, and how the head follows | Change `temper` in your look |
 | `view/table_input.gd` | Mouse, keyboard and gamepad over the table | Reuse it, or drive `TableView` in another way |
 | `view/places.gd` | Everybody's place on the cloth and the signs for the piles | Change the shader, or leave it out in `table_view.gd` |
+| `view/plain.gd` | The colors and the light of the view from above | Change the numbers at the top |
 | `view/effects.gd` | Numbers, sparks and dust | Change it, or leave out the calls in `table_story.gd` |
 | `view/game_menu.gd`, `view/option_list.gd` | The options: the first page, and what is on the others | Add a line to a page, and its setting to `_settings` in `main.gd` |
-| `view/mana_pool.gd`, `view/floating_mana.gd` | The marbles of floating mana, and tapping for it with Q | Change the colors and the size at the top |
+| `view/mana_pool.gd`, `view/floating_mana.gd` | The marbles of floating mana, and tapping for it with T | Change the colors and the size at the top |
 | `view/shortcuts.gd` | The keys for passing, taking back, showing the steps and the journal | Change them under Input Map, or leave it out in `main.gd` |
 | `view/stop_marks.gd` | The marks for stops and the switch for full control | Leave out `offer_stops` in `main.gd` |
 | `view/target_signs.gd` | The rings in front of characters that can be clicked | Change its shader, or leave it out in `table_view.gd` |
