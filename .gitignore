@@ -7,3 +7,5 @@ build/
 /looks/*/
 # What sounds/recipe/build.py writes.
 /sounds/recipe/table.sfx.json
+# The game server for whoever hosts from the source, see README.md.
+/server/

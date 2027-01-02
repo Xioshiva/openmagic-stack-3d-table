@@ -2,9 +2,6 @@ class_name WaysIn
 extends OnlinePart
 ## How to play with friends, on the start screen: host a game, or join a friend with an invitation.
 
-## A server on this computer that somebody started by hand.
-const HERE := "localhost"
-
 var _host := Style.button("Host a game", _host_game, true)
 var _more := Style.button("", func() -> void:
 	start.wish.elsewhere = not start.wish.elsewhere
@@ -17,7 +14,7 @@ var _join := Style.button("Join", _join_friend)
 
 func _init(for_start: StartScreen, with_client: OnlineClient) -> void:
 	super(for_start, with_client)
-	_head("Host a game", "You choose the rules and get an invitation, which you send to your friends.")
+	_head("Host a game", "Your computer runs the game for friends in your home network. You get an invitation to send them.")
 	_host.custom_minimum_size.y = 46
 	add_child(_host)
 	_more.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -75,18 +72,22 @@ func _show_server() -> void:
 func _show_busy() -> void:
 	_host.disabled = _busy
 	_join.disabled = _busy
-	_host.text = "Connecting…" if _busy else "Host a game"
+	_host.text = "One moment…" if _busy else "Host a game"
 
 
 func _host_game() -> void:
-	var server: String = start.wish.server.strip_edges() if start.wish.elsewhere else HERE
-	if not server:
+	var elsewhere: bool = start.wish.elsewhere
+	var server: String = start.wish.server.strip_edges()
+	if elsewhere and not server:
 		complain("Write the address of the server first.")
 		_server.grab_focus()
 		return
 	var options := {"format": start.wish.format, "seats": start.most_players()}
 	_busy_with(func() -> Dictionary:
-		var answer := await _go_to(server, _key.text if start.wish.elsewhere else "")
+		var there := {"type": "done", "address": server} if elsewhere else await start.home.start()
+		if there.type == "error":
+			return there
+		var answer := await _go_to(there.address, _key.text if elsewhere else "")
 		return answer if answer.type == "error" else await client.create(start.player_name(), options, start.figure()))
 
 
@@ -115,7 +116,14 @@ func _join_friend() -> void:
 
 ## Goes back to a seat from `OnlineSeat.kept`.
 func come_back(kept: Dictionary) -> void:
-	_busy_with(func() -> Dictionary: return in_words(await client.come_back(kept), kept.address))
+	_busy_with(func() -> Dictionary:
+		if kept.get("home"):
+			# The server has to run again, and another one would not know the room.
+			var there := await start.home.start(Invitation.port_of(kept.address), true)
+			if there.type == "error":
+				return there
+			kept.address = there.address
+		return in_words(await client.come_back(kept), kept.address))
 
 
 func _go_to(server: String, key := "") -> Dictionary:
@@ -127,6 +135,6 @@ static func in_words(answer: Dictionary, server: String) -> Dictionary:
 	if answer.get("code") != "lost":
 		return answer
 	var where := OnlineClient.address_of(server)
-	var why := "No game server is running on this computer. Open \"Start server for my home network\" first, and then try again." if Invitation.is_here(where) else \
-		"Nobody answers at %s. Is your friend's game still open? If this is an address of a home network, both of you have to be in it." % Invitation.plain(where)
+	var why := "No game server is running there on this computer. Start it first, and then try again." if Invitation.is_here(where) else \
+		"Nobody answers at %s. Is your friend's game still open? If this is an address of a home network, both of you have to be in it, and the firewall on your friend's computer has to let you in." % Invitation.plain(where)
 	return answer.merged({"message": why}, true)

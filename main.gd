@@ -29,6 +29,9 @@ var hud: Hud
 var start: StartScreen
 ## The seat in a room on a server, if there is one.
 var online := OnlineClient.new()
+## The server for the games that the player hosts. It does not run before that.
+var home := HomeServer.new()
+var _question: Question
 var _microphone := Microphone.new()
 ## A game on the server begins as soon as its cards are known.
 var _joining := false
@@ -100,6 +103,11 @@ func _ready() -> void:
 	online.program = "3D table"
 	online.updated.connect(_on_online_update)
 	OnlineSeat.follow(online)
+	DiscordNote.follow(online)
+	if remember:
+		DiscordNote.tidy()
+	home.follow(online)
+	add_child(home)
 	add_child(online)
 	_microphone.client = online
 	add_child(_microphone)
@@ -124,8 +132,37 @@ func _check_itself() -> void:
 		await get_tree().process_frame
 	var heard := Sounds.files().size()
 	var fine := game != null and game.is_over() and heard > 0
-	print("check: ", "ok, %d turns, %d sounds" % [game.state.view.turn, heard] if fine else "failed. " + (game.problem if game else start._problem.text))
+	var server := await _check_server() if fine and HomeServer.program() else ""
+	fine = fine and server in ["", "it works"]
+	print("check: ", "ok, %d turns, %d sounds%s" % [game.state.view.turn, heard, ", and a server that starts, makes a room and ends" if server else ""] if fine else
+		"failed. " + (server if server else game.problem if game else start._problem.text))
 	get_tree().quit(0 if fine else 1)
+
+
+## Hosts a room that nobody else can reach, and leaves it again. Returns "it works", or why it does not.
+func _check_server() -> String:
+	var free := TCPServer.new()
+	free.listen(0, "127.0.0.1")
+	HomeServer.ports = [free.get_local_port()]
+	free.stop()
+	HomeServer.rooms = "user://rooms-of-the-check"
+	home.listens = "127.0.0.1"
+	var answer := await home.start()
+	if answer.type != "error":
+		answer = await online.open(answer.address)
+	if answer.type != "error":
+		answer = await online.create("Check", {"format": "sixty_card", "seats": 2})
+	if answer.type == "error":
+		return answer.message
+	# Nobody else is there, so the server ends, too.
+	await online.leave()
+	if home.is_running() or not await home.ended():
+		return "The server does not end."
+	# It leaves only empty folders.
+	for inner in DirAccess.get_directories_at(HomeServer.rooms):
+		DirAccess.remove_absolute(HomeServer.rooms.path_join(inner))
+	DirAccess.remove_absolute(HomeServer.rooms)
+	return "it works"
 
 
 # ---- The room ----
@@ -239,6 +276,7 @@ func show_start() -> void:
 	start = start_scene.instantiate()
 	start.engine = engine
 	start.online = online
+	start.home = home
 	start.looks = looks
 	start.look = look
 	start.portraits = _portraits
@@ -248,7 +286,7 @@ func show_start() -> void:
 	start.begun.connect(begin)
 	start.resumed.connect(resume)
 	start.options_changed.connect(_use_settings)
-	start.quit_wanted.connect(func() -> void: get_tree().quit())
+	start.quit_wanted.connect(_quit)
 	start.changed.connect(_show_choice)
 	start.people_changed.connect(_show_choice)
 	start.look_chosen.connect(func(i: int) -> void:
@@ -586,8 +624,24 @@ func _notification(what: int) -> void:
 	if remember and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		Quality.be_away(what == NOTIFICATION_APPLICATION_FOCUS_OUT)
 		_sounds.set_volumes(_settings, what == NOTIFICATION_APPLICATION_FOCUS_OUT)
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and game and not game.closed:
-		_save_by_itself(true)
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if game and not game.closed:
+			_save_by_itself(true)
+		_quit()
+
+
+## Others may play on this computer. Whoever closes the window once more while the question is there means it.
+func _quit() -> void:
+	if not home.guests or is_instance_valid(_question):
+		get_tree().quit()
+		return
+	var who := StartScreen.and_names(home.guests)
+	var one := home.guests.size() == 1
+	_question = Question.new("Close the table?", "%s %s on your computer. When you close the table, the game stops for everybody. It is kept: open the table again, and click \"Back to your game\"." % [who, "plays" if one else "play"] if online.room.get("phase") == "playing" else
+		"%s %s in your room. When you close the table, the room is gone, and your friends need a new invitation." % [who, "is" if one else "are"], "Stay", "Close the table")
+	_question.answered.connect(func(yes: bool) -> void:
+		if yes: get_tree().quit())
+	add_child(_question)
 
 
 ## The same players and decks, with other luck.
@@ -682,6 +736,8 @@ func _mark_running() -> void:
 
 func _exit_tree() -> void:
 	Saves.finish()
+	if remember:
+		DiscordNote.tidy()
 	if _marked:
 		DirAccess.remove_absolute(running_file)
 

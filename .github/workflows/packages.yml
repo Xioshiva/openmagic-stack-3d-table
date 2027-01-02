@@ -79,7 +79,7 @@ jobs:
           python3 package/package.py "$RUNNER_TEMP/page.html" "$commit" ../files/OpenMagic-online-windows.zip
           python3 package/package.py "$RUNNER_TEMP/page.html" "$commit" ../files/OpenMagic-online-linux.tar.gz
       - name: For everybody who plays
-        run: python3 table/tools/for_friends.py "$RUNNER_TEMP/godot" files/TappedOutIsle-for-friends.zip
+        run: python3 table/tools/for_friends.py "$RUNNER_TEMP/godot" files/TappedOutIsle-for-friends.zip --server files/OpenMagic-online-windows.zip files/OpenMagic-online-linux.tar.gz
       - name: Play online with the 3D table and the server from the package
         shell: bash  # with pipefail
         run: |
@@ -149,11 +149,11 @@ jobs:
             *) unzip -q files/TappedOutIsle-for-friends.zip && tar xzf "files/${{ matrix.host }}" ;;
           esac
           ls -l TappedOutIsle OpenMagic-online
-      - name: The table plays a game by itself
+      - name: The table plays a game by itself, and hosts one
         timeout-minutes: 10
         run: |
           "TappedOutIsle/${{ matrix.table }}" --headless -- --check 2>&1 | tee check.log
-          grep -q "check: ok" check.log
+          grep -q "check: ok.*and a server that starts" check.log
           if grep -q "SCRIPT ERROR" check.log; then exit 1; fi
       - name: The server lets others play
         timeout-minutes: 5
