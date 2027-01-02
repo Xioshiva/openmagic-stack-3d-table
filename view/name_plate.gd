@@ -21,7 +21,7 @@ var width := 0.0:
 			words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if now else TextServer.OVERRUN_NO_TRIMMING
 		(%Facts as Label).autowrap_mode = TextServer.AUTOWRAP_WORD if now else TextServer.AUTOWRAP_OFF
 		_write_cards()
-		reset_size()
+		_show_face()
 var _cards: PackedStringArray = []
 ## Whether we look from above, where no characters sit. Then the face of whoever is out is here.
 var from_above := false:
@@ -102,7 +102,8 @@ func _mourn(now: bool) -> void:
 
 
 func _show_face() -> void:
-	%Portrait.visible = %Portrait.texture and (_own or from_above and _lost)
+	# One that is only so wide needs its room for the name.
+	%Portrait.visible = %Portrait.texture and (_own or from_above and _lost and not width)
 	reset_size()
 
 
