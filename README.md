@@ -146,7 +146,8 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
   card to card, and below stands what will happen if nobody answers. What gets countered is dark and crossed out, and
   the question says it in words. What cannot be told, because somebody may still pay for it, is left open. In a fight
   they are smaller and above the table, because attackers stand in the middle.
-- Click a graveyard, exile pile or command zone to look through it. Point at a card to read it.
+- Click a graveyard, exile pile or command zone to look through it. Point at a card to read it: its large picture appears
+  beside it, where it covers the least, and never over a life total or whoever fights, as long as there is other room.
 - For scry and surveil, the cards lie side by side: drag them into the order you want, the left one is drawn first, or
   over to the bottom of the library or the graveyard. A click sends a card there, or back. Nothing counts before you press
   **Confirm** or Space. Other cards that go back in any order work the same way.
@@ -166,8 +167,9 @@ looks stay out. `tools/friends/` has the text for your friends. It was tried on 
 - The view from above shows the real table, with the shape that it has for this number of players, without the island, the
   characters and the room. It is as large as your screen allows, and everybody has the part of the cloth at which they sit:
   you are at the foot. The cards lie in rows as in the essential view, and each row goes as far as the cloth does there.
-- In both of these views all cards are upright for you, and the names with the sizes of the hands and libraries always show.
-  They do not turn or tilt. The wheel goes closer to what is under the mouse, and the mouse buttons and W A S D then move
+- In both of these views what is on the stack lies near the middle where it covers the fewest cards, and not over what it
+  aims at. All cards are upright for you, and the names with the sizes of the hands and libraries always show.
+  The view does not turn or tilt there. The wheel goes closer to what is under the mouse, and the mouse buttons and W A S D then move
   the table.
   The words on the cards turn to where you look from.
 - Every number of players has a table of its own shape: an hourglass for two, a clover for three, a compass for four, a
@@ -345,6 +347,7 @@ Nothing here is needed by the engine, and the parts do not need each other more 
 | `game/emotes.gd`, `view/emote_wheel.gd`, `view/speech_bubble.gd` | The feelings that players can show, the wheel to choose one, and what stands above a head | Add a word to `WORDS`, its face `emote_….svg` to `view/ui`, and what characters do to `EMOTES` in `looks/table_character.gd` |
 | `game/fuse.gd`, `view/turn_rope.gd` | Whose time runs short, and the fuse that burns before them | Change when it begins in the first one. The limits to choose from are `CLOCKS` in `online_panel.gd` |
 | `view/last_cards.gd` | After a game: the cards that would have come next, and the hands that players show | Leave it out in `summary.gd` |
+| `view/free_room.gd` | Where something large covers the least that matters, for the picture of a card and for the stack | Reuse it, it only knows rectangles |
 | `game/forecast.gd`, `view/stack_tag.gd` | What will be countered if nobody answers, and the words below the cards on the stack | Reuse the first one; it only reads the engine's view |
 | `game/gained.gd` | What a card has now beyond what is printed on it, in words | Change the words, or leave it out in `table_view.gd`, `board_page.gd` and `Wording.all_about` |
 | `game/keywords.gd` | What the short words on cards mean | Put the words of your own cards there, or leave it out with `Hud._explain` |

@@ -103,6 +103,11 @@ var _showcase_on := false
 var _preview_right := false
 ## How far up from the lower edge the card in the hand reaches that the words are about, or 0.
 var _preview_over := 0.0
+## Where the card on the table is that the large picture is beside, what the picture rather leaves free, and its size when it
+## got its place, see `preview_beside`.
+var _preview_of := Rect2()
+var _preview_keeps: Array[Array] = []
+var _preview_was := Vector2.ZERO
 var _nudge: Tween
 ## The big words that are there now.
 var _announced: Array[Label] = []
@@ -523,7 +528,7 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aim
 		if one == _showcase and _ability:
 			# Beside the steps, if it would be over something that can be chosen.
 			one.position = clear_of(aims, [one.position, Vector2(BESIDE_STEPS, one.position.y)], one.size)
-			if one.position.x == BESIDE_STEPS:
+			if one.position.x == BESIDE_STEPS and not _preview_of:
 				_preview_box.position.x = maxf(_preview_box.position.x, BESIDE_STEPS + one.size.x + 8)
 				continue
 		right = one.position.x - one.size.x * (one.scale.x - 1) - 8
@@ -532,6 +537,8 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int, aim
 		# At the left, over the steps of the turn, nobody has cards.
 		_showcase.position = Vector2(AT_EDGE, _above_steps())
 		_showcase.pivot_offset = Vector2.ZERO
+	if _preview_of and _preview_box.visible:
+		_place_beside()
 	if _tray and _beside:
 		_tray.position = Vector2(AT_EDGE, _above_steps())
 		_tray.visible = not (board and _showcase.visible)
@@ -685,7 +692,8 @@ func fade_showcase(stays: bool, delta: float) -> void:
 		_showcase_on = _showcase.modulate.a > 0
 	# A card that the player looks at takes its place, but not that of an ability, whose targets one looks at, and not as
 	# long as it is new.
-	_showcase.visible = not _ability.is_empty() or _showcase_on and (_is_new() or not (_preview_right and _preview_box.visible))
+	var before := _preview_box.visible and (_preview_right or _preview_of and _preview_box.get_rect().intersects(_showcase.get_rect()))
+	_showcase.visible = not _ability.is_empty() or _showcase_on and (_is_new() or not before)
 	if _ability:
 		_showcase.modulate.a = 1.0
 
@@ -696,9 +704,51 @@ func fade_showcase(stays: bool, delta: float) -> void:
 ## reaches so many pixels up from the lower edge, needs only the words.
 func preview(card: Dictionary, on_right := false, in_hand := 0.0) -> void:
 	_shown_card = card
-	if card and (on_right != _preview_right or in_hand != _preview_over):
+	if card and (on_right != _preview_right or in_hand != _preview_over or _preview_of):
+		_preview_of = Rect2()
+		_preview_box.modulate.a = 1
 		_put_preview(on_right, in_hand)
 	_refresh_preview()
+
+
+## The same for a card on the table, which is there on the screen: its large picture is beside it, where it covers the least.
+## Each of `keeps` is a part of the screen and how bad it is to cover it, see FreeRoom.
+func preview_beside(card: Dictionary, there: Rect2, keeps: Array[Array]) -> void:
+	_shown_card = card
+	_preview_of = there
+	_preview_keeps = keeps
+	_preview_was = Vector2.ZERO
+	_put_preview(false)
+	_preview_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_preview_box.grow_vertical = Control.GROW_DIRECTION_END
+	# How long its words are is only known when they are written.
+	_preview_box.modulate.a = 0
+	_refresh_preview()
+
+
+func _place_beside() -> void:
+	_preview_box.reset_size()
+	var size := _preview_box.size
+	if size == _preview_was:
+		return
+	_preview_was = size
+	_preview_box.modulate.a = 1
+	var taken := _preview_keeps.duplicate()
+	taken.append_array([[_preview_of, 6.0], [_prompt.get_global_rect(), 6.0], [_phases.get_global_rect(), 1.0], [($Root/Corner as Control).get_global_rect(), 1.0]])
+	for plate in _plates:
+		if plate.visible:
+			taken.append([plate.get_global_rect(), 2.0])
+	if _showcase.visible:
+		taken.append([_showcase.get_rect(), 6.0 if _ability else 1.5])
+	var room := Rect2(Vector2.ONE * 8, _root.size - Vector2.ONE * 16)
+	var least := INF
+	for x: float in [_preview_of.end.x + 8, _preview_of.position.x - size.x - 8]:
+		var wanted := Vector2(x, _preview_of.get_center().y - size.y / 2)
+		var at := FreeRoom.find(size, wanted, room, taken)
+		var bad := FreeRoom.cost(Rect2(at, size), wanted, room, taken)
+		if bad < least:
+			least = bad
+			_preview_box.position = at
 
 
 func _put_preview(on_right: bool, over := 0.0) -> void:

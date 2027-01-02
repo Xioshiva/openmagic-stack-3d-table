@@ -38,6 +38,9 @@ var in_fight := false
 ## How high a card on the stack is, as a part of the picture's height.
 var stack_high: float:
 	get: return 0.15 if in_fight else 0.21
+## In the views from above: the middle of the stack on the screen, and for what it was chosen, see `make_room`.
+var _stack_at := Vector2.ZERO
+var _stack_for := []
 
 
 func _init(how_many: int, own_seat: int) -> void:
@@ -257,7 +260,9 @@ func _add_to_row(row: Array, card: Dictionary, hosts: Dictionary, fighting: Dict
 
 
 static func _alike(a: Dictionary, b: Dictionary) -> bool:
-	return a.now.name == b.now.name and a.now.name != "" and a.tapped == b.tapped and a.sick == b.sick and a.damage == b.damage \
+	# How long something has been there only matters for creatures.
+	var as_old: bool = a.sick == b.sick or not "creature" in a.now.types and not "creature" in b.now.types
+	return a.now.name == b.now.name and a.now.name != "" and a.tapped == b.tapped and as_old and a.damage == b.damage \
 		and a.counters == b.counters and a.now.power == b.now.power and a.now.toughness == b.now.toughness and a.token == b.token \
 		and a.has("phased_out") == b.has("phased_out") and a.get("paired_with") == null and b.get("paired_with") == null \
 		and a.now.get("keywords") == b.now.get("keywords") and a.now.get("restrictions") == b.now.get("restrictions") \
@@ -514,12 +519,14 @@ func open_hand(seat: int, index: int, count: int) -> Transform3D:
 
 ## What is on the stack floats over the middle of the table, as large as in a hand: the first thing at the left, and what
 ## resolves next at the right, before the others. Two players have cards in the middle, so there it begins at the right.
-## The middle belongs to attackers in a fight, and then it is smaller and above the table.
+## The middle belongs to attackers in a fight, and then it is smaller and above the table. In the views from above it lies
+## where `make_room` found room for it.
 func stack(camera: Camera3D, index: int, count: int, wide := false) -> Transform3D:
 	var eye := camera.global_transform
 	var middle := Vector3(0.56 if players == 2 else 0.0, Look.TABLE_HEIGHT, 0)
 	if is_flat():
-		var at := (shape as Quarters).middle()
+		var board := shape as Quarters
+		var at := board.at(_stack_at) if _stack_for and _stack_for[0] == board else board.middle()
 		middle = Vector3(at.x, Look.TABLE_HEIGHT, at.y)
 	middle += (eye.origin - middle).normalized() * 0.34
 	# How high the picture is there, in metres.
@@ -535,6 +542,44 @@ func stack(camera: Camera3D, index: int, count: int, wide := false) -> Transform
 		from_middle = index - (count - 1) / 2.0 * (1 + signf(eye.basis.x.x))
 	var turned := eye.basis * Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN) * Basis(Vector3.UP, -PI / 2 * int(wide))
 	return Transform3D(turned.scaled_local(Vector3.ONE * high * stack_high / Card3D.HEIGHT), middle + eye.basis * Vector3(from_middle * step, 0, index * 0.006))
+
+
+## In the views from above: looks for the place where so many cards on the stack cover the fewest cards, which lie as in
+## `laid`, see `battlefield`. They rather stay where they are, and near the middle. `aims` are the ids of cards that one has to
+## see now, such as their targets.
+func make_room(laid: Dictionary, count: int, aims := []) -> void:
+	if not is_flat() or not count:
+		_stack_for = []
+		return
+	var board := shape as Quarters
+	var now := [board, laid, count, in_fight, aims]
+	if _stack_for and _stack_for[0] == board and is_same(_stack_for[1], laid) and _stack_for.slice(2) == now.slice(2):
+		return
+	var high := stack_high * board.screen.y
+	var wide := high * Card3D.WIDTH / Card3D.HEIGHT
+	# With what is written above and below them
+	var size := Vector2(wide * (1 + STACK_GAP * stack_seen(count) * (count - 1)), high) + Vector2(8, 76)
+	var taken: Array[Array] = []
+	for id: int in laid:
+		taken.append([_seen_at(laid[id].place), 3.0 if id in aims else 1.0])
+	for seat in players:
+		taken.append([Rect2(board.on_screen(Vector2(life(seat).x, life(seat).z)), Vector2.ZERO).grow(34), 4.0])
+		for which in piles:
+			taken.append([_seen_at(pile(seat, which)), 0.7])
+		if seat != me:
+			taken.append([board.names[place_of(seat)], 1.5])
+	var wanted := (_stack_at if _stack_for and _stack_for[0] == board else board.on_screen(board.middle())) - size / 2
+	_stack_at = FreeRoom.find(size, wanted, board.all(), taken) + size / 2
+	_stack_for = now
+
+
+## The part of the screen that a card covers there, in the views from above.
+func _seen_at(there: Transform3D) -> Rect2:
+	var board := shape as Quarters
+	var x := there.basis.x.abs() * Card3D.WIDTH
+	var z := there.basis.z.abs() * Card3D.HEIGHT
+	var extent := Vector2(x.x + z.x, x.z + z.z) / board.dot
+	return Rect2(board.on_screen(Vector2(there.origin.x, there.origin.z)) - extent / 2, extent)
 
 
 ## How much of its width each card on the stack shows, from 0 to 1, when there are this many.
