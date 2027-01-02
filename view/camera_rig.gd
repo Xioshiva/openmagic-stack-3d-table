@@ -1,14 +1,22 @@
 class_name CameraRig
 extends Node3D
 ## A camera to move around the table with, as in Tabletop Simulator: hold the right button to turn,
-## the middle one to move, the wheel to go closer. W A S D also move, X and C turn.
+## the middle one to move, the wheel to go closer. W A S D also move, Q and E turn.
+## From above, the table is a plain board for reading: there the camera only looks straight down, and stays over it.
 
 ## Another view now: ABOVE, HOME, the number of the seat that we look at, or "" after the player moved it by hand.
 signal view_changed(view: String)
+## Somebody wants to turn the view from above, which stays as it is.
+signal not_turned
 
 const ABOVE := "above"
 const HOME := "seat"
 const FOV := 42.0
+## How fast the keys turn the view, in radians a second.
+const TURNS := 1.6
+## From above: how close one can go, as a part of the usual distance, and how far from the middle the board still is.
+const CLOSEST := 0.3
+const BOARD := Vector2(1.5, 1.0)
 ## The usual shape of a window.
 const WIDE := 16.0 / 9
 ## How far the view moves aside so that the question in the corner does not lie on our own cards.
@@ -32,6 +40,7 @@ var _height := 0.8
 var _distance := 2.0
 var _fov := FOV
 var _at_home := false
+var _refused := false
 var _shaken := 0.0
 var _time := 0.0
 # Where the camera glides to.
@@ -40,10 +49,11 @@ var _to := {"target": _target, "turn": 0.0, "height": 0.8, "distance": 2.0, "fov
 @onready var camera: Camera3D = $Camera
 
 
-## Goes to a view: around `target`, turned by `turn`, looking down by `height` (both in radians).
-func go(target: Vector3, turn: float, height: float, distance: float, at_once := false, fov := FOV) -> void:
-	_at_home = false
-	view = ""
+## Goes to a view: around `target`, turned by `turn`, looking down by `height` (both in radians). `named` is what it is
+## called, if it is one of the known ones.
+func go(target: Vector3, turn: float, height: float, distance: float, at_once := false, fov := FOV, named := "") -> void:
+	_at_home = named == HOME
+	view = named
 	# The short way around.
 	turn = _turn + wrapf(turn - _turn, -PI, PI)
 	_to = {"target": target, "turn": turn, "height": height, "distance": distance, "fov": fov}
@@ -71,13 +81,11 @@ func usual_place() -> Dictionary:
 
 ## From one's own seat.
 func go_home(at_once := false) -> void:
-	_go_to(home(), at_once)
-	_at_home = true
-	view = HOME
+	_go_to(home(), at_once, HOME)
 
 
-func _go_to(there: Dictionary, at_once: bool) -> void:
-	go(there.target, there.turn, there.height, there.distance, at_once, there.fov)
+func _go_to(there: Dictionary, at_once: bool, named: String) -> void:
+	go(there.target, there.turn, there.height, there.distance, at_once, there.fov, named)
 
 
 func home() -> Dictionary:
@@ -95,18 +103,16 @@ func _aside() -> float:
 
 ## Straight from above.
 func go_above(at_once := false) -> void:
-	_go_to(above(), at_once)
-	view = ABOVE
+	_go_to(above(), at_once, ABOVE)
 
 
 func above() -> Dictionary:
-	return {"target": Vector3(0, Look.TABLE_HEIGHT, shape.ahead + 0.06), "turn": 0.0, "height": 1.52, "distance": 2.35, "fov": shape.above}
+	return {"target": Vector3(0, Look.TABLE_HEIGHT, shape.ahead + 0.06), "turn": 0.0, "height": PI / 2, "distance": 2.35, "fov": shape.above}
 
 
 ## Closer to whoever sits on this chair.
 func go_to_seat(chair: Transform3D, seat: int) -> void:
-	go(chair.origin + chair.basis.z * 0.525 + Vector3(0, 0.78, 0), chair.basis.get_euler().y, 0.24, 1.75)
-	view = str(seat)
+	go(chair.origin + chair.basis.z * 0.525 + Vector3(0, 0.78, 0), chair.basis.get_euler().y, 0.24, 1.75, false, FOV, str(seat))
 
 
 ## Shakes the view for a moment, from 0 to 1.
@@ -118,20 +124,46 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not active or _is_covered():
 		return
 	if event is InputEventMouseMotion:
-		if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		if event.button_mask & MOUSE_BUTTON_MASK_RIGHT and view != ABOVE:
 			_to.turn -= event.relative.x * 0.006
 			_to.height = clampf(_to.height + event.relative.y * 0.005, 0.06, 1.53)
 			view = ""
-		elif event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		elif event.button_mask & (MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT):
 			_move(Vector2(-event.relative.x, -event.relative.y) * 0.0011 * _distance)
 	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		if view == ABOVE:
+			if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				_go_closer(0.85 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1 / 0.85, event.position)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_to.distance = maxf(_to.distance * 0.9, 0.5)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_to.distance = minf(_to.distance * 1.1, 4.6)
 
 
+## From above: closer to what is under the mouse, or back until the whole board can be seen.
+func _go_closer(by: float, mouse: Vector2) -> void:
+	var all: Dictionary = above()
+	var was: float = _to.distance
+	_to.distance = clampf(was * by, all.distance * CLOSEST, all.distance)
+	var from_middle := (mouse / get_viewport().get_visible_rect().size - Vector2(0.5, 0.5)) * Vector2(_shape(), 1) * 2
+	var moved: Vector2 = from_middle * tan(deg_to_rad(camera.fov) / 2) * (was - _to.distance)
+	_to.target += Vector3(moved.x, 0, moved.y)
+	_keep_over_board()
+
+
+## The closer one is, the further from the middle one can go.
+func _keep_over_board() -> void:
+	var all: Dictionary = above()
+	var reach: Vector2 = BOARD * (1 - _to.distance / all.distance)
+	_to.target.x = clampf(_to.target.x, all.target.x - reach.x, all.target.x + reach.x)
+	_to.target.z = clampf(_to.target.z, all.target.z - reach.y, all.target.z + reach.y)
+
+
 func _move(by: Vector2) -> void:
+	if view == ABOVE:
+		_to.target += Vector3(by.x, 0, by.y)
+		_keep_over_board()
+		return
 	_at_home = false
 	view = ""
 	var around := Basis(Vector3.UP, _turn)
@@ -145,10 +177,14 @@ func _process(delta: float) -> void:
 		var by := Vector2(_held(KEY_D) - _held(KEY_A), _held(KEY_S) - _held(KEY_W))
 		if by:
 			_move(by * delta * _distance * 0.6)
-		var by_keys := _held(KEY_C) - _held(KEY_X)
-		if by_keys:
-			_to.turn += by_keys * delta * 1.6
+		var by_keys := minf(_held(KEY_E) + _held(KEY_C), 1) - minf(_held(KEY_Q) + _held(KEY_X), 1)
+		if by_keys and view == ABOVE:
+			if not _refused:
+				not_turned.emit()
+		elif by_keys:
+			_to.turn += by_keys * delta * TURNS
 			view = ""
+		_refused = by_keys != 0 and view == ABOVE
 	if _at_home:
 		_to.target.x = _aside()
 	var weight := 1 - exp(-7 * delta)

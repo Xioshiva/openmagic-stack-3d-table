@@ -312,6 +312,8 @@ func _look_around() -> void:
 ## The mouth of a character moves, and their name is there.
 func _speak() -> void:
 	var person: TableCharacter = _main.view.people[1]
+	# From above nobody can be seen.
+	_main.rig.go_home(true)
 	for i in 6:
 		_other.tell({"type": "voice", "level": 0.9})
 		await create_timer(0.1).timeout
