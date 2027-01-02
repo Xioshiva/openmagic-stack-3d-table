@@ -721,7 +721,7 @@ func _refresh_preview() -> void:
 	if _shown_card.is_empty():
 		return
 	_show_picture(_preview, _shown_card, PREVIEW)
-	_preview_text.text = Wording.all_about(_fight, _shown_card, _me, faces.definition.call(_shown_card.card))
+	_preview_text.text = Wording.all_about(_fight, _shown_card, _me, faces.printed(_shown_card))
 	_explain()
 
 

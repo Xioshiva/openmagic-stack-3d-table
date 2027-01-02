@@ -304,7 +304,7 @@ func _refresh_pictures(key: String) -> void:
 
 
 func _printed(card: Dictionary) -> Dictionary:
-	return faces.definition.call(card.card) if faces else {}
+	return faces.printed(card) if faces else {}
 
 
 ## The card that is read at the side. The last one stays there.
